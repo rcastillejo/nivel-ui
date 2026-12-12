@@ -37,16 +37,29 @@ if [[ -z "$ref" || "$ref" == "$prod" || ( -n "$prod_secreto" && "$ref" == "$prod
   echo "::error::El ref de staging falta o es el de producción. No se toca producción."
   exit 1
 fi
+if ! staging_ref_valido "$ref"; then
+  echo "::error::STAGING_SUPABASE_PROJECT_ID no tiene la forma de un ref de Supabase (20 letras minúsculas)."
+  exit 1
+fi
 if [[ -z "$token" ]]; then
   echo "::error::Falta STAGING_SUPABASE_ACCESS_TOKEN."
   exit 1
 fi
+if ! staging_token_valido "$token"; then
+  echo "::error::STAGING_SUPABASE_ACCESS_TOKEN no parece un token."
+  exit 1
+fi
 
 # El correo ya pasó la validación (sin comillas), así que va seguro como literal.
+# Solo cuenta un usuario con el correo confirmado (Google lo confirma al entrar), para
+# que nadie se registre con ese correo sin confirmarlo y reciba el rol.
 sql="with usuario as (
   select id, email,
          coalesce(nullif(raw_user_meta_data->>'full_name', ''), split_part(email, '@', 1)) as nombre
-  from auth.users where lower(email) = lower('$correo') limit 1
+  from auth.users
+  where lower(email) = lower('$correo') and email_confirmed_at is not null
+  order by created_at
+  limit 1
 ), entrenador as (
   insert into public.trainers (user_id, name, email)
   select u.id, u.nombre, u.email from usuario u

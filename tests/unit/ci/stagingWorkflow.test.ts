@@ -98,7 +98,7 @@ describe('supabase-staging.yml', () => {
   it('aplica la configuración de staging antes de las migraciones, con el bloque seleccionado', () => {
     const block = job(config(file), 'migrate');
     const guard = block.indexOf('staging-guard.sh --need-db-password --check-config');
-    const push = block.search(/supabase config push --remote \$\{\{\s*secrets\.STAGING_SUPABASE_PROJECT_ID\s*\}\} --yes/);
+    const push = block.indexOf('supabase config push --remote "$STAGING_SUPABASE_PROJECT_ID" --yes');
     const link = block.indexOf('supabase link');
     expect(guard).toBeGreaterThan(-1);
     expect(push).toBeGreaterThan(guard);
@@ -129,6 +129,13 @@ describe('supabase-staging.yml', () => {
     expect(step).toMatch(/STAGING_TRAINER_EMAIL:\s*\$\{\{\s*secrets\.STAGING_TRAINER_EMAIL\s*\}\}/);
     expect(step).toMatch(/PRODUCTION_SUPABASE_PROJECT_ID:\s*\$\{\{\s*vars\.PRODUCTION_SUPABASE_PROJECT_ID\s*\}\}/);
     expect(step).toContain('secrets.STAGING_SUPABASE_ACCESS_TOKEN');
+  });
+
+  it('no pone secretos dentro de los comandos: van por env', () => {
+    const source = read('supabase-staging.yml');
+    for (const line of source.split('\n').filter((l) => /^\s*run:/.test(l))) {
+      expect(line).not.toContain('secrets.');
+    }
   });
 
   it('nunca carga datos de prueba ni reinicia la base', () => {

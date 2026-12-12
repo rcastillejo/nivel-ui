@@ -29,6 +29,12 @@ interface World {
   envExists?: boolean;
   ghSecrets?: string[];
   branchPolicy?: boolean;
+  /** Políticas de rama del ambiente staging, como "tipo:nombre"; reemplaza a branchPolicy. */
+  policies?: string[];
+  /** Falla la lectura de secretos con un error distinto de 404. */
+  secretsReadError?: boolean;
+  /** Valor actual de la variable de repositorio PRODUCTION_SUPABASE_PROJECT_ID. */
+  prodVariable?: string;
   branchExists?: boolean;
   vercelEnvs?: unknown[];
   stagingNamedAsProduction?: boolean;
@@ -44,7 +50,10 @@ function rules(world: World = {}): FakeRule[] {
     branchExists = false,
     vercelEnvs = [],
     stagingNamedAsProduction = false,
+    secretsReadError = false,
+    prodVariable,
   } = world;
+  const policies = world.policies ?? (branchPolicy ? ['branch:staging'] : []);
   const projects: unknown[] = [
     {
       id: PROD_REF,
@@ -76,11 +85,26 @@ function rules(world: World = {}): FakeRule[] {
       cmd: 'gh',
       match: `^api repos/${REPO}/environments/staging$`,
       code: envExists ? 0 : 1,
-      stdout: envExists ? '{}' : '',
+      stdout: envExists
+        ? JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } })
+        : '',
       stderr: envExists ? '' : 'Not Found (HTTP 404)',
     },
-    { cmd: 'gh', match: `^api repos/${REPO}/environments/staging/secrets`, stdout: ghSecrets.join('\n') },
-    { cmd: 'gh', match: `^api repos/${REPO}/environments/staging/deployment-branch-policies`, stdout: branchPolicy ? 'staging' : '' },
+    {
+      cmd: 'gh',
+      match: `^api repos/${REPO}/environments/staging/secrets`,
+      stdout: secretsReadError ? '' : ghSecrets.join('\n'),
+      stderr: secretsReadError ? 'Server Error (HTTP 502)' : '',
+      code: secretsReadError ? 1 : 0,
+    },
+    { cmd: 'gh', match: `^api repos/${REPO}/environments/staging/deployment-branch-policies`, stdout: policies.join(',') },
+    {
+      cmd: 'gh',
+      match: `^api repos/${REPO}/actions/variables/PRODUCTION_SUPABASE_PROJECT_ID`,
+      code: prodVariable === undefined ? 1 : 0,
+      stdout: prodVariable ?? '',
+      stderr: prodVariable === undefined ? 'Not Found (HTTP 404)' : '',
+    },
     { cmd: 'git', match: '^ls-remote', code: branchExists ? 0 : 2 },
   ];
 }
@@ -437,3 +461,60 @@ describe('staging-preparar.sh: secretos fuera de pantalla y argumentos', () => {
     }
   });
 });
+
+describe('staging-preparar.sh: endurecimiento', () => {
+  it('ignora un ref de producción cambiado en el entorno local', () => {
+    const result = run(['--aplicar'], { ...baseEnv, PRODUCTION_SUPABASE_PROJECT_ID: 'otrorefaaaaaaaaaaaaa' }, {
+      stagingNamedAsProduction: true,
+      projectExists: false,
+    });
+    expect(result.status).not.toBe(0);
+    expect(writes(result.calls)).toEqual([]);
+  });
+
+  it('se detiene si la variable del repo apunta a otro ref de producción', () => {
+    const result = run(['--aplicar'], baseEnv, { prodVariable: 'otrorefaaaaaaaaaaaaa' });
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain('PRODUCTION_SUPABASE_PROJECT_ID');
+    expect(writes(result.calls)).toEqual([]);
+  });
+
+  it('rechaza un ref de staging con forma inválida', () => {
+    for (const ref of [`x/../${PROD_REF}`, 'STAGINGREFAAAAAAAAAA', 'corto']) {
+      const result = run(['--aplicar'], { ...baseEnv, STAGING_SUPABASE_PROJECT_ID: ref });
+      expect(result.status, ref).not.toBe(0);
+      expect(result.calls, ref).toEqual([]);
+    }
+  });
+
+  it('rechaza un token con caracteres que no son de un token', () => {
+    const result = run(['--aplicar'], { ...baseEnv, NIVEL_SUPABASE_TOKEN: 'abc"\nheader = "X: y' });
+    expect(result.status).not.toBe(0);
+    expect(result.calls).toEqual([]);
+  });
+
+  it('si no puede leer los secretos de GitHub, se detiene en vez de sobrescribirlos', () => {
+    const result = run(['--aplicar'], baseEnv, { secretsReadError: true });
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain('502');
+    expect(secretSets(result.calls)).toEqual([]);
+    expect(writes(result.calls)).toEqual([]);
+  });
+
+  it('se detiene si el ambiente staging admite otras ramas', () => {
+    const result = run(['--aplicar'], baseEnv, { policies: ['branch:staging', 'branch:*'], ghSecrets: ALL_SECRETS });
+    expect(result.status).not.toBe(0);
+    expect(result.output).toMatch(/otras ramas/);
+    expect(writes(result.calls)).toEqual([]);
+  });
+
+  it('nunca escribe en disco las respuestas de las APIs', () => {
+    const result = run(['--aplicar'], baseEnv, { ghSecrets: ALL_SECRETS });
+    expect(result.status).toBe(0);
+    for (const call of result.calls.filter((c) => c.cmd === 'curl')) {
+      const index = call.args.indexOf('-o');
+      if (index >= 0) expect(call.args[index + 1], call.subject).toBe('-');
+    }
+  });
+});
+

@@ -3,7 +3,8 @@
 // responde según reglas: la primera regla cuyo `match` (expresión regular) coincide.
 //
 // - curl: el texto que se compara es "<MÉTODO> <URL>". Responde escribiendo `body` en el
-//   archivo de `-o` e imprimiendo `status` (como `-w '%{http_code}'`). Sin regla: 404.
+//   archivo de `-o` (o en la salida con `-o -`) e imprimiendo `status` con el formato de
+//   `-w` (acepta `%{http_code}` y `\n`). Sin regla: 404.
 // - Los demás: el texto es la lista de argumentos unida por espacios. Responden con
 //   `stdout`, `stderr` y `code` (0 por defecto).
 import { spawnSync } from 'node:child_process';
@@ -47,10 +48,12 @@ try { stdin = fs.readFileSync(0, 'utf8'); } catch (e) { stdin = ''; }
 let method = 'GET';
 let url = '';
 let out = null;
+let format = null;
 if (name === 'curl') {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '-X' || args[i] === '--request') method = args[++i];
     else if (args[i] === '-o' || args[i] === '--output') out = args[++i];
+    else if (args[i] === '-w' || args[i] === '--write-out') format = args[++i];
     else if (/^https?:\\/\\//.test(args[i])) url = args[i];
   }
 }
@@ -60,8 +63,9 @@ const rules = JSON.parse(fs.readFileSync(process.env.FAKE_CLI_RULES, 'utf8'));
 const rule = rules.find((r) => r.cmd === name && new RegExp(r.match).test(subject));
 if (name === 'curl') {
   const body = rule && rule.body !== undefined ? (typeof rule.body === 'string' ? rule.body : JSON.stringify(rule.body)) : '';
-  if (out) fs.writeFileSync(out, body); else process.stdout.write(body);
-  process.stdout.write(String(rule && rule.status ? rule.status : 404));
+  const status = String(rule && rule.status ? rule.status : 404);
+  if (out && out !== '-') fs.writeFileSync(out, body); else process.stdout.write(body);
+  process.stdout.write(format ? format.split('\\\\n').join('\\n').split('%{http_code}').join(status) : status);
   process.exit(0);
 }
 if (rule && rule.stdout) process.stdout.write(rule.stdout);

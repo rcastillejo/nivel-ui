@@ -182,6 +182,8 @@ No uses `seed.sql`. Si definiste `STAGING_TRAINER_EMAIL`, el workflow (paso **En
 1. Entra una vez con Google en la preview de `staging` con ese correo (entra como cliente).
 2. Vuelve a correr **Supabase Staging Deploy**: el paso lo convierte en entrenador. Si aún no había entrado, el
    paso lo avisa y no falla.
+   Solo cuenta un usuario con el correo confirmado (Google lo confirma al entrar; si lo creas en Authentication →
+   Add user, marca *Auto Confirm User*).
 
 Para clientes de prueba, entra con otras cuentas de Google o crea usuarios en Authentication → Add user con
 contraseñas propias que no se publiquen en ningún lado.

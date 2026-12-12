@@ -19,11 +19,12 @@
 #   STAGING_SUPABASE_PROJECT_ID   ref de staging, si no se quiere buscar por nombre (opcional)
 #   VERCEL_TOKEN                  token de Vercel (opcional); sin él no toca previews,
 #                                 no crea la rama ni enciende staging
-# Valores fijos que se pueden cambiar: GITHUB_REPO, PRODUCTION_SUPABASE_PROJECT_ID,
-#   STAGING_PROJECT_NAME, STAGING_REGION, VERCEL_PROJECT, VERCEL_TEAM_SLUG.
+# Valores que se pueden cambiar: GITHUB_REPO, STAGING_PROJECT_NAME, STAGING_REGION,
+#   VERCEL_PROJECT, VERCEL_TEAM_SLUG. El ref de producción está fijo en el script.
 #
 # Seguridad:
-#   - Se niega con el ref de producción. Usa solo el token de Nivel, siempre con el ref
+#   - Se niega con el ref de producción (fijo, no se toma del entorno) y se detiene si
+#     la variable del repo PRODUCTION_SUPABASE_PROJECT_ID dice otro. Usa solo el token de Nivel, siempre con el ref
 #     de staging explícito; no usa la CLI de Supabase ni enlaza el repo a un proyecto.
 #   - Los secretos viajan por entrada estándar o en archivos temporales privados, nunca
 #     como argumentos, y nunca se imprimen. La clave de la base se genera y va directo a
@@ -50,7 +51,8 @@ for arg in "$@"; do
 done
 
 REPO=${GITHUB_REPO:-rcastillejo/nivel-ui}
-PROD_REF=${PRODUCTION_SUPABASE_PROJECT_ID:-bmnlxwgftqrbifycrrsz}
+# Ref de producción fijo: un valor viejo en el entorno no puede apagar la protección.
+PROD_REF=bmnlxwgftqrbifycrrsz
 NOMBRE=${STAGING_PROJECT_NAME:-nivel-staging}
 REGION=${STAGING_REGION:-us-east-1}
 VERCEL_PROJECT=${VERCEL_PROJECT:-nivel-ui}
@@ -82,7 +84,14 @@ clave_dada=${STAGING_SUPABASE_DB_PASSWORD:-}
 ref=${STAGING_SUPABASE_PROJECT_ID:-}
 
 errores=""
-[[ -n "$token" ]] || errores+=$'\n'"Falta NIVEL_SUPABASE_TOKEN (token de acceso de la cuenta de Supabase de Nivel)."
+if [[ -z "$token" ]]; then
+  errores+=$'\n'"Falta NIVEL_SUPABASE_TOKEN (token de acceso de la cuenta de Supabase de Nivel)."
+elif ! staging_token_valido "$token"; then
+  errores+=$'\n'"NIVEL_SUPABASE_TOKEN no parece un token (tiene espacios, comillas u otros caracteres)."
+fi
+if [[ -n "${VERCEL_TOKEN:-}" ]] && ! staging_token_valido "$VERCEL_TOKEN"; then
+  errores+=$'\n'"VERCEL_TOKEN no parece un token (tiene espacios, comillas u otros caracteres)."
+fi
 case "$plan_obligatorio" in
   true | false) ;;
   *) errores+=$'\n'"STAGING_BOOKINGS_REQUIRE_PLAN debe ser true o false (el mismo valor que producción)." ;;
@@ -98,6 +107,8 @@ if [[ -n "$correo" ]] && ! staging_correo_valido "$correo"; then
 fi
 if [[ -n "$ref" && "$ref" == "$PROD_REF" ]]; then
   errores+=$'\n'"STAGING_SUPABASE_PROJECT_ID es el ref de producción. Este script nunca toca producción."
+elif [[ -n "$ref" ]] && ! staging_ref_valido "$ref"; then
+  errores+=$'\n'"STAGING_SUPABASE_PROJECT_ID no tiene la forma de un ref de Supabase (20 letras minúsculas)."
 fi
 if [[ -n "$errores" ]]; then
   printf '%s\n' "${errores#$'\n'}" | sed 's/^/✗ /' >&2
@@ -113,6 +124,11 @@ else
 fi
 
 # --- Lectura: proyecto y secretos existentes -------------------------------------
+
+variable_prod=$(staging_gh_leer "repos/$REPO/actions/variables/PRODUCTION_SUPABASE_PROJECT_ID" '.value')
+if [[ -n "$variable_prod" && "$variable_prod" != "$PROD_REF" ]]; then
+  fallar "La variable PRODUCTION_SUPABASE_PROJECT_ID del repo no coincide con el ref de producción conocido. Revísala antes de seguir; el guardia de CI depende de ella."
+fi
 
 proyectos=$(staging_http GET "$SUPABASE_API/v1/projects" "$token") ||
   fallar_http "listar los proyectos con el token de Nivel"
@@ -130,8 +146,11 @@ fi
 if [[ -n "$ref" && "$ref" == "$PROD_REF" ]]; then
   fallar "El proyecto $NOMBRE es el de producción. Este script nunca toca producción."
 fi
+if [[ -n "$ref" ]] && ! staging_ref_valido "$ref"; then
+  fallar "El ref del proyecto $NOMBRE no tiene la forma esperada."
+fi
 
-secretos=$(gh api "repos/$REPO/environments/staging/secrets" --jq '.secrets[].name' 2>/dev/null || true)
+secretos=$(staging_gh_leer "repos/$REPO/environments/staging/secrets" '.secrets[].name')
 tiene_secreto() { grep -qx "$1" <<<"$secretos"; }
 
 if [[ -z "$ref" ]]; then
@@ -144,13 +163,22 @@ fi
 
 # --- 1. Ambiente staging de GitHub, limitado a la rama staging -------------------
 
-politicas=$(gh api "repos/$REPO/environments/staging/deployment-branch-policies" --jq '.branch_policies[].name' 2>/dev/null || true)
-if gh api "repos/$REPO/environments/staging" >/dev/null 2>&1 && grep -qx staging <<<"$politicas"; then
+ambiente=$(staging_gh_leer "repos/$REPO/environments/staging")
+politicas=""
+custom=false
+if [[ -n "$ambiente" ]]; then
+  custom=$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<<"$ambiente")
+  politicas=$(staging_gh_leer "repos/$REPO/environments/staging/deployment-branch-policies" \
+    '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | join(",")')
+fi
+if [[ -n "$politicas" && "$politicas" != "branch:staging" ]]; then
+  fallar "El ambiente staging de GitHub admite otras ramas ($politicas). Deja solo la rama staging en Settings → Environments → staging y corre de nuevo."
+elif [[ "$custom" == true && "$politicas" == "branch:staging" ]]; then
   echo "✓ Ambiente staging de GitHub: existe y solo acepta la rama staging."
 elif $aplicar; then
   jq -n '{deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
     gh api -X PUT "repos/$REPO/environments/staging" --input - >/dev/null
-  if ! grep -qx staging <<<"$politicas"; then
+  if [[ -z "$politicas" ]]; then
     gh api -X POST "repos/$REPO/environments/staging/deployment-branch-policies" \
       -f name=staging -f type=branch >/dev/null
   fi

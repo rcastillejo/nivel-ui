@@ -16,7 +16,7 @@
 | Tarea | Prueba | RED | GREEN |
 |---|---|---|---|
 | Herramienta de CLIs falsos (`curl`, `gh`, `git`, `supabase`) | `tests/unit/ci/helpers/fakeCli.ts` | — | usada por las 3 suites |
-| `scripts/staging-preparar.sh` | `tests/unit/ci/stagingPreparar.test.ts` (29) | fallaban (no existía el script) | 29 passed |
+| `scripts/staging-preparar.sh` | `tests/unit/ci/stagingPreparar.test.ts` (29, luego 36) | fallaban (no existía el script) | 29 passed |
 | `scripts/staging-revisar.sh` | `tests/unit/ci/stagingRevisar.test.ts` (8) | fallaban | 8 passed |
 | `scripts/staging-entrenador.sh` | `tests/unit/ci/stagingEntrenador.test.ts` (8) | fallaban | 8 passed |
 | Paso «Entrenador de prueba» en `supabase-staging.yml` y aislamiento de los scripts | `tests/unit/ci/stagingWorkflow.test.ts` (+2) | fallaban | passed |
@@ -48,6 +48,28 @@ Evidencia:
 | 13 | La revisión solo lee, muestra nombres y ambientes sin valores, marca variables compartidas y compara migraciones | stagingRevisar |
 | 14 | El entrenador de prueba: SQL idempotente con correo validado, se niega con producción, avisa sin fallar si el usuario no entró | stagingEntrenador |
 | 15 | El workflow corre el entrenador después de `db push`; ningún workflow de producción usa los scripts nuevos | stagingWorkflow |
+
+## Endurecimiento tras la revisión de seguridad
+
+Una revisión de seguridad (agente ecc:security-reviewer, solo lectura) no encontró secretos impresos ni inyección
+SQL, y señaló puntos para endurecer. Se escribieron primero las pruebas y luego los arreglos:
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| Un ref como `x/../<prod>` pasaba la comparación y curl lo normalizaba hacia producción | Ref de 20 letras minúsculas en los tres scripts y en `staging-guard.sh` | stagingPreparar, stagingEntrenador, stagingGuard |
+| El ref de producción se podía cambiar desde el entorno local | Ref fijo en `staging-preparar.sh`; se detiene si la variable del repo dice otro | stagingPreparar: endurecimiento |
+| Política de ramas débil (cualquier política llamada staging) | Exige `custom_branch_policies` y exactamente `branch:staging`; si hay otras, se detiene sin escribir | stagingPreparar: endurecimiento |
+| Un error al leer GitHub parecía «sin secretos» | `staging_gh_leer`: 404 es vacío, otro error detiene el script | stagingPreparar: endurecimiento |
+| Rol de entrenador a una cuenta sin confirmar | SQL exige `email_confirmed_at is not null` y ordena por `created_at` | stagingEntrenador |
+| Token con comillas podía agregar opciones a la configuración de curl | Tokens validados antes de cualquier llamada | stagingPreparar, stagingEntrenador |
+| Respuestas de la API (incluida la llave de servicio) escritas en un archivo temporal | Respuestas solo en memoria (`-o -`) | stagingPreparar: endurecimiento |
+| Token exportado a procesos hijos | `staging_pedir_secreto` ya no exporta | — |
+| `${{ secrets.* }}` dentro de `run:` en el workflow | Pasan por `env:` | stagingWorkflow |
+| Clases de letras dependientes del idioma | Listas ASCII explícitas | — |
+
+- RED: `npx vitest --run tests/unit/ci` → `12 failed | 111 passed (123)` (el hook de pre-commit corre la validación
+  completa, así que este RED no quedó en un commit propio).
+- GREEN: `npx vitest --run tests/unit/ci` → `123 passed (123)`.
 
 ## Brechas conocidas
 

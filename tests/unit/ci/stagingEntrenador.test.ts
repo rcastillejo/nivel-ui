@@ -72,6 +72,7 @@ describe('staging-entrenador.sh', () => {
     expect(query).toMatch(/not exists/i);
     expect(query).toMatch(/update public\.user_profiles/i);
     expect(query).toContain("role = 'trainer'");
+    expect(query).toMatch(/email_confirmed_at is not null/i);
     expect(result.output).not.toContain(EMAIL);
     expect(result.calls[0].args.join(' ')).not.toContain(TOKEN);
   });
@@ -91,5 +92,19 @@ describe('staging-entrenador.sh', () => {
     const result = runWithFakeCli(SCRIPT, [], env, rules({ status: 401, body: { message: 'no' } }));
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('401');
+  });
+
+  it('rechaza un ref de staging con forma inválida, aunque lleve el de producción escondido', () => {
+    for (const ref of [`x/../${PROD_REF}`, `${STG_REF}?a=b`, 'corto']) {
+      const result = runWithFakeCli(SCRIPT, [], { ...env, STAGING_SUPABASE_PROJECT_ID: ref }, rules());
+      expect(result.status, ref).not.toBe(0);
+      expect(result.calls, ref).toEqual([]);
+    }
+  });
+
+  it('rechaza un token con caracteres que no son de un token', () => {
+    const result = runWithFakeCli(SCRIPT, [], { ...env, STAGING_SUPABASE_ACCESS_TOKEN: 'a"b' }, rules());
+    expect(result.status).not.toBe(0);
+    expect(result.calls).toEqual([]);
   });
 });
