@@ -96,7 +96,7 @@ export class ActiveProgramAlreadyExistsError extends Error {
     public clientId: string,
     public clientName: string = clientId
   ) {
-    super(`El cliente '${clientName}' ya tiene un programa activo. Debe expirar el anterior antes de crear uno nuevo`);
+    super(`El cliente '${clientName}' ya tiene un plan en curso (pendiente, vigente o congelado). Debe terminar ese plan antes de registrar otro`);
     this.name = 'ActiveProgramAlreadyExistsError';
   }
 }

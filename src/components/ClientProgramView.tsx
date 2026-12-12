@@ -2,6 +2,8 @@
 
 import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 
@@ -18,7 +20,7 @@ const ClientProgramView = observer(() => {
     }
   }, [vm, authVM.currentUser]);
 
-  if (!vm.hasActiveProgram || !vm.activeProgram) {
+  if (!vm.hasCurrentProgram || !vm.activeProgram) {
     return null;
   }
 
@@ -28,6 +30,7 @@ const ClientProgramView = observer(() => {
   const hasLowSessions = vm.hasLowSessions;
   const isCompleted = pendingSessions === 0;
   const reachedMinimum = program.usedSessions >= MINIMUM_SESSIONS_FOR_RESULTS;
+  const isPending = program.status === 'pending';
 
   return (
     <div className="bg-white rounded-xl shadow-lg p-6 mt-6">
@@ -42,6 +45,18 @@ const ClientProgramView = observer(() => {
           <p className="text-sm text-gray-500">{program.name}</p>
         </div>
       </div>
+
+      {isPending ? (
+        <p data-testid="client-program-pending" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
+          <span className="font-semibold">Pendiente de inicio:</span> tu plan empieza con tu primera sesión reservada.
+        </p>
+      ) : (
+        program.endDate && (
+          <p data-testid="client-program-dates" className="text-sm text-gray-600 mb-4">
+            Vigente hasta el {format(program.endDate, 'd MMM yyyy', { locale: es })}
+          </p>
+        )
+      )}
 
       {program.description && (
         <p className="text-sm text-gray-600 mb-4">{program.description}</p>

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { format } from 'date-fns';
 import { ProgramModel } from '@/core/models/ProgramModel';
 import { IDataService } from '@/core/repositories';
 import { Program } from '@/core/types';
@@ -68,153 +69,158 @@ describe('ProgramModel', () => {
     vi.clearAllMocks();
   });
 
-  describe('createProgram', () => {
-    const validProgramData = {
-      name: 'Programa de Fitness',
-      description: 'Programa de entrenamiento personalizado',
+  describe('createProgram (registro por catálogo)', () => {
+    const basePlan = {
       trainerId: 'trainer1',
-      clientIds: ['client1', 'client2'],
-      startDate: new Date(Date.now() + 24 * 60 * 60 * 1000), // Tomorrow
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days from now
-      totalSessions: 10
+      clientIds: ['client1'],
+      planType: 'monthly' as const,
+      totalSessions: 12
     };
 
-    it('should create a program successfully', async () => {
-      const createdProgram: Program = {
-        id: 'db-generated-uuid',
-        name: validProgramData.name,
-        description: validProgramData.description,
-        trainerId: validProgramData.trainerId,
-        clientIds: validProgramData.clientIds,
-        startDate: validProgramData.startDate,
-        endDate: validProgramData.endDate,
-        totalSessions: validProgramData.totalSessions,
-        usedSessions: 0,
-        status: 'active'
-      };
+    const pendingProgram = (overrides: Partial<Program> = {}): Program => ({
+      id: 'program1',
+      name: 'Plan',
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      startDate: null,
+      endDate: null,
+      totalSessions: 12,
+      usedSessions: 0,
+      status: 'pending',
+      ...overrides
+    });
+
+    beforeEach(() => {
       mockProgramRepository.getByClient.mockResolvedValue([]);
-      mockProgramRepository.create.mockResolvedValue(createdProgram);
+      mockProgramRepository.create.mockImplementation(async (p: Omit<Program, 'id'>) => ({ ...p, id: 'db-generated-uuid' }));
+    });
 
-      const result = await programModel.createProgram(validProgramData);
+    it('registra un plan mensual pendiente, sin fechas, con los datos del catálogo', async () => {
+      const result = await programModel.createProgram(basePlan);
 
-      expect(result).toEqual(createdProgram);
       expect(mockProgramRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: validProgramData.name,
-          description: validProgramData.description,
-          trainerId: validProgramData.trainerId,
-          clientIds: validProgramData.clientIds,
-          totalSessions: validProgramData.totalSessions,
+          trainerId: 'trainer1',
+          clientIds: ['client1'],
+          totalSessions: 12,
           usedSessions: 0,
-          status: 'active'
+          status: 'pending',
+          startDate: null,
+          endDate: null,
+          planType: 'monthly',
+          durationMonths: 1,
+          durationDays: null,
+          freezeDaysAllowed: 7,
+          autoDates: true,
+          purchasedAt: expect.any(Date)
         })
       );
       expect(mockProgramRepository.create).not.toHaveBeenCalledWith(
         expect.objectContaining({ id: expect.anything() })
       );
+      expect(result.id).toBe('db-generated-uuid');
     });
 
-    it('should throw ProgramValidationError when name is empty', async () => {
-      const invalidProgram = { ...validProgramData, name: '' };
+    it('sin nombre usa "Mensual · 12 sesiones" y la descripción queda vacía', async () => {
+      await programModel.createProgram(basePlan);
 
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(
-        'El nombre del programa es requerido'
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Mensual · 12 sesiones', description: '' })
       );
     });
 
-    it('should throw ProgramValidationError when description is empty', async () => {
-      const invalidProgram = { ...validProgramData, description: '' };
+    it('respeta el nombre y la descripción que escribe el entrenador', async () => {
+      await programModel.createProgram({ ...basePlan, name: '  Tonificación  ', description: ' Glúteos ' });
 
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(
-        'La descripción del programa es requerida'
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Tonificación', description: 'Glúteos' })
       );
     });
 
-    it('should throw ProgramValidationError when trainerId is empty', async () => {
-      const invalidProgram = { ...validProgramData, trainerId: '' };
+    it('bimestral dura 2 meses con 10 días de congelamiento; trimestral 3 meses con 14', async () => {
+      await programModel.createProgram({ ...basePlan, planType: 'bimonthly', totalSessions: 16 });
+      expect(mockProgramRepository.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'Bimestral · 16 sesiones', durationMonths: 2, freezeDaysAllowed: 10 })
+      );
 
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow('El entrenador es requerido');
-    });
-
-    it('should throw ProgramValidationError when clientIds is empty', async () => {
-      const invalidProgram = { ...validProgramData, clientIds: [] };
-
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow('Al menos un cliente es requerido');
-    });
-
-    it('should throw ProgramValidationError when totalSessions is less than 1', async () => {
-      const invalidProgram = { ...validProgramData, totalSessions: 0 };
-
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(
-        'El programa debe tener al menos 1 sesión'
+      await programModel.createProgram({ ...basePlan, planType: 'quarterly', totalSessions: 8 });
+      expect(mockProgramRepository.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'Trimestral · 8 sesiones', durationMonths: 3, freezeDaysAllowed: 14 })
       );
     });
 
-    it('should throw ProgramValidationError when endDate is not after startDate', async () => {
-      const invalidProgram = {
-        ...validProgramData,
-        endDate: validProgramData.startDate
-      };
+    it('"Otro" guarda los días indicados, sin meses ni congelamiento', async () => {
+      await programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 10, durationDays: 45 });
 
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(
-        'La fecha de finalización debe ser posterior a la de inicio'
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Otro (45 días) · 10 sesiones',
+          planType: 'custom',
+          durationMonths: null,
+          durationDays: 45,
+          freezeDaysAllowed: 0,
+          status: 'pending',
+          autoDates: true
+        })
       );
     });
 
-    it('should throw ProgramValidationError when startDate is in the past', async () => {
-      const invalidProgram = {
-        ...validProgramData,
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000) // Yesterday
-      };
+    it('rechaza "Otro" sin días de duración', async () => {
+      await expect(
+        programModel.createProgram({ ...basePlan, planType: 'custom', durationDays: null })
+      ).rejects.toThrow('Indica cuántos días dura el plan');
+      await expect(
+        programModel.createProgram({ ...basePlan, planType: 'custom', durationDays: 0 })
+      ).rejects.toThrow(ProgramValidationError);
+      expect(mockProgramRepository.create).not.toHaveBeenCalled();
+    });
 
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(ProgramValidationError);
-      await expect(programModel.createProgram(invalidProgram)).rejects.toThrow(
-        'La fecha de inicio no puede ser en el pasado'
+    it('rechaza un tipo de plan que no está en el catálogo', async () => {
+      await expect(
+        programModel.createProgram({ ...basePlan, planType: 'duo' as never })
+      ).rejects.toThrow(ProgramValidationError);
+    });
+
+    it('rechaza menos de 1 sesión o un número no entero', async () => {
+      await expect(programModel.createProgram({ ...basePlan, totalSessions: 0 })).rejects.toThrow(
+        'El plan debe tener al menos 1 sesión'
+      );
+      await expect(programModel.createProgram({ ...basePlan, totalSessions: 2.5 })).rejects.toThrow(
+        ProgramValidationError
       );
     });
 
-    it('should throw ActiveProgramAlreadyExistsError when client has active program', async () => {
-      const existingProgram: Program = {
-        id: 'program1',
-        name: 'Existing Program',
-        description: 'Already active',
-        trainerId: 'trainer1',
-        clientIds: ['client1'],
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        totalSessions: 10,
-        usedSessions: 0,
-        status: 'active'
-      };
-
-      mockProgramRepository.getByClient.mockResolvedValue([existingProgram]);
-
-      await expect(programModel.createProgram(validProgramData)).rejects.toThrow(
-        ActiveProgramAlreadyExistsError
+    it('exige entrenador y al menos un cliente', async () => {
+      await expect(programModel.createProgram({ ...basePlan, trainerId: '' })).rejects.toThrow(
+        'El entrenador es requerido'
+      );
+      await expect(programModel.createProgram({ ...basePlan, clientIds: [] })).rejects.toThrow(
+        'Al menos un cliente es requerido'
       );
     });
 
-    it('should include the client name (not the id) in the active program error message', async () => {
-      const existingProgram: Program = {
-        id: 'program1',
-        name: 'Existing Program',
-        description: 'Already active',
-        trainerId: 'trainer1',
-        clientIds: ['client1'],
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        totalSessions: 10,
-        usedSessions: 0,
-        status: 'active'
-      };
+    it.each(['pending', 'active', 'frozen'] as const)(
+      'rechaza si el cliente ya tiene un plan %s (un solo plan en curso)',
+      async (status) => {
+        mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status })]);
 
-      mockProgramRepository.getByClient.mockResolvedValue([existingProgram]);
+        await expect(programModel.createProgram(basePlan)).rejects.toThrow(ActiveProgramAlreadyExistsError);
+        expect(mockProgramRepository.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('permite registrar si los planes anteriores del cliente ya vencieron o están inactivos', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([
+        pendingProgram({ id: 'old1', status: 'expired' }),
+        pendingProgram({ id: 'old2', status: 'inactive' })
+      ]);
+
+      await expect(programModel.createProgram(basePlan)).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('el aviso nombra al cliente (no su id) y dice que ya tiene un plan en curso', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status: 'pending' })]);
       vi.mocked(mockDataService.clients.getById).mockResolvedValue({
         id: 'client1',
         name: 'Juan Pérez',
@@ -224,12 +230,71 @@ describe('ProgramModel', () => {
         createdAt: new Date()
       });
 
-      await expect(programModel.createProgram(validProgramData)).rejects.toThrow(
-        "El cliente 'Juan Pérez' ya tiene un programa activo"
+      await expect(programModel.createProgram(basePlan)).rejects.toThrow(
+        "El cliente 'Juan Pérez' ya tiene un plan en curso"
       );
     });
   });
 
+  describe('computeEndDate (vista previa del fin)', () => {
+    it('mensual: del 15 de enero al 14 de febrero', () => {
+      const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'monthly');
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-14');
+    });
+
+    it('mensual desde el 31 de enero termina el 27 de febrero, igual que en la base de datos', () => {
+      const end = programModel.computeEndDate(new Date(2027, 0, 31, 12), 'monthly');
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-27');
+    });
+
+    it('trimestral suma 3 meses', () => {
+      const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'quarterly');
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-04-14');
+    });
+
+    it('"Otro" cuenta los días desde el inicio; sin días no hay fin', () => {
+      const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'custom', 30);
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-13');
+      expect(programModel.computeEndDate(new Date(2027, 0, 15, 12), 'custom', null)).toBeNull();
+    });
+  });
+
+  describe('getCurrentProgram', () => {
+    const program = (id: string, status: Program['status']): Program => ({
+      id,
+      name: id,
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      startDate: null,
+      endDate: null,
+      totalSessions: 12,
+      usedSessions: 0,
+      status
+    });
+
+    it('devuelve el plan pendiente cuando es el único en curso', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([program('old', 'expired'), program('p', 'pending')]);
+      await expect(programModel.getCurrentProgram('client1')).resolves.toMatchObject({ id: 'p' });
+    });
+
+    it('prefiere el vigente, luego el congelado, luego el pendiente', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([
+        program('p', 'pending'),
+        program('f', 'frozen'),
+        program('a', 'active')
+      ]);
+      await expect(programModel.getCurrentProgram('client1')).resolves.toMatchObject({ id: 'a' });
+
+      mockProgramRepository.getByClient.mockResolvedValue([program('p', 'pending'), program('f', 'frozen')]);
+      await expect(programModel.getCurrentProgram('client1')).resolves.toMatchObject({ id: 'f' });
+    });
+
+    it('devuelve null si el cliente no tiene planes en curso', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([program('old', 'expired')]);
+      await expect(programModel.getCurrentProgram('client1')).resolves.toBeNull();
+    });
+  });
   describe('getActiveProgram', () => {
     it('should return active program for client', async () => {
       const activeProgram: Program = {

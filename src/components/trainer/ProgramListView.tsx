@@ -30,6 +30,8 @@ function SessionsBar({ used, total }: { used: number; total: number }) {
   );
 }
 
+const ONGOING_STATUSES: Program['status'][] = ['pending', 'active', 'frozen'];
+
 // Un plan pendiente aún no tiene fechas: empieza con la primera sesión reservada
 function formatPlanDate(date: Date | null, pattern: string): string {
   return date ? format(date, pattern, { locale: es }) : 'Pendiente de inicio';
@@ -87,8 +89,10 @@ const ProgramListView = observer(function ProgramListView() {
     );
   }
 
-  const activePrograms = programVM.programs.filter(p => p.status === 'active');
-  const otherPrograms = programVM.programs.filter(p => p.status !== 'active');
+  // En curso: pendiente de inicio, vigente o congelado. El resto va al historial.
+  const isOngoing = (p: Program) => ONGOING_STATUSES.includes(p.status);
+  const activePrograms = programVM.programs.filter(isOngoing);
+  const otherPrograms = programVM.programs.filter(p => !isOngoing(p));
 
   return (
     <div data-testid="program-list-view" className="space-y-6">
@@ -101,11 +105,11 @@ const ProgramListView = observer(function ProgramListView() {
       {/* Active programs */}
       <div data-testid="active-programs-section">
         <h4 data-testid="active-programs-count" className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
-          Programas Activos ({activePrograms.length})
+          Planes en curso ({activePrograms.length})
         </h4>
         {activePrograms.length === 0 ? (
           <div data-testid="active-programs-empty" className="text-center text-gray-400 py-8 border border-dashed border-gray-200 rounded-lg">
-            No hay programas activos. Crea uno desde el formulario.
+            No hay planes en curso. Registra uno desde el formulario.
           </div>
         ) : (
           <div data-testid="active-programs-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -142,13 +146,15 @@ const ProgramListView = observer(function ProgramListView() {
                   </div>
                 </div>
 
-                <button
-                  data-testid={`renew-program-btn-${program.id}`}
-                  onClick={() => setRenewTarget(program)}
-                  className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
-                >
-                  Renovar Programa
-                </button>
+                {program.status === 'active' && (
+                  <button
+                    data-testid={`renew-program-btn-${program.id}`}
+                    onClick={() => setRenewTarget(program)}
+                    className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+                  >
+                    Renovar Programa
+                  </button>
+                )}
               </div>
             ))}
           </div>

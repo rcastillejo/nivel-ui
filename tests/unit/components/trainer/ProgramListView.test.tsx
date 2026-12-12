@@ -160,4 +160,45 @@ describe('ProgramListView', () => {
       expect(call[0]).toBe(trainerRowId);
     });
   });
+
+  describe('planes en curso', () => {
+    function renderList(programs: Program[]) {
+      mockAuthenticatedTrainer(crypto.randomUUID());
+      mockTrainerVM(crypto.randomUUID());
+      mockProgramVM({ programs });
+      mockClientVM();
+      render(<ProgramListView />);
+    }
+
+    it('un plan pendiente aparece entre los planes en curso con "Pendiente de inicio"', () => {
+      const pending = makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null, usedSessions: 0 });
+      renderList([pending]);
+
+      const card = screen.getByTestId('program-card-pend');
+      expect(card).toHaveTextContent('Pendiente de inicio');
+      expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (1)');
+      expect(screen.queryByTestId('historical-programs-section')).toBeNull();
+    });
+
+    it('un plan pendiente todavía no se puede renovar', () => {
+      const pending = makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null });
+      renderList([pending]);
+
+      expect(screen.queryByTestId('renew-program-btn-pend')).toBeNull();
+    });
+
+    it('un plan vigente muestra inicio y fin y se puede renovar', () => {
+      renderList([makeProgram({ id: 'act' })]);
+
+      expect(screen.getByTestId('program-card-act')).toHaveTextContent('1 ene 2026');
+      expect(screen.getByTestId('renew-program-btn-act')).toBeInTheDocument();
+    });
+
+    it('los planes vencidos quedan en el historial', () => {
+      renderList([makeProgram({ id: 'old', status: 'expired' })]);
+
+      expect(screen.getByTestId('historical-program-row-old')).toBeInTheDocument();
+      expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (0)');
+    });
+  });
 });
