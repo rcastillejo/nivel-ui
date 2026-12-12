@@ -22,26 +22,32 @@ en la cuenta actual. La fase 4 solo libera un cupo gratuito en la cuenta actual 
 
 ## 0. Antes de empezar (solo lectura)
 
-### 0.1 Variables de Vercel
+### 0.1 Revisión automática
 
-Vercel → proyecto `nivel-ui` → Settings → Environment Variables. Anota, sin copiar valores aquí:
+Desde la raíz del repo, con `gh` autenticado (`gh auth login`), `jq` y `curl`:
 
-- Qué variables de Supabase existen y en qué ambientes (Production, Preview, Development). La app lee
-  `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-- Si alguna aparece como administrada por la integración de Supabase (Vercel Marketplace). La
-  integración sincroniza otros nombres (`SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, …), así
-  que las dos que lee la app probablemente se agregaron a mano. Esto decide la fase 4.
+```bash
+export PRODUCCION_SUPABASE_TOKEN=...   # token de la cuenta actual (Account → Access Tokens)
+export VERCEL_TOKEN=...                # token de Vercel (Account Settings → Tokens)
+bash scripts/staging-revisar.sh
+```
 
-### 0.2 Secretos de GitHub
+`scripts/staging-revisar.sh` solo lee y muestra nombres, nunca valores:
 
-GitHub → Settings → Secrets and variables → Actions. Anota si `SUPABASE_ACCESS_TOKEN`,
-`SUPABASE_PROJECT_ID` y `SUPABASE_DB_PASSWORD` están en **Repository secrets** o en el ambiente
-`production` (Settings → Environments → production). Si están a nivel de repositorio, cualquier ambiente
-nuevo los puede leer; por eso staging usa nombres propios (`STAGING_*`) y un guardia
-(`scripts/staging-guard.sh`) que se niega a desplegar al ref de producción. Moverlos al ambiente
-`production` es opcional y más seguro.
+- **GitHub:** si `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID` y `SUPABASE_DB_PASSWORD` están en el
+  repositorio o en el ambiente `production`. Si están a nivel de repositorio, cualquier ambiente nuevo los puede
+  leer; por eso staging usa nombres propios (`STAGING_*`) y un guardia (`scripts/staging-guard.sh`) que se niega
+  a desplegar al ref de producción. Moverlos al ambiente `production` es opcional y más seguro.
+- **Vercel:** qué variables existen y en qué ambientes. La app lee `NEXT_PUBLIC_SUPABASE_URL` y
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Una variable marcada **compartida con producción** (una sola fila para
+  Production y Preview) hay que separarla en el panel antes de la fase 2: el script de preparación se niega a
+  tocarla. Si alguna la administra la integración de Supabase (Vercel Marketplace), anótalo: decide la fase 4.
+- **Migraciones:** si producción tiene aplicadas las mismas migraciones que el repo. Usa la API con el ref
+  explícito; nunca enlaza el repo a producción.
 
-### 0.3 Respaldo de producción
+Sin uno de los tokens, esa parte queda como pendiente y el resto se revisa igual. No guardes los tokens en el repo.
+
+### 0.2 Respaldo de producción
 
 Fuera del repo (contiene datos personales de clientes), con la CLI de Supabase:
 
@@ -53,21 +59,21 @@ supabase db dump --linked -f schema.sql
 supabase db dump --linked --data-only --use-copy -f data.sql
 ```
 
-### 0.4 ¿El esquema de producción coincide con las migraciones?
+### 0.3 ¿El esquema de producción coincide con las migraciones? (opcional)
 
-ADR-002 indicaba crear el esquema desde el panel, así que puede haber diferencias. Desde la raíz del repo:
+0.1 compara la lista de migraciones. ADR-002 indicaba crear el esquema desde el panel, así que puede haber
+cambios hechos a mano que no figuren en ninguna migración. Para verlos (necesita Docker), en la carpeta del
+respaldo, no en el repo:
 
 ```bash
-supabase link --project-ref bmnlxwgftqrbifycrrsz
-supabase migration list --linked    # todas las migraciones locales deben figurar como aplicadas
-supabase db diff --linked           # necesita Docker; no debería mostrar cambios
+supabase db diff --linked           # no debería mostrar cambios
 ```
 
-Si `db diff` muestra cambios, conviértelos en una migración antes de la fase 2; si no, staging (que se
-arma solo con migraciones) no se parecerá a producción.
+Si muestra cambios, conviértelos en una migración antes de la fase 2; si no, staging (que se arma solo con
+migraciones) no se parecerá a producción.
 
-**Verificación de la fase 0:** tienes la lista de variables de Vercel, sabes dónde están los secretos de
-GitHub, el respaldo existe y el esquema coincide.
+**Verificación de la fase 0:** la revisión no muestra pendientes ni variables compartidas, el respaldo existe y
+las migraciones coinciden.
 
 ---
 
@@ -78,101 +84,107 @@ cuenta es Owner o Admin. Otra organización con la misma cuenta no sirve: hace f
 
 1. Crea una cuenta en supabase.com con un correo dedicado a Nivel (por ejemplo, uno del gimnasio). Créala
    directamente en Supabase, no desde Vercel.
-2. Crea la organización **Nivel**, plan Free.
+2. Crea la organización **Nivel**, plan Free. Anota su id (Organization settings → General).
 3. Invita a tu cuenta actual como **Developer** (no Owner ni Admin): así no suma sus proyectos al límite
    de la organización y puede ver y operar los proyectos de Nivel.
+4. Con la cuenta de Nivel: Account → Access Tokens → crea un token para el script y para CI.
 
-**Verificación:** la organización Nivel existe sin proyectos y tu cuenta actual la ve como miembro.
+**Verificación:** la organización Nivel existe sin proyectos, tu cuenta actual la ve como miembro y tienes el token.
 
 ---
 
 ## 2. Activar staging
 
-### 2.1 Proyecto
+`scripts/staging-preparar.sh` hace la fase por código: crea `nivel-staging` en us-east-1, el ambiente `staging` de
+GitHub con sus secretos, las variables de Preview de Vercel, la rama `staging` y, al final, enciende
+`STAGING_ENABLED`. Puedes correrlo las veces que quieras: lo que ya existe se conserva.
 
-En la organización Nivel, crea el proyecto `nivel-staging` en la región **us-east-1** (la misma de
-producción). Guarda la clave de la base en tu gestor de contraseñas.
+Qué no hace: no crea la cuenta ni el token (fase 1), no crea el cliente OAuth de Google (Google no tiene API para
+eso), no toca producción ni las variables de Production de Vercel, y no lanza el primer despliegue.
 
-### 2.2 Configuración que no viaja en las migraciones
+### 2.1 Primera corrida: ver sin cambiar
 
-Las URLs de Auth y el inicio de sesión con Google de staging **viven en el repo**: el bloque
-`[remotes.staging]` de `supabase/config.toml`, que **Supabase Staging Deploy** aplica en cada despliegue (ver
+Necesitas `gh` autenticado, `jq`, `curl`, `openssl` y `git` con `origin` apuntando al repo.
+
+```bash
+export NIVEL_SUPABASE_TOKEN=...            # token de la fase 1 (si no lo defines, lo pide sin mostrarlo)
+export NIVEL_SUPABASE_ORG_ID=...           # id de la organización Nivel
+export STAGING_BOOKINGS_REQUIRE_PLAN=...   # true o false, el mismo valor que producción
+export VERCEL_TOKEN=...                    # token de Vercel
+export STAGING_TRAINER_EMAIL=...           # opcional: correo de tu entrenador de prueba
+bash scripts/staging-preparar.sh           # solo muestra lo que haría
+```
+
+### 2.2 Segunda corrida: crear el proyecto
+
+```bash
+bash scripts/staging-preparar.sh --aplicar
+```
+
+Crea el proyecto y manda su clave (generada) directo al secreto `STAGING_SUPABASE_DB_PASSWORD`; nunca la muestra.
+Espera a que el proyecto responda, carga `BOOKINGS_REQUIRE_PLAN` en la función, guarda los secretos `STAGING_*`,
+la variable `PRODUCTION_SUPABASE_PROJECT_ID`, las variables de Preview de Vercel y crea la rama `staging`.
+Como todavía falta Google, termina mostrando la URL de retorno para el cliente OAuth y deja staging apagado.
+
+### 2.3 Cliente de Google
+
+Google Cloud → APIs & Services → Credentials → crea un cliente OAuth (aplicación web) para staging con la URL de
+retorno que mostró el script: `https://<ref-staging>.supabase.co/auth/v1/callback`.
+
+### 2.4 Tercera corrida: encender staging
+
+```bash
+export STAGING_GOOGLE_CLIENT_ID=...
+export STAGING_GOOGLE_CLIENT_SECRET=...
+bash scripts/staging-preparar.sh --aplicar
+```
+
+Guarda los dos secretos de Google y, si todo está listo, pone `STAGING_ENABLED=true`. Luego lanza el primer
+despliegue tú: Actions → **Supabase Staging Deploy** → Run workflow → rama `staging`. El workflow valida, corre el
+guardia, aplica la configuración de `config.toml`, aplica las migraciones, prepara el entrenador de prueba y
+despliega `bookings`, en ese orden. Si falta un secreto o el ref es el de producción, falla con el nombre de lo que
+falta, antes de cambiar nada.
+
+Para apagarlo de nuevo, borra `STAGING_ENABLED` o ponla en `false`.
+
+### 2.5 Qué cuida el script
+
+- Se niega con el ref de producción, aunque el proyecto se llame `nivel-staging`.
+- Usa solo el token de Nivel con el ref de staging explícito; no usa la CLI de Supabase ni enlaza el repo.
+- Los secretos van por entrada estándar o en archivos temporales privados, nunca como argumentos ni en pantalla.
+  No guarda ni muestra la llave de servicio.
+- Secretos solo en el ambiente `staging` de GitHub, limitado a la rama `staging`. En Vercel solo escribe en
+  Preview y se niega si la variable también alcanza Production.
+- Conserva los secretos existentes. Para reemplazarlos (por ejemplo, un token nuevo), corre con
+  `--aplicar --reemplazar-secretos`.
+- Si el proyecto ya existe pero GitHub no tiene su clave, se detiene: cambia la clave en el panel (Project Settings
+  → Database → Reset database password) y corre con `STAGING_SUPABASE_DB_PASSWORD=<la nueva>`.
+- Carga las variables de Vercel antes de crear la rama, para que la primera preview no se compile sin Supabase, y
+  enciende `STAGING_ENABLED` al final.
+
+### 2.6 Configuración que vive en el repo
+
+Las URLs de Auth y el inicio de sesión con Google de staging **viven en el repo**: el bloque `[remotes.staging]` de
+`supabase/config.toml`, que **Supabase Staging Deploy** aplica en cada despliegue (ver
 [Configuración por código](#configuración-por-código)). No los copies en el panel: lo que cambies ahí a mano se
-pierde en el siguiente despliegue.
-
-Lo que sí haces tú:
-
-- **Google Cloud → Credentials:** crea un cliente OAuth para staging (o agrega a uno existente) con la URL de
-  callback `https://<ref-staging>.supabase.co/auth/v1/callback`. Su Client ID y Client Secret van como secretos
-  de GitHub en 2.4, no en el repo ni en el panel.
-- **Authentication → Emails / SMTP:** staging usa el correo integrado de Supabase; no hace falta SMTP propio.
-- **Edge Functions → Secrets:** mismo valor de `BOOKINGS_REQUIRE_PLAN` que producción:
-
-  ```bash
-  supabase secrets set BOOKINGS_REQUIRE_PLAN=<mismo valor que producción> --project-ref <ref-staging>
-  ```
+pierde en el siguiente despliegue. Staging usa el correo integrado de Supabase; no hace falta SMTP propio.
 
 El despliegue también aplica a staging la base de `config.toml` (la que usa el entorno local): contraseña de 6
 caracteres como mínimo, registro abierto, sin confirmación de correo y sesión de 1 hora. Si producción usa otros
 valores, compáralos con [Producción: traer y comparar](#producción-traer-y-comparar) y decide si staging debe
 igualarlos.
 
-### 2.3 Token para CI
-
-En la cuenta de Nivel: Account → Access Tokens. Si te ofrece elegir permisos (tokens con alcance, en alfa
-pública), crea uno limitado a `nivel-staging`. Si no, uno clásico de la cuenta de Nivel.
-
-### 2.4 GitHub
-
-1. Settings → Environments → **New environment** `staging`. Opcional: en *Deployment branches*, permite solo
-   la rama `staging`.
-2. En el ambiente `staging`, agrega los secretos:
-   - `STAGING_SUPABASE_ACCESS_TOKEN` — el token de 2.3.
-   - `STAGING_SUPABASE_PROJECT_ID` — el ref de `nivel-staging`.
-   - `STAGING_SUPABASE_DB_PASSWORD` — la clave de la base de 2.1.
-   - `STAGING_GOOGLE_CLIENT_ID` — Client ID del cliente OAuth de 2.2.
-   - `STAGING_GOOGLE_CLIENT_SECRET` — Client Secret de ese cliente.
-3. Settings → Secrets and variables → Actions → **Variables** → New repository variable
-   `PRODUCTION_SUPABASE_PROJECT_ID` = `bmnlxwgftqrbifycrrsz`. El guardia la usa para negarse a desplegar a
-   producción desde staging. `SUPABASE_PROJECT_ID` (el secreto de producción) también se compara si es visible.
-
-### 2.5 Rama `staging`
-
-```bash
-git push origin main:staging
-```
-
-Mientras la variable `STAGING_ENABLED` no exista, Actions muestra **Supabase Staging Deploy → Staging
-apagado** y no despliega nada. Es lo esperado.
-
-### 2.6 Encender staging
-
-1. Settings → Secrets and variables → Actions → Variables → `STAGING_ENABLED` = `true`.
-2. Actions → **Supabase Staging Deploy** → Run workflow → rama `staging`.
-3. El workflow valida, corre el guardia, aplica la configuración de `config.toml`, aplica las migraciones y
-   despliega `bookings`, en ese orden. Si falta un secreto (también los de Google) o el ref es el de producción,
-   falla con el nombre de lo que falta, antes de cambiar nada.
-
-Para apagarlo de nuevo, borra `STAGING_ENABLED` o ponla en `false`.
-
 ### 2.7 Datos de prueba
 
-No uses `seed.sql`. En staging:
+No uses `seed.sql`. Si definiste `STAGING_TRAINER_EMAIL`, el workflow (paso **Entrenador de prueba**, con
+`scripts/staging-entrenador.sh`) da el rol de entrenador a ese usuario después de las migraciones:
 
-1. Inserta en `trainers` (Table Editor) un entrenador con un correo de prueba tuyo **antes** de que ese
-   usuario entre: el disparador `handle_new_user` le asigna el rol de entrenador por correo.
-2. Entra con Google o crea usuarios en Authentication → Add user con contraseñas propias que no se
-   publiquen en ningún lado.
+1. Entra una vez con Google en la preview de `staging` con ese correo (entra como cliente).
+2. Vuelve a correr **Supabase Staging Deploy**: el paso lo convierte en entrenador. Si aún no había entrado, el
+   paso lo avisa y no falla.
 
-### 2.8 Previews de Vercel
-
-Vercel → `nivel-ui` → Settings → Environment Variables. Para el ambiente **Preview** solamente:
-
-- `NEXT_PUBLIC_SUPABASE_URL` → URL de `nivel-staging` (Project Settings → API).
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` → clave anon o publicable de `nivel-staging`.
-
-No toques los valores de **Production**. Estas variables se fijan al compilar: vuelve a desplegar la preview
-de `staging` para que las tome.
+Para clientes de prueba, entra con otras cuentas de Google o crea usuarios en Authentication → Add user con
+contraseñas propias que no se publiquen en ningún lado.
 
 **Verificación de la fase 2:**
 
@@ -249,7 +261,7 @@ restáuralo en el panel de Supabase y vuelve a correr **Supabase Staging Deploy*
 
 ## 4. Mover producción a la cuenta de Nivel (opcional)
 
-**Solo si** las fases 0 a 2 están hechas, tienes el respaldo de 0.3 y la fase 0.1 no mostró variables de la
+**Solo si** las fases 0 a 2 están hechas, tienes el respaldo de 0.2 y la revisión de 0.1 no mostró variables de la
 app administradas por la integración de Vercel.
 
 La transferencia de proyecto de Supabase conserva el ref, la URL, las llaves, los datos y los usuarios. Requisitos:
@@ -283,3 +295,22 @@ Crea un token en la cuenta de Nivel (con alcance a `nivel-gym2026` si está disp
 `SUPABASE_ACCESS_TOKEN` en GitHub. `SUPABASE_PROJECT_ID` y `SUPABASE_DB_PASSWORD` no cambian.
 
 Tu cuenta actual queda con un solo proyecto activo (expense-ingest).
+
+---
+
+## Anexo: activar staging a mano
+
+Solo si no puedes correr `scripts/staging-preparar.sh`. Hace lo mismo, en este orden:
+
+1. **Proyecto:** en la organización Nivel, crea `nivel-staging` en **us-east-1**. Guarda la clave de la base.
+2. **Función:** `supabase secrets set BOOKINGS_REQUIRE_PLAN=<mismo valor que producción> --project-ref <ref-staging>`.
+3. **GitHub:** Settings → Environments → New environment `staging`, con *Deployment branches* limitado a la rama
+   `staging`. En ese ambiente, los secretos `STAGING_SUPABASE_ACCESS_TOKEN` (token de la fase 1),
+   `STAGING_SUPABASE_PROJECT_ID` (ref), `STAGING_SUPABASE_DB_PASSWORD`, `STAGING_GOOGLE_CLIENT_ID`,
+   `STAGING_GOOGLE_CLIENT_SECRET` y, opcional, `STAGING_TRAINER_EMAIL`. Variable de repositorio
+   `PRODUCTION_SUPABASE_PROJECT_ID` = `bmnlxwgftqrbifycrrsz`.
+4. **Vercel:** solo para **Preview**, `NEXT_PUBLIC_SUPABASE_URL` (URL de `nivel-staging`) y
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` (clave anon). No toques Production.
+5. **Rama:** `git push origin main:staging`.
+6. **Encender:** variable `STAGING_ENABLED` = `true` y Run workflow de **Supabase Staging Deploy** en `staging`.
+

@@ -147,8 +147,9 @@ Los ajustes de Auth de staging viven en el bloque `[remotes.staging]` de `supaba
 desplegar staging; producción no se configura desde el repo. Un cambio en `config.toml` vuelve a desplegar la
 función `bookings` en producción al integrar en `main`.
 
-Staging está apagado hasta que la variable de repositorio `STAGING_ENABLED` vale `true`. Cómo crear la cuenta de
-Nivel, activar staging y mover producción: [docs/ambientes.md](docs/ambientes.md) y
+Staging está apagado hasta que la variable de repositorio `STAGING_ENABLED` vale `true`. `scripts/staging-revisar.sh`
+(solo lectura) y `scripts/staging-preparar.sh` (crea y enciende staging) se corren a mano, nunca en CI. Cómo crear
+la cuenta de Nivel, activar staging y mover producción: [docs/ambientes.md](docs/ambientes.md) y
 [ADR-003](docs/adr/ADR-003-ambientes-staging-produccion.md).
 
 ## Edge Function `bookings` (reservar y cancelar citas)

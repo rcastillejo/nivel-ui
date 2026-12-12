@@ -14,6 +14,8 @@ name: Supabase Staging Deploy
 #   STAGING_SUPABASE_DB_PASSWORD   — clave de la base de staging
 #   STAGING_GOOGLE_CLIENT_ID       — cliente OAuth de Google para staging
 #   STAGING_GOOGLE_CLIENT_SECRET   — secreto de ese cliente
+#   STAGING_TRAINER_EMAIL          — correo del entrenador de prueba (opcional;
+#                                    scripts/staging-entrenador.sh le da el rol)
 # Variable de repositorio:
 #   PRODUCTION_SUPABASE_PROJECT_ID — ref de producción; el guardia
 #                                    (scripts/staging-guard.sh) se niega a desplegar ahí
@@ -98,6 +100,15 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_SUPABASE_DB_PASSWORD }}
+
+      - name: Entrenador de prueba
+        run: bash scripts/staging-entrenador.sh
+        env:
+          STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
+          STAGING_SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          STAGING_TRAINER_EMAIL: ${{ secrets.STAGING_TRAINER_EMAIL }}
+          PRODUCTION_SUPABASE_PROJECT_ID: ${{ vars.PRODUCTION_SUPABASE_PROJECT_ID }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
 
   deploy-function:
     name: Deploy bookings function (staging)
