@@ -259,8 +259,8 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormDescription(newProgram.description);
       programViewModel.setFormTrainerId(newProgram.trainerId);
       programViewModel.setFormClientIds(newProgram.clientIds);
-      programViewModel.setFormStartDate(newProgram.startDate);
-      programViewModel.setFormEndDate(newProgram.endDate);
+      programViewModel.setFormStartDate(newProgram.startDate!);
+      programViewModel.setFormEndDate(newProgram.endDate!);
       programViewModel.setFormTotalSessions(newProgram.totalSessions);
 
       mockProgramModel.createProgram.mockResolvedValue(newProgram);
@@ -306,8 +306,8 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormDescription(newProgram.description);
       programViewModel.setFormTrainerId(newProgram.trainerId);
       programViewModel.setFormClientIds(newProgram.clientIds);
-      programViewModel.setFormStartDate(newProgram.startDate);
-      programViewModel.setFormEndDate(newProgram.endDate);
+      programViewModel.setFormStartDate(newProgram.startDate!);
+      programViewModel.setFormEndDate(newProgram.endDate!);
       programViewModel.setFormTotalSessions(newProgram.totalSessions);
 
       const error = new ActiveProgramAlreadyExistsError('client1');
@@ -642,8 +642,8 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormDescription(program.description);
       programViewModel.setFormTrainerId(program.trainerId);
       programViewModel.setFormClientIds(program.clientIds);
-      programViewModel.setFormStartDate(program.startDate);
-      programViewModel.setFormEndDate(program.endDate);
+      programViewModel.setFormStartDate(program.startDate!);
+      programViewModel.setFormEndDate(program.endDate!);
       programViewModel.setFormTotalSessions(program.totalSessions);
 
       mockProgramModel.createProgram.mockImplementation(

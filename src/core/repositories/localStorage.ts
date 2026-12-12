@@ -1,5 +1,8 @@
+import { format, parseISO } from 'date-fns';
 import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget } from '../types';
 import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService } from './index';
+import { formatDateInTimeZone } from '../utils/timezone';
+import { programEndDate } from '../utils/planDates';
 
 // Horarios preestablecidos por día (Lunes a Sábado)
 const getDefaultScheduleForDay = (dayIndex: number) => {
@@ -319,6 +322,34 @@ class LocalStorageBookingRepository implements IBookingRepository {
     return newBooking;
   }
 
+  // Misma regla que la función SQL book_with_program. Tras leer, todo es síncrono (sin `await`
+  // intermedio), así que en el navegador es atómico respecto a otras llamadas.
+  async createWithProgram(booking: Omit<Booking, 'id'>): Promise<Booking> {
+    const bookings = await this.getAll();
+    const programs = readStoredPrograms();
+
+    let program: Program | undefined;
+    if ((booking.status ?? 'confirmed') === 'confirmed') {
+      const candidates = programs.filter(
+        p => p.clientIds.includes(booking.clientId) && (p.status === 'active' || p.status === 'pending')
+      );
+      const chosen = candidates.find(p => p.status === 'active') ?? candidates[0];
+      if (chosen && chosen.usedSessions < chosen.totalSessions) program = chosen;
+    }
+
+    const newBooking: Booking = { ...booking, id: crypto.randomUUID(), programId: program?.id ?? null };
+    bookings.push(newBooking);
+    localStorage.setItem(this.key, JSON.stringify(bookings));
+
+    if (program) {
+      const index = programs.findIndex(p => p.id === program.id);
+      programs[index] = { ...programs[index], usedSessions: programs[index].usedSessions + 1 };
+      recomputePlanDates(programs, bookings, index);
+      writeStoredPrograms(programs);
+    }
+    return newBooking;
+  }
+
   async save(booking: Booking): Promise<void> {
     const bookings = await this.getAll();
     const index = bookings.findIndex(b => b.id === booking.id);
@@ -353,6 +384,32 @@ class LocalStorageBookingRepository implements IBookingRepository {
     return true;
   }
 
+  // Misma regla que la función SQL cancel_booking_with_program
+  async cancelWithProgram(id: string, clientId: string): Promise<Booking | null> {
+    const bookings = await this.getAll();
+    const index = bookings.findIndex(b => b.id === id);
+    if (index < 0 || bookings[index].clientId !== clientId || bookings[index].status !== 'confirmed') {
+      return null;
+    }
+    const cancelled: Booking = { ...bookings[index], status: 'cancelled' };
+    bookings[index] = cancelled;
+    localStorage.setItem(this.key, JSON.stringify(bookings));
+
+    if (cancelled.programId) {
+      const programs = readStoredPrograms();
+      const programIndex = programs.findIndex(p => p.id === cancelled.programId);
+      if (programIndex >= 0) {
+        const program = programs[programIndex];
+        if (program.usedSessions > 0) {
+          programs[programIndex] = { ...program, usedSessions: program.usedSessions - 1 };
+        }
+        recomputePlanDates(programs, bookings, programIndex);
+        writeStoredPrograms(programs);
+      }
+    }
+    return cancelled;
+  }
+
   async rescheduleIfConfirmed(id: string, target: RescheduleTarget): Promise<boolean> {
     const bookings = await this.getAll();
     const index = bookings.findIndex(b => b.id === id);
@@ -381,12 +438,7 @@ class LocalStorageBookingRepository implements IBookingRepository {
   }
 
   private parseBookings(data: string): Booking[] {
-    const parsed = JSON.parse(data) as Array<Omit<Booking, 'date' | 'startsAt'> & { date: string; startsAt?: string }>;
-    return parsed.map((b) => ({
-      ...b,
-      date: new Date(b.date),
-      startsAt: b.startsAt ? new Date(b.startsAt) : undefined
-    }));
+    return parseStoredBookings(data);
   }
 
   private async initializeData(): Promise<void> {
@@ -445,6 +497,17 @@ class LocalStorageProgramRepository implements IProgramRepository {
     return this.adjustUsedSessions(id, -1, p => p.status === 'active' && p.usedSessions > 0);
   }
 
+  async recomputeDates(id: string): Promise<Program | null> {
+    const programs = readStoredPrograms();
+    const index = programs.findIndex(p => p.id === id);
+    if (index < 0) return null;
+    const bookingsData = localStorage.getItem(BOOKINGS_KEY);
+    const bookings = bookingsData ? parseStoredBookings(bookingsData) : [];
+    recomputePlanDates(programs, bookings, index);
+    writeStoredPrograms(programs);
+    return programs[index];
+  }
+
   // Lectura y escritura sin `await` intermedio: en el navegador es atómico respecto a otras llamadas
   private adjustUsedSessions(
     id: string,
@@ -470,13 +533,86 @@ class LocalStorageProgramRepository implements IProgramRepository {
   }
 
   private parsePrograms(data: string): Program[] {
-    const parsed = JSON.parse(data) as Array<Omit<Program, 'startDate' | 'endDate'> & { startDate: string; endDate: string }>;
-    return parsed.map(p => ({
-      ...p,
-      startDate: new Date(p.startDate),
-      endDate: new Date(p.endDate),
-    }));
+    return parseStoredPrograms(data);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Planes y reservas en modo local: la misma regla que las funciones SQL de la
+// migración 20261212100000 (book_with_program, cancel_booking_with_program,
+// recompute_program_dates). Las fechas de un plan se cuentan en hora de Lima.
+// ---------------------------------------------------------------------------
+
+const PROGRAMS_KEY = 'nivel-programs';
+const BOOKINGS_KEY = 'nivel-bookings';
+const PLAN_TIME_ZONE = 'America/Lima';
+
+type StoredProgram = Omit<Program, 'startDate' | 'endDate' | 'purchasedAt'> & {
+  startDate: string | null;
+  endDate: string | null;
+  purchasedAt?: string;
+};
+
+function parseStoredPrograms(data: string): Program[] {
+  const parsed = JSON.parse(data) as StoredProgram[];
+  return parsed.map(({ purchasedAt, ...p }) => ({
+    ...p,
+    startDate: p.startDate ? new Date(p.startDate) : null,
+    endDate: p.endDate ? new Date(p.endDate) : null,
+    ...(purchasedAt !== undefined && { purchasedAt: new Date(purchasedAt) }),
+  }));
+}
+
+function readStoredPrograms(): Program[] {
+  const data = localStorage.getItem(PROGRAMS_KEY);
+  return data ? parseStoredPrograms(data) : [];
+}
+
+function writeStoredPrograms(programs: Program[]): void {
+  localStorage.setItem(PROGRAMS_KEY, JSON.stringify(programs));
+}
+
+function parseStoredBookings(data: string): Booking[] {
+  const parsed = JSON.parse(data) as Array<Omit<Booking, 'date' | 'startsAt'> & { date: string; startsAt?: string }>;
+  return parsed.map((b) => ({
+    ...b,
+    date: new Date(b.date),
+    startsAt: b.startsAt ? new Date(b.startsAt) : undefined
+  }));
+}
+
+// Día de la sesión en Lima; las reservas antiguas sin instante usan su fecha
+function sessionDay(booking: Booking): string {
+  return booking.startsAt
+    ? formatDateInTimeZone(booking.startsAt, PLAN_TIME_ZONE)
+    : format(booking.date, 'yyyy-MM-dd');
+}
+
+/**
+ * Recalcula en sitio las fechas del plan `programs[index]` si tiene fechas automáticas y aún
+ * no empezó: inicio = primera sesión confirmada, fin según su duración; sin sesiones, pendiente.
+ */
+function recomputePlanDates(programs: Program[], bookings: Booking[], index: number): void {
+  const plan = programs[index];
+  const today = formatDateInTimeZone(new Date(), PLAN_TIME_ZONE);
+  const started = plan.startDate !== null && format(plan.startDate, 'yyyy-MM-dd') <= today;
+  if (!plan.autoDates || (plan.status !== 'pending' && plan.status !== 'active') || started) {
+    return;
+  }
+
+  const days = bookings
+    .filter(b => b.programId === plan.id && b.status === 'confirmed')
+    .map(sessionDay)
+    .sort();
+
+  if (days.length === 0) {
+    programs[index] = { ...plan, status: 'pending', startDate: null, endDate: null };
+    return;
+  }
+
+  const first = days[0];
+  const end = programEndDate(first, plan.planType ?? 'custom', plan.durationMonths, plan.durationDays);
+  programs[index] = { ...plan, status: 'active', startDate: parseISO(first), endDate: parseISO(end) };
 }
 
 export class LocalStorageDataService implements IDataService {

@@ -1,7 +1,7 @@
 // Row types that match exactly the Supabase PostgreSQL schema columns.
 // Used exclusively by mappers — domain code never imports these directly.
 
-import { UserRole } from '.';
+import { PlanType, ProgramStatus, UserRole } from '.';
 
 export interface TrainerRow {
   id: string;               // UUID, PK
@@ -53,12 +53,18 @@ export interface ProgramRow {
   description: string;
   trainer_id: string;       // UUID, FK → trainers.id
   client_ids: string[];     // UUID[] stored as jsonb
-  start_date: string;       // YYYY-MM-DD
-  end_date: string;         // YYYY-MM-DD
+  start_date: string | null;  // YYYY-MM-DD; null mientras está pendiente
+  end_date: string | null;    // YYYY-MM-DD; null mientras está pendiente
   total_sessions: number;
   used_sessions: number;
-  status: 'active' | 'inactive' | 'expired';
+  status: ProgramStatus;
   previous_program_id: string | null;  // FK → programs.id (renewal chain)
+  plan_type: PlanType;
+  duration_months: number | null;
+  duration_days: number | null;
+  freeze_days_allowed: number;
+  purchased_at: string;       // YYYY-MM-DD
+  auto_dates: boolean;
   created_at: string;
 }
 
