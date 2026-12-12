@@ -244,6 +244,20 @@ export class SupabaseBookingRepository implements IBookingRepository {
     return BookingMapper.toDomain(data as BookingRow);
   }
 
+  async createWithProgram(booking: Omit<Booking, 'id'>): Promise<Booking> {
+    // book_with_program elige el plan, inserta y descuenta la sesión en una sola transacción;
+    // ignora el program_id que llegue en la reserva.
+    const { data, error } = await this.client.rpc('book_with_program', {
+      p_booking: BookingMapper.toInsert(booking),
+    });
+    // 23505 = unique_violation: el índice único de reservas confirmadas por cliente y horario
+    if (error?.code === '23505') throw new BookingDuplicateError();
+    if (error) throw new Error(error.message);
+    const rows = data as BookingRow[] | null;
+    if (!rows || rows.length === 0) throw new Error('La reserva no se pudo crear');
+    return BookingMapper.toDomain(rows[0]);
+  }
+
   async save(booking: Booking): Promise<void> {
     const { id, ...rest } = booking;
     const row = { id, ...BookingMapper.toInsert(rest) };
@@ -281,6 +295,16 @@ export class SupabaseBookingRepository implements IBookingRepository {
       .select('id');
     if (error) throw new Error(error.message);
     return Array.isArray(data) && data.length > 0;
+  }
+
+  async cancelWithProgram(id: string, clientId: string): Promise<Booking | null> {
+    const { data, error } = await this.client.rpc('cancel_booking_with_program', {
+      p_booking_id: id,
+      p_client_id: clientId,
+    });
+    if (error) throw new Error(error.message);
+    const rows = data as BookingRow[] | null;
+    return rows && rows.length > 0 ? BookingMapper.toDomain(rows[0]) : null;
   }
 
   async rescheduleIfConfirmed(id: string, target: RescheduleTarget): Promise<boolean> {
@@ -381,6 +405,10 @@ export class SupabaseProgramRepository implements IProgramRepository {
 
   async restoreSession(id: string): Promise<Program | null> {
     return this.callSessionFunction('restore_program_session', id);
+  }
+
+  async recomputeDates(id: string): Promise<Program | null> {
+    return this.callSessionFunction('recompute_program_dates', id);
   }
 
   // Las funciones SQL hacen el UPDATE condicional en una sola sentencia, de modo que

@@ -1,0 +1,205 @@
+/**
+ * Integración: planes por catálogo al reservar, cancelar y reprogramar en modo local.
+ *
+ * LocalBookingCommands → BookingCommandsModel → LocalStorageDataService real (sin mocks),
+ * con la misma regla que las funciones SQL book_with_program, cancel_booking_with_program
+ * y recompute_program_dates (migración 20261212100000):
+ * - el plan empieza el día de la primera sesión reservada y vence según su duración;
+ * - sin plan o sin sesiones la reserva queda sin programa;
+ * - un plan vigente se usa antes que uno pendiente;
+ * - cancelar devuelve la sesión y, si era la única, el plan vuelve a "pendiente".
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import { addDays, format } from 'date-fns';
+import { LocalStorageDataService } from '@/core/repositories/localStorage';
+import { BookingModel } from '@/core/models/BookingModel';
+import { ProgramModel } from '@/core/models/ProgramModel';
+import { BookingCommandsModel } from '@/core/models/BookingCommandsModel';
+import { LocalBookingCommands } from '@/core/services/LocalBookingCommands';
+import { Program, ZoneType } from '@/core/types';
+import { programEndDate } from '@/core/utils/planDates';
+
+const CLIENT = 'client-plan';
+const timeZone = 'America/Lima';
+
+// n-ésimo día laborable a partir de mañana (los entrenadores no atienden fines de semana)
+function weekday(n: number): string {
+  let d = new Date();
+  let found = 0;
+  while (found < n) {
+    d = addDays(d, 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) found++;
+  }
+  return format(d, 'yyyy-MM-dd');
+}
+
+const ymd = (date: Date | null): string | null => (date ? format(date, 'yyyy-MM-dd') : null);
+const today = (): Date => new Date(new Date().setHours(0, 0, 0, 0));
+
+let service: LocalStorageDataService;
+let commands: LocalBookingCommands;
+
+const book = (date: string, time = '09:00') =>
+  commands.create({ trainerId: 'trainer1', date, time, zone: 'gym' as ZoneType, timeZone });
+
+const plan = async (id: string): Promise<Program> => (await service.programs.getById(id))!;
+
+const createPlan = (overrides: Partial<Omit<Program, 'id'>> = {}) =>
+  service.programs.create({
+    name: 'Mensual · 12 sesiones',
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: [CLIENT],
+    startDate: null,
+    endDate: null,
+    totalSessions: 12,
+    usedSessions: 0,
+    status: 'pending',
+    planType: 'monthly',
+    durationMonths: 1,
+    durationDays: null,
+    freezeDaysAllowed: 7,
+    purchasedAt: new Date(),
+    autoDates: true,
+    ...overrides,
+  });
+
+const fixedDates = {
+  status: 'active' as const,
+  planType: 'custom' as const,
+  durationMonths: null,
+  durationDays: null,
+  autoDates: false,
+  startDate: new Date(2026, 0, 1),
+  endDate: new Date(2099, 0, 1),
+};
+
+beforeEach(async () => {
+  localStorage.clear();
+  service = new LocalStorageDataService();
+  await service.initialize();
+  const commandsModel = new BookingCommandsModel(new BookingModel(service), new ProgramModel(service));
+  commands = new LocalBookingCommands(commandsModel, () => CLIENT);
+});
+
+describe('Planes por catálogo en modo local', () => {
+  it('la primera reserva activa el plan pendiente: empieza ese día y vence al cumplir el mes', async () => {
+    const pending = await createPlan();
+    const day = weekday(2);
+
+    const booking = await book(day);
+
+    const p = await plan(pending.id);
+    expect(booking.programId).toBe(pending.id);
+    expect(p.status).toBe('active');
+    expect(ymd(p.startDate)).toBe(day);
+    expect(ymd(p.endDate)).toBe(programEndDate(day, 'monthly', 1, null));
+    expect(p.usedSessions).toBe(1);
+  });
+
+  it('si luego reserva un día anterior, el inicio se adelanta a esa sesión', async () => {
+    const pending = await createPlan();
+    await book(weekday(3));
+
+    await book(weekday(1));
+
+    expect(ymd((await plan(pending.id)).startDate)).toBe(weekday(1));
+    expect((await plan(pending.id)).usedSessions).toBe(2);
+  });
+
+  it('sin plan la reserva se guarda sin programa', async () => {
+    const booking = await book(weekday(1));
+
+    expect(booking.programId ?? null).toBeNull();
+    expect((await service.bookings.getById(booking.id))?.programId ?? null).toBeNull();
+  });
+
+  it('un plan sin sesiones disponibles no se toca', async () => {
+    const full = await createPlan({ usedSessions: 12 });
+
+    const booking = await book(weekday(1));
+
+    expect(booking.programId ?? null).toBeNull();
+    expect(await plan(full.id)).toMatchObject({ usedSessions: 12, status: 'pending', startDate: null });
+  });
+
+  it('usa el plan vigente antes que el pendiente', async () => {
+    const pending = await createPlan();
+    const active = await createPlan({ ...fixedDates, name: 'Vigente', usedSessions: 3 });
+
+    const booking = await book(weekday(1));
+
+    expect(booking.programId).toBe(active.id);
+    expect((await plan(active.id)).usedSessions).toBe(4);
+    expect(await plan(pending.id)).toMatchObject({ usedSessions: 0, status: 'pending' });
+  });
+
+  it('cancelar la única sesión la devuelve y el plan vuelve a "pendiente" sin fechas', async () => {
+    const pending = await createPlan();
+    const booking = await book(weekday(2));
+
+    await commands.cancel(booking.id);
+
+    expect(await plan(pending.id)).toMatchObject({ usedSessions: 0, status: 'pending', startDate: null, endDate: null });
+  });
+
+  it('cancelar la primera sesión mueve el inicio a la siguiente reservada', async () => {
+    const pending = await createPlan();
+    const first = await book(weekday(1));
+    await book(weekday(3));
+
+    await commands.cancel(first.id);
+
+    const p = await plan(pending.id);
+    expect(ymd(p.startDate)).toBe(weekday(3));
+    expect(p.usedSessions).toBe(1);
+  });
+
+  it('reprogramar la primera sesión recalcula el inicio y el vencimiento', async () => {
+    const pending = await createPlan();
+    const booking = await book(weekday(1));
+
+    await commands.reschedule({ bookingId: booking.id, trainerId: 'trainer1', date: weekday(4), time: '10:00', zone: 'gym', timeZone });
+
+    const p = await plan(pending.id);
+    expect(ymd(p.startDate)).toBe(weekday(4));
+    expect(ymd(p.endDate)).toBe(programEndDate(weekday(4), 'monthly', 1, null));
+    expect(p.usedSessions).toBe(1);
+  });
+
+  it('un plan con fechas fijas conserva sus fechas', async () => {
+    const fixed = await createPlan(fixedDates);
+
+    const booking = await book(weekday(1));
+    await commands.cancel(booking.id);
+
+    expect(await plan(fixed.id)).toMatchObject({ startDate: fixedDates.startDate, endDate: fixedDates.endDate, status: 'active' });
+  });
+
+  it('un plan que ya empezó conserva su inicio aunque se cancele una sesión futura', async () => {
+    const started = await createPlan({
+      status: 'active',
+      startDate: addDays(today(), -3),
+      endDate: addDays(today(), 27),
+      usedSessions: 2,
+    });
+    const booking = await book(weekday(1));
+
+    await commands.cancel(booking.id);
+
+    const p = await plan(started.id);
+    expect(ymd(p.startDate)).toBe(ymd(addDays(today(), -3)));
+    expect(p).toMatchObject({ status: 'active', usedSessions: 2 });
+  });
+
+  it('cancelar con el plan ya vencido igual devuelve la sesión', async () => {
+    const expiring = await createPlan({ ...fixedDates, usedSessions: 5 });
+    const booking = await book(weekday(1));
+    await service.programs.save({ ...(await plan(expiring.id)), status: 'expired' });
+
+    await commands.cancel(booking.id);
+
+    expect((await plan(expiring.id)).usedSessions).toBe(5);
+  });
+});

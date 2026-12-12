@@ -30,9 +30,16 @@ function SessionsBar({ used, total }: { used: number; total: number }) {
   );
 }
 
+// Un plan pendiente aún no tiene fechas: empieza con la primera sesión reservada
+function formatPlanDate(date: Date | null, pattern: string): string {
+  return date ? format(date, pattern, { locale: es }) : 'Pendiente de inicio';
+}
+
 function StatusBadge({ status }: { status: Program['status'] }) {
   const map: Record<Program['status'], { label: string; cls: string }> = {
+    pending: { label: 'Pendiente de inicio', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
     active: { label: 'Activo', cls: 'bg-green-100 text-green-800 border-green-200' },
+    frozen: { label: 'Congelado', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
     inactive: { label: 'Inactivo', cls: 'bg-gray-100 text-gray-700 border-gray-200' },
     expired: { label: 'Expirado', cls: 'bg-red-100 text-red-700 border-red-200' }
   };
@@ -127,11 +134,11 @@ const ProgramListView = observer(function ProgramListView() {
                 <div className="text-xs text-gray-500 mb-3 space-y-1">
                   <div className="flex justify-between">
                     <span>Inicio:</span>
-                    <span>{format(program.startDate, "d MMM yyyy", { locale: es })}</span>
+                    <span>{formatPlanDate(program.startDate, "d MMM yyyy")}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Fin:</span>
-                    <span>{format(program.endDate, "d MMM yyyy", { locale: es })}</span>
+                    <span>{formatPlanDate(program.endDate, "d MMM yyyy")}</span>
                   </div>
                 </div>
 
@@ -177,8 +184,8 @@ const ProgramListView = observer(function ProgramListView() {
                       <StatusBadge status={program.status} />
                     </td>
                     <td className="px-4 py-3 text-gray-500 text-xs">
-                      {format(program.startDate, "d MMM yy", { locale: es })} —{' '}
-                      {format(program.endDate, "d MMM yy", { locale: es })}
+                      {formatPlanDate(program.startDate, "d MMM yy")} —{' '}
+                      {formatPlanDate(program.endDate, "d MMM yy")}
                     </td>
                   </tr>
                 ))}

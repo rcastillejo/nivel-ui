@@ -102,6 +102,12 @@ const programRow: ProgramRow = {
   used_sessions: 5,
   status: 'active',
   previous_program_id: null,
+  plan_type: 'custom',
+  duration_months: null,
+  duration_days: 181,
+  freeze_days_allowed: 0,
+  purchased_at: '2026-01-01',
+  auto_dates: false,
   created_at: '2026-01-01T00:00:00Z',
 };
 
@@ -905,5 +911,115 @@ describe('SupabaseDataService', () => {
     const service = new SupabaseDataService(client);
 
     await expect(service.clear()).resolves.toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reservar y cancelar junto con el plan (RPC atómicas, hito 1 de planes)
+// ---------------------------------------------------------------------------
+
+describe('Reservas y planes en una sola operación', () => {
+  const makeRpcClient = (result: { data: unknown; error: { message: string; code?: string } | null }) => {
+    const rpc = vi.fn().mockResolvedValue(result);
+    return { client: { rpc } as unknown as SupabaseClient, rpc };
+  };
+  const newBooking = {
+    clientId: 'c1',
+    trainerId: 't1',
+    trainerName: 'Diego Lamas',
+    date: new Date(2026, 4, 11),
+    time: '09:00',
+    duration: 60,
+    zone: 'gym' as const,
+    status: 'confirmed' as const,
+    startsAt: new Date('2026-05-11T14:00:00.000Z'),
+    clientTimezone: 'America/Lima',
+  };
+
+  describe('createWithProgram', () => {
+    it('reserva con book_with_program y devuelve la cita con el plan del que salió la sesión', async () => {
+      const { client, rpc } = makeRpcClient({ data: [{ ...bookingRow, program_id: 'p1' }], error: null });
+
+      const result = await new SupabaseBookingRepository(client).createWithProgram(newBooking);
+
+      expect(rpc).toHaveBeenCalledWith('book_with_program', {
+        p_booking: expect.objectContaining({
+          client_id: 'c1',
+          trainer_id: 't1',
+          date: '2026-05-11',
+          time_slot: '09:00',
+          zone: 'gym',
+          status: 'confirmed',
+          starts_at: '2026-05-11T14:00:00.000Z',
+          client_timezone: 'America/Lima',
+        }),
+      });
+      expect(result.id).toBe('b1');
+      expect(result.programId).toBe('p1');
+    });
+
+    it('una reserva sin plan vuelve sin programa', async () => {
+      const { client } = makeRpcClient({ data: [bookingRow], error: null });
+
+      const result = await new SupabaseBookingRepository(client).createWithProgram(newBooking);
+
+      expect(result.programId).toBeNull();
+    });
+
+    it('traduce la reserva duplicada (23505) a BookingDuplicateError', async () => {
+      const { client } = makeRpcClient({ data: null, error: { code: '23505', message: 'duplicate key' } });
+
+      await expect(new SupabaseBookingRepository(client).createWithProgram(newBooking)).rejects.toThrow(BookingDuplicateError);
+    });
+
+    it('propaga cualquier otro error', async () => {
+      const { client } = makeRpcClient({ data: null, error: { message: 'rpc failed' } });
+
+      await expect(new SupabaseBookingRepository(client).createWithProgram(newBooking)).rejects.toThrow('rpc failed');
+    });
+  });
+
+  describe('cancelWithProgram', () => {
+    it('cancela con cancel_booking_with_program solo para ese cliente y devuelve la cita cancelada', async () => {
+      const { client, rpc } = makeRpcClient({ data: [{ ...bookingRow, status: 'cancelled', program_id: 'p1' }], error: null });
+
+      const result = await new SupabaseBookingRepository(client).cancelWithProgram('b1', 'c1');
+
+      expect(rpc).toHaveBeenCalledWith('cancel_booking_with_program', { p_booking_id: 'b1', p_client_id: 'c1' });
+      expect(result?.status).toBe('cancelled');
+      expect(result?.programId).toBe('p1');
+    });
+
+    it('devuelve null si la cita ya no estaba confirmada', async () => {
+      const { client } = makeRpcClient({ data: [], error: null });
+
+      await expect(new SupabaseBookingRepository(client).cancelWithProgram('b1', 'c1')).resolves.toBeNull();
+    });
+
+    it('propaga el error de la base de datos', async () => {
+      const { client } = makeRpcClient({ data: null, error: { message: 'rpc failed' } });
+
+      await expect(new SupabaseBookingRepository(client).cancelWithProgram('b1', 'c1')).rejects.toThrow('rpc failed');
+    });
+  });
+
+  describe('recomputeDates', () => {
+    it('recalcula las fechas del plan con recompute_program_dates', async () => {
+      const { client, rpc } = makeRpcClient({
+        data: [{ ...programRow, plan_type: 'monthly', duration_months: 1, duration_days: null, start_date: '2026-12-15', end_date: '2027-01-14', auto_dates: true }],
+        error: null,
+      });
+
+      const result = await new SupabaseProgramRepository(client).recomputeDates('p1');
+
+      expect(rpc).toHaveBeenCalledWith('recompute_program_dates', { p_program_id: 'p1' });
+      expect(result?.endDate).toEqual(new Date(2027, 0, 14));
+    });
+
+    it('devuelve null si el plan no existe', async () => {
+      const { client } = makeRpcClient({ data: [], error: null });
+
+      await expect(new SupabaseProgramRepository(client).recomputeDates('p1')).resolves.toBeNull();
+    });
   });
 });

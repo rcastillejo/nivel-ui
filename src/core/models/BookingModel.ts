@@ -36,7 +36,8 @@ export class BookingModel {
     // Validar capacidad en tiempo real
     await this.validateCapacity(booking);
 
-    return this.dataService.bookings.create(booking);
+    // Una sola operación atómica: guarda la reserva y toma la sesión del plan del cliente
+    return this.dataService.bookings.createWithProgram(booking);
   }
 
   async getTrainers(): Promise<Trainer[]> {
@@ -113,9 +114,10 @@ export class BookingModel {
       throw new BookingCancellationNoticeError(booking.zone, CANCELLATION_NOTICE_MINUTES[booking.zone]);
     }
 
-    // Cancelación atómica: si otra petición ya la canceló, no se repite el efecto
-    const changed = await this.dataService.bookings.cancelIfConfirmed(bookingId);
-    if (!changed) {
+    // Cancelación atómica que además devuelve la sesión al plan: si otra petición ya la
+    // canceló, no se repite el efecto
+    const cancelled = await this.dataService.bookings.cancelWithProgram(bookingId, clientId);
+    if (!cancelled) {
       throw new BookingAlreadyCancelledError(bookingId);
     }
 

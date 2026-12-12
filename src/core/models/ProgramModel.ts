@@ -152,6 +152,11 @@ export class ProgramModel {
     return this.dataService.programs.restoreSession(programId);
   }
 
+  /** Recalcula inicio y fin de un plan con fechas automáticas (p. ej. tras mover su primera sesión). */
+  async recomputeDates(programId: string): Promise<Program | null> {
+    return this.dataService.programs.recomputeDates(programId);
+  }
+
   async consumeSessionForClient(clientId: string): Promise<Program | null> {
     const activeProgram = await this.getActiveProgram(clientId);
     if (!activeProgram) {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BookingCommandsModel } from '@/core/models/BookingCommandsModel';
 import { BookingModel } from '@/core/models/BookingModel';
 import { ProgramModel } from '@/core/models/ProgramModel';
-import { Booking, Program, Trainer } from '@/core/types';
+import { Booking, Trainer } from '@/core/types';
 import {
   BookingCancellationNoticeError,
   BookingRescheduleNoticeError,
@@ -21,23 +21,11 @@ const mockBookingModel = {
 const mockProgramModel = {
   consumeSessionForClient: vi.fn(),
   restoreSession: vi.fn(),
+  recomputeDates: vi.fn(),
 };
 
 const trainer: Trainer = { id: 'trainer1', userId: 'u1', name: 'John', availableSlots: ['09:00'] };
 const now = new Date('2026-11-10T12:00:00.000Z');
-
-const program: Program = {
-  id: 'program1',
-  name: 'P',
-  description: 'D',
-  trainerId: 'trainer1',
-  clientIds: ['client1'],
-  startDate: new Date(2026, 0, 1),
-  endDate: new Date(2026, 11, 31),
-  totalSessions: 10,
-  usedSessions: 3,
-  status: 'active',
-};
 
 describe('BookingCommandsModel', () => {
   let model: BookingCommandsModel;
@@ -84,28 +72,25 @@ describe('BookingCommandsModel', () => {
       expect(mockBookingModel.createBooking.mock.calls[0][0].clientId).toBe('client1');
     });
 
-    it('consumes a program session and records which program it came from', async () => {
-      mockProgramModel.consumeSessionForClient.mockResolvedValue({ ...program, usedSessions: 4 });
+    it('returns the booking with the plan that the atomic operation took the session from', async () => {
+      mockBookingModel.createBooking.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new-booking', programId: 'program1' }));
 
       const booking = await model.createBooking(input, now);
 
-      expect(mockProgramModel.consumeSessionForClient).toHaveBeenCalledWith('client1');
-      expect(mockBookingModel.attachProgram).toHaveBeenCalledWith('new-booking', 'program1');
       expect(booking.programId).toBe('program1');
     });
 
-    it('does not record a program when no session was consumed', async () => {
-      const booking = await model.createBooking(input, now);
+    it('does not take a second session or attach the program afterwards: the booking does both at once', async () => {
+      await model.createBooking(input, now);
 
+      expect(mockProgramModel.consumeSessionForClient).not.toHaveBeenCalled();
       expect(mockBookingModel.attachProgram).not.toHaveBeenCalled();
-      expect(booking.programId ?? null).toBeNull();
     });
 
-    it('does not consume a session when the booking itself fails', async () => {
+    it('passes the domain error through when the booking fails', async () => {
       mockBookingModel.createBooking.mockRejectedValue(new BookingValidationError('El horario seleccionado no está disponible'));
 
       await expect(model.createBooking(input, now)).rejects.toThrow('El horario seleccionado no está disponible');
-      expect(mockProgramModel.consumeSessionForClient).not.toHaveBeenCalled();
     });
 
     it('rejects an invalid time zone before touching the database', async () => {
@@ -140,30 +125,20 @@ describe('BookingCommandsModel', () => {
       programId: 'program1',
     };
 
-    it('cancels the booking and gives back the program session', async () => {
+    it('cancels the booking; the session goes back to the plan in the same operation', async () => {
       mockBookingModel.cancelBooking.mockResolvedValue(cancelled);
-      mockProgramModel.restoreSession.mockResolvedValue({ ...program, usedSessions: 2 });
 
       const result = await model.cancelBooking('b1', 'client1', now);
 
       expect(mockBookingModel.cancelBooking).toHaveBeenCalledWith('b1', 'client1', now);
-      expect(mockProgramModel.restoreSession).toHaveBeenCalledWith('program1');
+      expect(mockProgramModel.restoreSession).not.toHaveBeenCalled();
       expect(result).toBe(cancelled);
     });
 
-    it('cancels without restoring anything when the booking has no program', async () => {
-      mockBookingModel.cancelBooking.mockResolvedValue({ ...cancelled, programId: null });
-
-      await model.cancelBooking('b1', 'client1', now);
-
-      expect(mockProgramModel.restoreSession).not.toHaveBeenCalled();
-    });
-
-    it('does not restore a session when the cancellation is rejected', async () => {
+    it('passes the rejection through untouched', async () => {
       mockBookingModel.cancelBooking.mockRejectedValue(new BookingCancellationNoticeError('gym', 60));
 
       await expect(model.cancelBooking('b1', 'client1', now)).rejects.toThrow(BookingCancellationNoticeError);
-      expect(mockProgramModel.restoreSession).not.toHaveBeenCalled();
     });
   });
 
@@ -221,6 +196,27 @@ describe('BookingCommandsModel', () => {
       expect(mockProgramModel.consumeSessionForClient).not.toHaveBeenCalled();
       expect(mockProgramModel.restoreSession).not.toHaveBeenCalled();
       expect(mockBookingModel.attachProgram).not.toHaveBeenCalled();
+    });
+
+    it('recomputes the dates of the plan the booking belongs to, since its first session may have moved', async () => {
+      await model.rescheduleBooking(input, now);
+
+      expect(mockProgramModel.recomputeDates).toHaveBeenCalledWith('program1');
+    });
+
+    it('does not recompute anything when the booking has no plan', async () => {
+      mockBookingModel.rescheduleBooking.mockResolvedValue({ ...moved, programId: null });
+
+      await model.rescheduleBooking(input, now);
+
+      expect(mockProgramModel.recomputeDates).not.toHaveBeenCalled();
+    });
+
+    it('does not recompute when the move is rejected', async () => {
+      mockBookingModel.rescheduleBooking.mockRejectedValue(new BookingRescheduleNoticeError('gym', 60));
+
+      await expect(model.rescheduleBooking(input, now)).rejects.toThrow(BookingRescheduleNoticeError);
+      expect(mockProgramModel.recomputeDates).not.toHaveBeenCalled();
     });
 
     it('rejects an invalid time zone before touching the database', async () => {

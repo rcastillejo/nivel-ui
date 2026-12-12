@@ -29,9 +29,11 @@ const mockBookingRepository = {
   getByTrainer: vi.fn(),
   getByClient: vi.fn(),
   create: vi.fn(),
+  createWithProgram: vi.fn(),
   save: vi.fn(),
   update: vi.fn(),
   cancelIfConfirmed: vi.fn(),
+  cancelWithProgram: vi.fn(),
   rescheduleIfConfirmed: vi.fn(),
   delete: vi.fn()
 }
@@ -45,6 +47,7 @@ const mockProgramRepository = {
   save: vi.fn(),
   consumeSession: vi.fn(),
   restoreSession: vi.fn(),
+  recomputeDates: vi.fn(),
   delete: vi.fn()
 }
 
@@ -106,14 +109,14 @@ describe('BookingModel', () => {
         mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
         mockTrainerRepository.getSchedule.mockResolvedValue(null)
         mockBookingRepository.getByDate.mockResolvedValue([])
-        mockBookingRepository.create.mockResolvedValue({ ...validBookingData, id: 'new1' })
+        mockBookingRepository.createWithProgram.mockResolvedValue({ ...validBookingData, id: 'new1' })
       })
 
       it('rejects a second confirmed booking at the same date, time, trainer and zone', async () => {
         mockBookingRepository.getByClient.mockResolvedValue([existingBooking({})])
 
         await expect(bookingModel.createBooking(validBookingData)).rejects.toThrow(BookingDuplicateError)
-        expect(mockBookingRepository.create).not.toHaveBeenCalled()
+        expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
       })
 
       it('rejects the same date and time with a different trainer', async () => {
@@ -161,14 +164,27 @@ describe('BookingModel', () => {
       mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
       mockTrainerRepository.getSchedule.mockResolvedValue(null)
       mockBookingRepository.getByDate.mockResolvedValue([])
-      mockBookingRepository.create.mockResolvedValue(createdBooking)
+      mockBookingRepository.createWithProgram.mockResolvedValue(createdBooking)
 
       const result = await bookingModel.createBooking(validBookingData)
 
       expect(result).toEqual(createdBooking)
       expect(result.id).toBeDefined()
-      expect(mockBookingRepository.create).toHaveBeenCalledWith(validBookingData)
+      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData)
       expect(mockBookingRepository.save).not.toHaveBeenCalled()
+    })
+
+    it('persists through the atomic operation that also takes the session from the plan', async () => {
+      mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
+      mockTrainerRepository.getSchedule.mockResolvedValue(null)
+      mockBookingRepository.getByDate.mockResolvedValue([])
+      mockBookingRepository.createWithProgram.mockResolvedValue({ ...validBookingData, id: 'b9', programId: 'plan1' })
+
+      const result = await bookingModel.createBooking(validBookingData)
+
+      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData)
+      expect(mockBookingRepository.create).not.toHaveBeenCalled()
+      expect(result.programId).toBe('plan1')
     })
 
     it('should not touch the program repository when creating a booking', async () => {
@@ -176,7 +192,7 @@ describe('BookingModel', () => {
       mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
       mockTrainerRepository.getSchedule.mockResolvedValue(null)
       mockBookingRepository.getByDate.mockResolvedValue([])
-      mockBookingRepository.create.mockResolvedValue(createdBooking)
+      mockBookingRepository.createWithProgram.mockResolvedValue(createdBooking)
 
       await bookingModel.createBooking(validBookingData)
 
@@ -230,7 +246,7 @@ describe('BookingModel', () => {
         mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
         mockTrainerRepository.getSchedule.mockResolvedValue(null)
         mockBookingRepository.getByDate.mockResolvedValue([])
-        mockBookingRepository.create.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'generated-uuid' }))
+        mockBookingRepository.createWithProgram.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'generated-uuid' }))
       })
 
       it('allows a same-day booking whose time is later than now', async () => {
@@ -245,7 +261,7 @@ describe('BookingModel', () => {
         await expect(bookingModel.createBooking(sameDayBooking, at(10, 0))).rejects.toThrow(
           'No se pueden hacer reservas en el pasado'
         )
-        expect(mockBookingRepository.create).not.toHaveBeenCalled()
+        expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
       })
 
       it('rejects a booking that starts exactly now', async () => {
@@ -327,7 +343,7 @@ describe('BookingModel', () => {
       const createdBooking = { ...gabineteBooking, id: 'generated-uuid' }
       mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
       mockTrainerRepository.getSchedule.mockResolvedValue(null)
-      mockBookingRepository.create.mockResolvedValue(createdBooking)
+      mockBookingRepository.createWithProgram.mockResolvedValue(createdBooking)
 
       // Fill gym zone (maxCapacity = 10) but leave gabinete empty
       const gymBookings: Booking[] = Array.from({ length: 10 }, (_, i): Booking => ({
@@ -819,11 +835,12 @@ describe('BookingModel', () => {
 
     it('cancels a confirmed booking with enough notice and returns it as cancelled', async () => {
       mockBookingRepository.getById.mockResolvedValue(confirmed)
-      mockBookingRepository.cancelIfConfirmed.mockResolvedValue(true)
+      mockBookingRepository.cancelWithProgram.mockResolvedValue({ ...confirmed, status: 'cancelled' })
 
       const result = await bookingModel.cancelBooking('b1', 'client1', now)
 
-      expect(mockBookingRepository.cancelIfConfirmed).toHaveBeenCalledWith('b1')
+      expect(mockBookingRepository.cancelWithProgram).toHaveBeenCalledWith('b1', 'client1')
+      expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
       expect(result).toEqual({ ...confirmed, status: 'cancelled' })
       expect(mockBookingRepository.update).not.toHaveBeenCalled()
     })
@@ -832,14 +849,14 @@ describe('BookingModel', () => {
       mockBookingRepository.getById.mockResolvedValue(null)
 
       await expect(bookingModel.cancelBooking('missing', 'client1', now)).rejects.toThrow(BookingNotFoundError)
-      expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.cancelWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingNotFoundError (not a permission error) for another client\'s booking', async () => {
       mockBookingRepository.getById.mockResolvedValue({ ...confirmed, clientId: 'someone-else' })
 
       await expect(bookingModel.cancelBooking('b1', 'client1', now)).rejects.toThrow(BookingNotFoundError)
-      expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.cancelWithProgram).not.toHaveBeenCalled()
     })
 
     it('requires a client id', async () => {
@@ -858,7 +875,7 @@ describe('BookingModel', () => {
       await expect(
         bookingModel.cancelBooking('b1', 'client1', new Date(2026, 10, 10, 12, 0))
       ).rejects.toThrow(BookingValidationError)
-      expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.cancelWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingCancellationNoticeError for a gym booking starting in 30 minutes', async () => {
@@ -870,7 +887,7 @@ describe('BookingModel', () => {
 
       expect(error).toBeInstanceOf(BookingCancellationNoticeError)
       expect((error as BookingCancellationNoticeError).minNoticeMinutes).toBe(60)
-      expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.cancelWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingCancellationNoticeError for a gabinete booking starting in 23 hours', async () => {
@@ -886,7 +903,7 @@ describe('BookingModel', () => {
 
     it('throws BookingAlreadyCancelledError when another request cancelled it first (race)', async () => {
       mockBookingRepository.getById.mockResolvedValue(confirmed)
-      mockBookingRepository.cancelIfConfirmed.mockResolvedValue(false)
+      mockBookingRepository.cancelWithProgram.mockResolvedValue(null)
 
       await expect(bookingModel.cancelBooking('b1', 'client1', now)).rejects.toThrow(BookingAlreadyCancelledError)
     })
@@ -977,7 +994,7 @@ describe('BookingModel', () => {
       expect(result.date).toEqual(target.date)
       expect(result.startsAt).toEqual(target.startsAt)
       expect(mockBookingRepository.update).not.toHaveBeenCalled()
-      expect(mockBookingRepository.create).not.toHaveBeenCalled()
+      expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
       expect(mockBookingRepository.cancelIfConfirmed).not.toHaveBeenCalled()
     })
 
@@ -1173,7 +1190,7 @@ describe('BookingModel', () => {
       mockTrainerRepository.getById.mockResolvedValue(trainer)
       mockTrainerRepository.getSchedule.mockResolvedValue(null)
       mockBookingRepository.getByDate.mockResolvedValue([])
-      mockBookingRepository.create.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new' }))
+      mockBookingRepository.createWithProgram.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new' }))
     })
 
     it('treats the client\'s calendar day as today even when the server is already on the next UTC day', async () => {
