@@ -20,6 +20,7 @@ No crear un ADR para decisiones de implementación rutinarias.
 |-----|--------|--------|-------|
 | [ADR-001](../archive/adr/ADR-001-spec-driven-development.md) | Adoptar Spec Driven Development como metodología | Superseded | 2026-04-10 |
 | [ADR-002](ADR-002-produccion-mvp-deployment.md) | Estrategia de Despliegue a Producción para el MVP | Proposed | 2026-04-11 |
+| [ADR-003](ADR-003-ambientes-staging-produccion.md) | Ambientes de staging y producción en una cuenta de Supabase de Nivel | Accepted | 2026-12-12 |
 
 ## Cómo crear un ADR
 

@@ -53,7 +53,7 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
 | 1 | Repo listo para staging sin tocar producción | Existe un camino de despliegue a staging, apagado de forma explícita y aislado de las credenciales de producción; los flujos de producción y los archivos que los disparan no cambian | complete | [ambientes-staging-produccion-hito-1.plan.md](../plans/ambientes-staging-produccion-hito-1.plan.md) |
-| 2 | Guía de migración y decisión registrada | Ricardo tiene en el repo los pasos en orden, con verificación en cada uno, para crear la cuenta, activar staging y mover producción; la decisión de ambientes queda registrada | pending | — |
+| 2 | Guía de migración y decisión registrada | Ricardo tiene en el repo los pasos en orden, con verificación en cada uno, para crear la cuenta, activar staging y mover producción; la decisión de ambientes queda registrada | complete | [ambientes-staging-produccion-hito-2.plan.md](../plans/ambientes-staging-produccion-hito-2.plan.md) |
 | 3 | Staging activo en la cuenta de Nivel | Tras los pasos de Ricardo, staging vive en la cuenta nueva con producción aún donde está, y la primera migración se revisa en staging antes de producción | pending (depende de Ricardo) | — |
 | 4 | Producción en la cuenta de Nivel | Con las preguntas sobre la transferencia resueltas y un respaldo hecho, producción se mueve conservando dirección, llaves, datos e inicio de sesión con Google | pending (opcional, depende de Ricardo) | — |
 
