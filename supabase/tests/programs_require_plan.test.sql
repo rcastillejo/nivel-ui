@@ -227,11 +227,18 @@ BEGIN;
 DO $$
 DECLARE
   c UUID := th.new_client();
+  p UUID;
 BEGIN
-  PERFORM th.legacy_program(c, th.today(), th.today() + 29, 12, 0, 'frozen');
+  -- Desde el hito 4 un plan congelado bloquea solo sus días congelados
+  p := th.legacy_program(c, th.today(), th.today() + 29, 12, 0, 'frozen');
+  UPDATE public.programs
+  SET freezes = jsonb_build_array(jsonb_build_object('start', th.today(), 'end', th.today() + 4))
+  WHERE id = p;
   PERFORM th.blocked(format('SELECT th.book_req(%L, %L)', c, th.today() + 3),
-                     'plan_required:no_plan', NULL, 'plan congelado');
-  RAISE NOTICE 'ok: un plan congelado no permite reservar';
+                     'plan_required:frozen', th.today()::text || ',' || (th.today() + 4)::text,
+                     'plan congelado');
+  PERFORM th.eq((th.book_req(c, th.today() + 6)).program_id, p, 'fuera del periodo sí reserva');
+  RAISE NOTICE 'ok: un plan congelado no permite reservar en sus días congelados';
 END $$;
 ROLLBACK;
 
