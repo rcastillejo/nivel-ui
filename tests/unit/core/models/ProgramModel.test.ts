@@ -53,7 +53,7 @@ const mockDataService: IDataService = {
     createWithProgram: vi.fn(),
     cancelWithProgram: vi.fn(),
     cancelIfConfirmed: vi.fn(),
-    rescheduleIfConfirmed: vi.fn(),
+    rescheduleWithProgram: vi.fn(),
     delete: vi.fn()
   },
   programs: mockProgramRepository,

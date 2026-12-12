@@ -50,7 +50,11 @@ const admin = createClient(requiredEnv('SUPABASE_URL'), getServiceKey(), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const dataService = new SupabaseDataService(admin);
-const commands = new BookingCommandsModel(new BookingModel(dataService), new ProgramModel(dataService));
+// Bloqueo del hito 2: reservar y reprogramar solo con plan vigente. Apagado salvo que el
+// secreto BOOKINGS_REQUIRE_PLAN valga exactamente "true" (ver DEVELOPMENT.md).
+const commands = new BookingCommandsModel(new BookingModel(dataService), new ProgramModel(dataService), {
+  requirePlan: Deno.env.get('BOOKINGS_REQUIRE_PLAN') === 'true',
+});
 const authenticate = createSupabaseAuthenticator(admin);
 
 function json(status: number, body: unknown): Response {

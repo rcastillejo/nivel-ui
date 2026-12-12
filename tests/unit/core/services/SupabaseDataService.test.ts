@@ -7,7 +7,7 @@ import {
   SupabaseTrainerRepository,
   SupabaseDataService,
 } from '@/core/services/SupabaseDataService';
-import { BookingDuplicateError } from '@/core/types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError } from '@/core/types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '@/core/types/supabase';
 
 // ---------------------------------------------------------------------------
@@ -385,83 +385,6 @@ describe('SupabaseBookingRepository', () => {
       const repo = new SupabaseBookingRepository(makeClient(builder));
 
       await expect(repo.cancelIfConfirmed('b1')).rejects.toThrow('boom');
-    });
-  });
-
-  describe('rescheduleIfConfirmed', () => {
-    const target = {
-      trainerId: 't2',
-      trainerName: 'Entrenador Ana',
-      date: new Date(2026, 10, 20),
-      time: '09:00',
-      zone: 'gabinete' as const,
-      startsAt: new Date('2026-11-20T14:00:00.000Z'),
-      clientTimezone: 'America/Lima',
-    };
-
-    it('moves only a confirmed booking and returns true when a row changed', async () => {
-      const builder = makeBuilder({ data: [{ id: 'b1' }], error: null });
-      (builder.update as ReturnType<typeof vi.fn>).mockReturnValue(builder);
-      const client = makeClient(builder);
-      const repo = new SupabaseBookingRepository(client);
-
-      const changed = await repo.rescheduleIfConfirmed('b1', target);
-
-      expect(changed).toBe(true);
-      expect(client.from).toHaveBeenCalledWith('bookings');
-      expect(builder.update).toHaveBeenCalledWith({
-        trainer_id: 't2',
-        trainer_name: 'Entrenador Ana',
-        date: '2026-11-20',
-        time_slot: '09:00',
-        zone: 'gabinete',
-        starts_at: '2026-11-20T14:00:00.000Z',
-        client_timezone: 'America/Lima',
-      });
-      expect(builder.eq).toHaveBeenCalledWith('id', 'b1');
-      expect(builder.eq).toHaveBeenCalledWith('status', 'confirmed');
-      expect(builder.select).toHaveBeenCalledWith('id');
-    });
-
-    it('never changes the status, the client or the program of the booking', async () => {
-      const builder = makeBuilder({ data: [{ id: 'b1' }], error: null });
-      (builder.update as ReturnType<typeof vi.fn>).mockReturnValue(builder);
-      const repo = new SupabaseBookingRepository(makeClient(builder));
-
-      await repo.rescheduleIfConfirmed('b1', target);
-
-      const [updates] = (builder.update as ReturnType<typeof vi.fn>).mock.calls[0];
-      expect(Object.keys(updates)).not.toContain('status');
-      expect(Object.keys(updates)).not.toContain('client_id');
-      expect(Object.keys(updates)).not.toContain('program_id');
-      expect(Object.keys(updates)).not.toContain('duration_minutes');
-    });
-
-    it('returns false when no confirmed row matched (cancelled in the meantime)', async () => {
-      const builder = makeBuilder({ data: [], error: null });
-      (builder.update as ReturnType<typeof vi.fn>).mockReturnValue(builder);
-      const repo = new SupabaseBookingRepository(makeClient(builder));
-
-      expect(await repo.rescheduleIfConfirmed('b1', target)).toBe(false);
-    });
-
-    it('translates a unique violation (23505) into BookingDuplicateError', async () => {
-      const builder = makeBuilder({
-        data: null,
-        error: { code: '23505', message: 'duplicate key value violates unique constraint "uq_bookings_client_slot_confirmed"' },
-      });
-      (builder.update as ReturnType<typeof vi.fn>).mockReturnValue(builder);
-      const repo = new SupabaseBookingRepository(makeClient(builder));
-
-      await expect(repo.rescheduleIfConfirmed('b1', target)).rejects.toThrow(BookingDuplicateError);
-    });
-
-    it('throws when the database reports another error', async () => {
-      const builder = makeBuilder({ data: null, error: { message: 'boom' } });
-      (builder.update as ReturnType<typeof vi.fn>).mockReturnValue(builder);
-      const repo = new SupabaseBookingRepository(makeClient(builder));
-
-      await expect(repo.rescheduleIfConfirmed('b1', target)).rejects.toThrow('boom');
     });
   });
 
@@ -919,7 +842,7 @@ describe('SupabaseDataService', () => {
 // ---------------------------------------------------------------------------
 
 describe('Reservas y planes en una sola operación', () => {
-  const makeRpcClient = (result: { data: unknown; error: { message: string; code?: string } | null }) => {
+  const makeRpcClient = (result: { data: unknown; error: { message: string; code?: string; hint?: string } | null }) => {
     const rpc = vi.fn().mockResolvedValue(result);
     return { client: { rpc } as unknown as SupabaseClient, rpc };
   };
@@ -953,6 +876,7 @@ describe('Reservas y planes en una sola operación', () => {
           starts_at: '2026-05-11T14:00:00.000Z',
           client_timezone: 'America/Lima',
         }),
+        p_require_plan: false,
       });
       expect(result.id).toBe('b1');
       expect(result.programId).toBe('p1');
@@ -976,6 +900,108 @@ describe('Reservas y planes en una sola operación', () => {
       const { client } = makeRpcClient({ data: null, error: { message: 'rpc failed' } });
 
       await expect(new SupabaseBookingRepository(client).createWithProgram(newBooking)).rejects.toThrow('rpc failed');
+    });
+
+    it('sin opciones no exige plan; con requirePlan lo pide a la base', async () => {
+      const { client, rpc } = makeRpcClient({ data: [bookingRow], error: null });
+      const repo = new SupabaseBookingRepository(client);
+
+      await repo.createWithProgram(newBooking);
+      await repo.createWithProgram(newBooking, { requirePlan: true });
+
+      expect(rpc.mock.calls[0][1]).toMatchObject({ p_require_plan: false });
+      expect(rpc.mock.calls[1][1]).toMatchObject({ p_require_plan: true });
+    });
+
+    it('traduce plan_required de la base a BookingPlanRequiredError con su motivo', async () => {
+      const { client } = makeRpcClient({ data: null, error: { code: 'P0001', message: 'plan_required:no_sessions' } });
+
+      const error = await new SupabaseBookingRepository(client)
+        .createWithProgram(newBooking, { requirePlan: true })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BookingPlanRequiredError);
+      expect((error as BookingPlanRequiredError).reason).toBe('no_sessions');
+    });
+
+    it('fuera de fechas lee el periodo del plan desde el HINT', async () => {
+      const { client } = makeRpcClient({
+        data: null,
+        error: { code: 'P0001', message: 'plan_required:out_of_range', hint: '2026-12-12,2027-01-11' },
+      });
+
+      const error = await new SupabaseBookingRepository(client)
+        .createWithProgram(newBooking, { requirePlan: true })
+        .catch((e: unknown) => e);
+
+      expect((error as BookingPlanRequiredError).reason).toBe('out_of_range');
+      expect((error as BookingPlanRequiredError).window).toEqual({ start: '2026-12-12', end: '2027-01-11' });
+    });
+  });
+
+  describe('rescheduleWithProgram', () => {
+    const target = {
+      trainerId: 't2',
+      trainerName: 'Entrenador Ana',
+      date: new Date(2026, 10, 20),
+      time: '09:00',
+      zone: 'gabinete' as const,
+      startsAt: new Date('2026-11-20T14:00:00.000Z'),
+      clientTimezone: 'America/Lima',
+    };
+
+    it('mueve la cita con reschedule_booking_with_program y devuelve la cita movida', async () => {
+      const moved = { ...bookingRow, trainer_id: 't2', date: '2026-11-20', time_slot: '09:00', zone: 'gabinete' };
+      const { client, rpc } = makeRpcClient({ data: [moved], error: null });
+
+      const result = await new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target);
+
+      expect(rpc).toHaveBeenCalledWith('reschedule_booking_with_program', {
+        p_booking_id: 'b1',
+        p_client_id: 'c1',
+        p_target: {
+          trainer_id: 't2',
+          trainer_name: 'Entrenador Ana',
+          date: '2026-11-20',
+          time_slot: '09:00',
+          zone: 'gabinete',
+          starts_at: '2026-11-20T14:00:00.000Z',
+          client_timezone: 'America/Lima',
+        },
+        p_require_plan: false,
+      });
+      expect(result?.trainerId).toBe('t2');
+      expect(result?.time).toBe('09:00');
+    });
+
+    it('pasa requirePlan a la base', async () => {
+      const { client, rpc } = makeRpcClient({ data: [bookingRow], error: null });
+
+      await new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target, { requirePlan: true });
+
+      expect(rpc.mock.calls[0][1]).toMatchObject({ p_require_plan: true });
+    });
+
+    it('devuelve null si la cita ya no está confirmada o no es del cliente', async () => {
+      const { client } = makeRpcClient({ data: [], error: null });
+
+      await expect(new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target)).resolves.toBeNull();
+    });
+
+    it('traduce 23505 a BookingDuplicateError y plan_required a BookingPlanRequiredError', async () => {
+      const duplicate = makeRpcClient({ data: null, error: { code: '23505', message: 'duplicate key' } });
+      await expect(new SupabaseBookingRepository(duplicate.client).rescheduleWithProgram('b1', 'c1', target))
+        .rejects.toThrow(BookingDuplicateError);
+
+      const noPlan = makeRpcClient({ data: null, error: { code: 'P0001', message: 'plan_required:no_plan' } });
+      await expect(new SupabaseBookingRepository(noPlan.client).rescheduleWithProgram('b1', 'c1', target, { requirePlan: true }))
+        .rejects.toThrow(BookingPlanRequiredError);
+    });
+
+    it('propaga cualquier otro error', async () => {
+      const { client } = makeRpcClient({ data: null, error: { message: 'boom' } });
+
+      await expect(new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target)).rejects.toThrow('boom');
     });
   });
 

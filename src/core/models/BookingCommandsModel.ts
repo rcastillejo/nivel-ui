@@ -4,6 +4,7 @@ import { BookingValidationError, InvalidTimeZoneError } from '../types/errors';
 import { isValidTimeZone, zonedDateTimeToUtc } from '../utils/timezone';
 import { BookingModel } from './BookingModel';
 import { ProgramModel } from './ProgramModel';
+import { PlanRequirement } from '../repositories';
 
 export interface CreateBookingInput {
   clientId: string;
@@ -30,15 +31,22 @@ const BOOKING_DURATION_MINUTES = 60;
 
 /**
  * Casos de uso que coordinan reservas y planes: reservar (toma una sesión del plan),
- * cancelar (la devuelve) y reprogramar (recalcula las fechas del plan). Reservar y cancelar
- * se guardan en una sola operación atómica junto con el plan. Se ejecuta en el backend
- * (Edge Function) y, en modo local, en el navegador.
+ * cancelar (la devuelve) y reprogramar (recalcula las fechas del plan). Cada uno se guarda en
+ * una sola operación atómica junto con el plan. Con `requirePlan` (BOOKINGS_REQUIRE_PLAN en la
+ * Edge Function) reservar y reprogramar exigen un plan usable. Se ejecuta en el backend (Edge
+ * Function) y, en modo local, en el navegador.
  */
 export class BookingCommandsModel {
+  private readonly requirePlan: boolean;
+
   constructor(
     private bookingModel: BookingModel,
-    private programModel: ProgramModel
-  ) {}
+    // Se conserva para los casos de uso de planes que coordinan ambos modelos
+    private programModel: ProgramModel,
+    options: PlanRequirement = {}
+  ) {
+    this.requirePlan = options.requirePlan ?? false;
+  }
 
   async createBooking(input: CreateBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
@@ -57,7 +65,8 @@ export class BookingCommandsModel {
         startsAt,
         clientTimezone: input.timeZone,
       },
-      now
+      now,
+      { requirePlan: this.requirePlan }
     );
   }
 
@@ -68,13 +77,13 @@ export class BookingCommandsModel {
 
   /**
    * Mueve una cita a otro entrenador, fecha, horario y/o zona. La sesión ya consumida pasa a la
-   * nueva fecha (no se consume ni se devuelve ninguna), pero si era la primera del plan, el
-   * inicio y el fin del plan cambian: se recalculan.
+   * nueva fecha (no se consume ni se devuelve ninguna); si era la primera del plan, la misma
+   * operación recalcula su inicio y su fin.
    */
   async rescheduleBooking(input: RescheduleBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
 
-    const moved = await this.bookingModel.rescheduleBooking(
+    return this.bookingModel.rescheduleBooking(
       input.bookingId,
       input.clientId,
       {
@@ -86,13 +95,9 @@ export class BookingCommandsModel {
         startsAt,
         clientTimezone: input.timeZone,
       },
-      now
+      now,
+      { requirePlan: this.requirePlan }
     );
-
-    if (moved.programId) {
-      await this.programModel.recomputeDates(moved.programId);
-    }
-    return moved;
   }
 
   // Valida zona horaria, formatos y entrenador, y calcula el inicio en UTC con la zona del cliente

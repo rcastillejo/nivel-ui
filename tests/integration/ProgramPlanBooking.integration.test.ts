@@ -222,3 +222,77 @@ describe('Planes por catálogo en modo local', () => {
     expect((await plan(expiring.id)).usedSessions).toBe(5);
   });
 });
+
+/**
+ * Hito 2: con el bloqueo activo (requirePlan) solo se reserva y reprograma con un plan usable,
+ * misma regla que book_with_program y reschedule_booking_with_program
+ * (migración 20261213000000). Con el bloqueo apagado el plan vencido ya no descuenta.
+ */
+describe('Reservar solo con plan vigente en modo local', () => {
+  let strict: LocalBookingCommands;
+
+  beforeEach(() => {
+    const strictModel = new BookingCommandsModel(new BookingModel(service), new ProgramModel(service), { requirePlan: true });
+    strict = new LocalBookingCommands(strictModel, () => CLIENT);
+  });
+
+  const bookStrict = (date: string, time = '09:00') =>
+    strict.create({ trainerId: 'trainer1', date, time, zone: 'gym' as ZoneType, timeZone });
+
+  it('sin plan no se reserva y el cliente recibe el motivo', async () => {
+    await expect(bookStrict(weekday(1))).rejects.toThrow('Necesitas un plan vigente para reservar. Consulta con tu entrenador.');
+    expect(await service.bookings.getByClient(CLIENT)).toHaveLength(0);
+  });
+
+  it('con un plan pendiente se reserva y el plan se activa', async () => {
+    const pending = await createPlan();
+
+    const booking = await bookStrict(weekday(1));
+
+    expect(booking.programId).toBe(pending.id);
+    expect((await plan(pending.id)).status).toBe('active');
+  });
+
+  it('sin sesiones libres no se reserva', async () => {
+    await createPlan({ ...fixedDates, totalSessions: 2, usedSessions: 1 });
+    await bookStrict(weekday(1));
+
+    await expect(bookStrict(weekday(2))).rejects.toThrow('Ya usaste todas las sesiones de tu plan');
+  });
+
+  it('fuera de las fechas del plan no se reserva ni se reprograma', async () => {
+    const end = weekday(3);
+    const fixed = await createPlan({ ...fixedDates, startDate: today(), endDate: new Date(`${end}T00:00:00`) });
+    const booking = await bookStrict(weekday(1));
+    expect(booking.programId).toBe(fixed.id);
+
+    await expect(bookStrict(weekday(4))).rejects.toThrow('Elige una fecha dentro de ese periodo');
+    await expect(
+      strict.reschedule({ bookingId: booking.id, trainerId: 'trainer1', date: weekday(4), time: '09:00', zone: 'gym', timeZone })
+    ).rejects.toThrow('Elige una fecha dentro de ese periodo');
+
+    const moved = await strict.reschedule({ bookingId: booking.id, trainerId: 'trainer1', date: weekday(2), time: '09:00', zone: 'gym', timeZone });
+    expect(format(moved.date, 'yyyy-MM-dd')).toBe(weekday(2));
+    expect((await plan(fixed.id)).usedSessions).toBe(1);
+  });
+
+  it('sin el bloqueo, un plan que pasó su fin vence y la reserva queda sin plan', async () => {
+    // Dos días atrás: el reloj de la máquina puede ir un día por delante de Lima, que decide el vencimiento
+    const old = await createPlan({ ...fixedDates, startDate: addDays(today(), -40), endDate: addDays(today(), -2) });
+
+    const booking = await book(weekday(1));
+
+    expect(booking.programId).toBeNull();
+    expect(await plan(old.id)).toMatchObject({ status: 'expired', usedSessions: 0 });
+  });
+
+  it('cancelar la última sesión de un plan agotado lo vuelve a vigente', async () => {
+    const fixed = await createPlan({ ...fixedDates, totalSessions: 1 });
+    const booking = await bookStrict(weekday(1));
+    await service.programs.save({ ...(await plan(fixed.id)), status: 'expired' });
+
+    await strict.cancel(booking.id);
+
+    expect(await plan(fixed.id)).toMatchObject({ status: 'active', usedSessions: 0 });
+  });
+});

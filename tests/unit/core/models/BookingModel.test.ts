@@ -3,6 +3,7 @@ import { BookingModel } from '@/core/models/BookingModel'
 import { IDataService } from '@/core/repositories'
 import { Booking, RescheduleTarget, Trainer, ZoneType } from '@/core/types'
 import {
+  BookingPlanRequiredError,
   BookingAlreadyCancelledError,
   BookingCancellationNoticeError,
   BookingCapacityError,
@@ -34,7 +35,7 @@ const mockBookingRepository = {
   update: vi.fn(),
   cancelIfConfirmed: vi.fn(),
   cancelWithProgram: vi.fn(),
-  rescheduleIfConfirmed: vi.fn(),
+  rescheduleWithProgram: vi.fn(),
   delete: vi.fn()
 }
 
@@ -170,8 +171,29 @@ describe('BookingModel', () => {
 
       expect(result).toEqual(createdBooking)
       expect(result.id).toBeDefined()
-      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData)
+      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData, { requirePlan: false })
       expect(mockBookingRepository.save).not.toHaveBeenCalled()
+    })
+
+    it('asks the repository to require a usable plan when told to', async () => {
+      mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
+      mockTrainerRepository.getSchedule.mockResolvedValue(null)
+      mockBookingRepository.getByDate.mockResolvedValue([])
+      mockBookingRepository.createWithProgram.mockResolvedValue({ ...validBookingData, id: 'b9', programId: 'plan1' })
+
+      await bookingModel.createBooking(validBookingData, new Date(), { requirePlan: true })
+
+      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData, { requirePlan: true })
+    })
+
+    it('lets the plan error through unchanged', async () => {
+      mockTrainerRepository.getById.mockResolvedValue(mockTrainer)
+      mockTrainerRepository.getSchedule.mockResolvedValue(null)
+      mockBookingRepository.getByDate.mockResolvedValue([])
+      mockBookingRepository.createWithProgram.mockRejectedValue(new BookingPlanRequiredError('no_plan'))
+
+      await expect(bookingModel.createBooking(validBookingData, new Date(), { requirePlan: true }))
+        .rejects.toThrow('Necesitas un plan vigente para reservar. Consulta con tu entrenador.')
     })
 
     it('persists through the atomic operation that also takes the session from the plan', async () => {
@@ -182,7 +204,7 @@ describe('BookingModel', () => {
 
       const result = await bookingModel.createBooking(validBookingData)
 
-      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData)
+      expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(validBookingData, { requirePlan: false })
       expect(mockBookingRepository.create).not.toHaveBeenCalled()
       expect(result.programId).toBe('plan1')
     })
@@ -973,7 +995,7 @@ describe('BookingModel', () => {
       mockBookingRepository.getById.mockResolvedValue(original)
       mockBookingRepository.getByClient.mockResolvedValue([original])
       mockBookingRepository.getByDate.mockResolvedValue([])
-      mockBookingRepository.rescheduleIfConfirmed.mockResolvedValue(true)
+      mockBookingRepository.rescheduleWithProgram.mockImplementation(async (_id: string, _client: string, t: RescheduleTarget) => ({ ...original, ...t }))
       mockTrainerRepository.getById.mockImplementation(async (id: string) => (id === 'trainer2' ? ana : john))
       mockTrainerRepository.getSchedule.mockResolvedValue(null)
     })
@@ -981,7 +1003,7 @@ describe('BookingModel', () => {
     it('moves a confirmed booking atomically and keeps its program', async () => {
       const result = await bookingModel.rescheduleBooking('b1', 'client1', target, now)
 
-      expect(mockBookingRepository.rescheduleIfConfirmed).toHaveBeenCalledWith('b1', target)
+      expect(mockBookingRepository.rescheduleWithProgram).toHaveBeenCalledWith('b1', 'client1', target, { requirePlan: false })
       expect(result).toMatchObject({
         id: 'b1',
         status: 'confirmed',
@@ -1006,28 +1028,28 @@ describe('BookingModel', () => {
       mockBookingRepository.getById.mockResolvedValue(null)
 
       await expect(bookingModel.rescheduleBooking('missing', 'client1', target, now)).rejects.toThrow(BookingNotFoundError)
-      expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingNotFoundError (not a permission error) for another client\'s booking', async () => {
       mockBookingRepository.getById.mockResolvedValue({ ...original, clientId: 'someone-else' })
 
       await expect(bookingModel.rescheduleBooking('b1', 'client1', target, now)).rejects.toThrow(BookingNotFoundError)
-      expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingAlreadyCancelledError when the booking is cancelled', async () => {
       mockBookingRepository.getById.mockResolvedValue({ ...original, status: 'cancelled' })
 
       await expect(bookingModel.rescheduleBooking('b1', 'client1', target, now)).rejects.toThrow(BookingAlreadyCancelledError)
-      expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
     })
 
     it('throws BookingValidationError when the booking already ended', async () => {
       await expect(
         bookingModel.rescheduleBooking('b1', 'client1', target, new Date(2026, 10, 10, 12, 0))
       ).rejects.toThrow(BookingValidationError)
-      expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
     })
 
     describe('minimum notice (measured against the original booking)', () => {
@@ -1045,7 +1067,7 @@ describe('BookingModel', () => {
         expect(error).toBeInstanceOf(BookingRescheduleNoticeError)
         expect((error as BookingRescheduleNoticeError).minNoticeMinutes).toBe(60)
         expect((error as BookingRescheduleNoticeError).message).toContain('reprogramar')
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
 
       it('throws BookingRescheduleNoticeError for a gabinete booking starting in 23 hours', async () => {
@@ -1071,14 +1093,14 @@ describe('BookingModel', () => {
         const past: RescheduleTarget = { ...target, date: new Date(2026, 10, 10), time: '09:00', startsAt: new Date(2026, 10, 10, 5, 0) }
 
         await expect(bookingModel.rescheduleBooking('b1', 'client1', past, now)).rejects.toThrow(BookingValidationError)
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
 
       it('rejects moving to the same date, time, trainer and zone', async () => {
         const same: RescheduleTarget = { ...target, date: new Date(2026, 10, 10), time: '10:00', startsAt: new Date(2026, 10, 10, 10, 0) }
 
         await expect(bookingModel.rescheduleBooking('b1', 'client1', same, now)).rejects.toThrow('Elige un horario distinto al actual')
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
 
       it('rejects a time the trainer does not offer', async () => {
@@ -1092,7 +1114,7 @@ describe('BookingModel', () => {
         mockBookingRepository.getByDate.mockResolvedValue([otherBooking({ date: target.date, time: '09:00', zone: 'gabinete' })])
 
         await expect(bookingModel.rescheduleBooking('b1', 'client1', toGabinete, now)).rejects.toThrow(BookingCapacityError)
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
 
       it('throws BookingDuplicateError when the client already has another booking at that date and time', async () => {
@@ -1102,7 +1124,7 @@ describe('BookingModel', () => {
         ])
 
         await expect(bookingModel.rescheduleBooking('b1', 'client1', target, now)).rejects.toThrow(BookingDuplicateError)
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
 
       it('ignores cancelled bookings of the client at the destination', async () => {
@@ -1129,7 +1151,7 @@ describe('BookingModel', () => {
         const result = await bookingModel.rescheduleBooking('b1', 'client1', sameSlotOtherZone, now)
 
         expect(result.zone).toBe('gabinete')
-        expect(mockBookingRepository.rescheduleIfConfirmed).toHaveBeenCalledWith('b1', sameSlotOtherZone)
+        expect(mockBookingRepository.rescheduleWithProgram).toHaveBeenCalledWith('b1', 'client1', sameSlotOtherZone, { requirePlan: false })
       })
 
       it('does not count the moved booking toward the zone capacity of the destination', async () => {
@@ -1161,14 +1183,34 @@ describe('BookingModel', () => {
         mockBookingRepository.getByDate.mockResolvedValue([...ten, original])
 
         await expect(bookingModel.rescheduleBooking('b1', 'client1', toAna, now)).rejects.toThrow()
-        expect(mockBookingRepository.rescheduleIfConfirmed).not.toHaveBeenCalled()
+        expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
       })
     })
 
     it('throws BookingAlreadyCancelledError when another request cancelled it first (race)', async () => {
-      mockBookingRepository.rescheduleIfConfirmed.mockResolvedValue(false)
+      mockBookingRepository.rescheduleWithProgram.mockResolvedValue(null)
 
       await expect(bookingModel.rescheduleBooking('b1', 'client1', target, now)).rejects.toThrow(BookingAlreadyCancelledError)
+    })
+
+    it('asks the repository to require a usable plan when told to', async () => {
+      await bookingModel.rescheduleBooking('b1', 'client1', target, now, { requirePlan: true })
+
+      expect(mockBookingRepository.rescheduleWithProgram).toHaveBeenCalledWith('b1', 'client1', target, { requirePlan: true })
+    })
+
+    it('returns the booking as the repository left it', async () => {
+      mockBookingRepository.rescheduleWithProgram.mockResolvedValue({ ...original, ...target, programId: 'program9' })
+
+      const result = await bookingModel.rescheduleBooking('b1', 'client1', target, now)
+
+      expect(result.programId).toBe('program9')
+    })
+
+    it('lets the plan error through unchanged', async () => {
+      mockBookingRepository.rescheduleWithProgram.mockRejectedValue(new BookingPlanRequiredError('out_of_range', { start: '2026-11-01', end: '2026-11-30' }))
+
+      await expect(bookingModel.rescheduleBooking('b1', 'client1', target, now, { requirePlan: true })).rejects.toThrow(BookingPlanRequiredError)
     })
   })
 

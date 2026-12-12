@@ -8,6 +8,7 @@ import {
   BookingCapacityError,
   BookingDuplicateError,
   BookingNotFoundError,
+  BookingPlanRequiredError,
   BookingRescheduleNoticeError,
   BookingValidationError,
   InvalidTimeZoneError,
@@ -107,7 +108,8 @@ function toErrorResponse(error: unknown): BookingsResponse {
     error instanceof BookingRescheduleNoticeError ||
     error instanceof BookingAlreadyCancelledError ||
     error instanceof BookingCapacityError ||
-    error instanceof BookingDuplicateError
+    error instanceof BookingDuplicateError ||
+    error instanceof BookingPlanRequiredError
   ) {
     return errorResponse(409, error.name, error.message);
   }
