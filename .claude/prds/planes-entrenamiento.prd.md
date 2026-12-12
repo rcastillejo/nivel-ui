@@ -54,7 +54,7 @@ Reglas de negocio del MVP:
 | 1 | Registrar plan por catálogo | El entrenador registra un plan con desplegables (sin dúo todavía); queda pendiente hasta la primera reserva, que lo activa y empieza a descontar sesiones; cancelar o reprogramar esa reserva recalcula las fechas; un cliente no puede tener dos planes en curso | complete | `.claude/plans/planes-entrenamiento-hito-1.plan.md` |
 | 2 | Reservar solo con plan vigente | Un cliente sin plan, sin sesiones o fuera de las fechas del plan no puede reservar ni reprogramar; el plan vence al agotar sesiones o al llegar la fecha de fin | complete | `.claude/plans/planes-entrenamiento-hito-2.plan.md` |
 | 3 | Cambio de plan al terminar | Renovar ya no corta el plan actual ni fija 30 días; el entrenador puede terminar un plan antes de tiempo y el cliente pasa al siguiente solo cuando el actual termina | complete | `.claude/plans/planes-entrenamiento-hito-3.plan.md` |
-| 4 | Freezing | El entrenador congela un plan vigente 7, 10 o 14 días según su duración; el fin se extiende y las citas afectadas se cancelan devolviendo la sesión | in-progress | `.claude/plans/planes-entrenamiento-hito-4.plan.md` |
+| 4 | Freezing | El entrenador congela un plan vigente 7, 10 o 14 días según su duración; el fin se extiende y las citas afectadas se cancelan devolviendo la sesión | complete | `.claude/plans/planes-entrenamiento-hito-4.plan.md` |
 | 5 | Plan dúo | El catálogo ofrece dúo; dos clientes comparten un plan y solo reservan en el gym | pending | — |
 
 ## Open Questions

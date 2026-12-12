@@ -40,6 +40,7 @@ function mockProgramVM(program: Program | null, expiredProgram: Program | null =
     activeProgramProgress: program ? (program.usedSessions / program.totalSessions) * 100 : null,
     hasLowSessions: pending !== null && pending > 0 && pending < 3,
     expiredProgram,
+    currentOrNextFreeze: vi.fn(() => null),
     loadActiveProgram: vi.fn(),
   } as unknown as ReturnType<typeof useProgramViewModel>;
   vi.mocked(useProgramViewModel).mockReturnValue(vm);
@@ -153,5 +154,43 @@ describe('ClientProgramView: siguiente plan (hito 3)', () => {
     render(<ClientProgramView />);
 
     expect(screen.queryByTestId('client-next-program')).not.toBeInTheDocument();
+  });
+});
+
+describe('ClientProgramView: plan congelado (hito 4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  const frozenPlan = () =>
+    makeProgram({
+      status: 'frozen',
+      usedSessions: 4,
+      startDate: new Date(2026, 11, 1),
+      endDate: new Date(2027, 0, 3),
+      freezes: [{ start: '2026-12-12', end: '2026-12-14' }],
+    });
+
+  it('con un periodo congelado vigente o próximo avisa las fechas y que debe reservar de nuevo', () => {
+    const vm = mockProgramVM(frozenPlan());
+    vi.mocked(vm.currentOrNextFreeze).mockReturnValue({ start: '2026-12-12', end: '2026-12-14' });
+
+    render(<ClientProgramView />);
+
+    expect(screen.getByTestId('client-program-frozen')).toHaveTextContent(
+      'Tu plan está congelado del 12 dic 2026 al 14 dic 2026. Las citas de esos días se cancelaron y las sesiones volvieron a tu plan; reserva de nuevo para después.'
+    );
+    expect(screen.getByTestId('client-program-dates')).toHaveTextContent('Vigente hasta el 3 ene 2027');
+  });
+
+  it('sin periodo vigente ni próximo no muestra el aviso', () => {
+    mockProgramVM(frozenPlan());
+
+    render(<ClientProgramView />);
+
+    expect(screen.queryByTestId('client-program-frozen')).toBeNull();
   });
 });

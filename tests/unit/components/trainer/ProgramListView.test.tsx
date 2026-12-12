@@ -46,6 +46,11 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     clientsWithoutPlan: [],
     loadClientsWithoutPlan: vi.fn(),
     renewProgram: vi.fn().mockResolvedValue(true),
+    today: '2026-12-12',
+    freezeDaysLeft: vi.fn(() => 0),
+    currentOrNextFreeze: vi.fn(() => null),
+    countBookingsInRange: vi.fn().mockResolvedValue(0),
+    freezeProgram: vi.fn().mockResolvedValue(0),
     ...overrides,
   } as unknown as ReturnType<typeof useProgramViewModel>;
   vi.mocked(useProgramViewModel).mockReturnValue(vm);
@@ -409,5 +414,118 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
 
     expect(programVM.endProgramEarly).not.toHaveBeenCalled();
     expect(screen.queryByTestId('end-program-confirm')).toBeNull();
+  });
+});
+
+describe('ProgramListView: congelar un plan (hito 4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockClientVM();
+  });
+
+  it('un plan vigente con días disponibles ofrece "Congelar plan" y dice cuántos días quedan', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7 })],
+      freezeDaysLeft: vi.fn(() => 7),
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('freeze-program-btn-act')).toHaveTextContent('Congelar plan');
+    expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: 7 días disponibles');
+  });
+
+  it('sin días disponibles no ofrece congelar', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7 })],
+      freezeDaysLeft: vi.fn(() => 0),
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
+    expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: sin días disponibles');
+  });
+
+  it('un plan sin congelamiento incluido no lo menciona', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'act', freezeDaysAllowed: 0 })] });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
+    expect(screen.queryByTestId('freeze-days-left-act')).toBeNull();
+  });
+
+  it('un plan pendiente no se puede congelar', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null, freezeDaysAllowed: 7 })],
+      freezeDaysLeft: vi.fn(() => 7),
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('freeze-program-btn-pend')).toBeNull();
+  });
+
+  it('un plan congelado muestra su periodo y puede usar los días que le quedan', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'frz', status: 'frozen', freezeDaysAllowed: 7, freezes: [{ start: '2026-12-12', end: '2026-12-14' }] })],
+      freezeDaysLeft: vi.fn(() => 4),
+      currentOrNextFreeze: vi.fn(() => ({ start: '2026-12-12', end: '2026-12-14' })),
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('freeze-period-frz')).toHaveTextContent('Congelado del 12 dic 2026 al 14 dic 2026');
+    expect(screen.getByTestId('freeze-days-left-frz')).toHaveTextContent('Congelamiento: 4 días disponibles');
+    expect(screen.getByTestId('freeze-program-btn-frz')).toBeInTheDocument();
+  });
+
+  it('sin periodo vigente ni próximo no muestra la línea de congelado', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7 })],
+      freezeDaysLeft: vi.fn(() => 7),
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('freeze-period-act')).toBeNull();
+  });
+
+  it('al congelar recarga la lista y avisa cuántas citas se cancelaron', async () => {
+    const programVM = mockProgramVM({
+      programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7, endDate: new Date(2026, 11, 31) })],
+      freezeDaysLeft: vi.fn(() => 7),
+      freezeProgram: vi.fn().mockResolvedValue(2),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('freeze-program-btn-act'));
+    await user.click(await screen.findByTestId('freeze-modal-submit'));
+
+    expect(programVM.freezeProgram).toHaveBeenCalledWith('act', '2026-12-12', 7);
+    await waitFor(() => expect(programVM.loadPrograms).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('freeze-modal')).toBeNull();
+    expect(screen.getByTestId('freeze-program-notice')).toHaveTextContent(
+      'Plan congelado. Se cancelaron 2 citas y sus sesiones volvieron al plan.'
+    );
+  });
+
+  it('sin citas canceladas el aviso solo dice que se congeló', async () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7, endDate: new Date(2026, 11, 31) })],
+      freezeDaysLeft: vi.fn(() => 7),
+      freezeProgram: vi.fn().mockResolvedValue(0),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('freeze-program-btn-act'));
+    await user.click(await screen.findByTestId('freeze-modal-submit'));
+
+    expect(await screen.findByTestId('freeze-program-notice')).toHaveTextContent(/^Plan congelado\.$/);
   });
 });

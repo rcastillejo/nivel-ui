@@ -28,6 +28,13 @@ export function freezeAt(plan: Pick<Program, 'freezes'>, date: string): FreezePe
   return plan.freezes?.find(f => date >= f.start && date <= f.end);
 }
 
+/** Periodo congelado que incluye `today` o, si no lo hay, el próximo; para los avisos. */
+export function currentOrNextFreeze(plan: Pick<Program, 'freezes'>, today: string): FreezePeriod | undefined {
+  return [...(plan.freezes ?? [])]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .find(f => f.end >= today);
+}
+
 /** Días ya congelados del plan, sumando todos sus periodos. */
 export function frozenDaysUsed(plan: Pick<Program, 'freezes'>): number {
   return (plan.freezes ?? []).reduce(

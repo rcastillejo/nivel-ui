@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import { PLAN_CATALOG, PlanType, Program, ProgramStatus } from '../types';
+import { FreezePeriod, PLAN_CATALOG, PlanType, Program, ProgramStatus } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
@@ -11,6 +11,7 @@ import {
 import { FreezeResult, IDataService } from '../repositories';
 import { programEndDate } from '../utils/planDates';
 import {
+  currentOrNextFreeze,
   freezeDaysLeft,
   freezeEnd,
   freezeError,
@@ -211,6 +212,16 @@ export class ProgramModel {
   /** Días de congelamiento que le quedan al plan (los incluidos menos los ya congelados). */
   freezeDaysLeft(program: Program): number {
     return freezeDaysLeft(program);
+  }
+
+  /** Fecha de hoy en Lima ('yyyy-MM-dd'). */
+  today(): string {
+    return planToday(this.now());
+  }
+
+  /** Periodo congelado vigente o próximo del plan, o null. */
+  currentOrNextFreeze(program: Program): FreezePeriod | null {
+    return currentOrNextFreeze(program, this.today()) ?? null;
   }
 
   /**

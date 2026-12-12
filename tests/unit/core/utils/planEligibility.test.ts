@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { Booking, Program } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { checkPlanForDate, effectiveStatus, freezeAt, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
+import { checkPlanForDate, currentOrNextFreeze, effectiveStatus, freezeAt, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
 
 // Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
 const TODAY = '2026-12-12';
@@ -281,5 +281,31 @@ describe('statusOnDate y planToday', () => {
   it('el día de hoy es el de Lima', () => {
     expect(planToday(new Date('2026-12-13T02:00:00Z'))).toBe('2026-12-12');
     expect(planToday(new Date('2026-12-13T05:00:00Z'))).toBe('2026-12-13');
+  });
+});
+
+describe('periodo congelado a mostrar (hito 4, pantallas)', () => {
+  const withFreezes = (freezes: { start: string; end: string }[]): Program =>
+    fixed('2026-12-01', '2027-01-10', { status: 'active', freezeDaysAllowed: 10, freezes });
+
+  it('devuelve el periodo que incluye hoy', () => {
+    expect(currentOrNextFreeze(withFreezes([{ start: '2026-12-10', end: '2026-12-14' }]), TODAY)).toEqual({
+      start: '2026-12-10',
+      end: '2026-12-14',
+    });
+  });
+
+  it('si no hay uno vigente, devuelve el próximo', () => {
+    const plan = withFreezes([
+      { start: '2026-12-02', end: '2026-12-04' },
+      { start: '2026-12-20', end: '2026-12-22' },
+    ]);
+    expect(currentOrNextFreeze(plan, TODAY)).toEqual({ start: '2026-12-20', end: '2026-12-22' });
+  });
+
+  it('sin periodos o con todos ya pasados, no devuelve nada', () => {
+    expect(currentOrNextFreeze(withFreezes([]), TODAY)).toBeUndefined();
+    expect(currentOrNextFreeze(withFreezes([{ start: '2026-12-02', end: '2026-12-04' }]), TODAY)).toBeUndefined();
+    expect(currentOrNextFreeze(fixed('2026-12-01', '2026-12-31'), TODAY)).toBeUndefined();
   });
 });

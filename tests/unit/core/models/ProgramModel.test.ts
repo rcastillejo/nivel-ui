@@ -1059,4 +1059,15 @@ describe('ProgramModel: freezing (hito 4)', () => {
 
     await expect(model.countBookingsInRange('p1', '2026-12-13', 4)).resolves.toBe(3);
   });
+
+  it('hoy es la fecha de Lima', () => {
+    expect(model.today()).toBe('2026-12-12');
+  });
+
+  it('el periodo a mostrar es el vigente o el próximo', () => {
+    const current = { start: '2026-12-10', end: '2026-12-14' };
+    expect(model.currentOrNextFreeze(plan({ freezes: [current] }))).toEqual(current);
+    expect(model.currentOrNextFreeze(plan({ freezes: [{ start: '2026-12-02', end: '2026-12-04' }] }))).toBeNull();
+    expect(model.currentOrNextFreeze(plan())).toBeNull();
+  });
 });
