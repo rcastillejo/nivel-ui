@@ -9,10 +9,12 @@ Diego y JP, entrenadores de Nivel Gym, venden planes mensuales, bimensuales, tri
 - 21 nov 2026, Diego: "debe estar activo para reservar", "debería bloquearse", "Debe terminar el plan para migrar a otro plan".
 - 21 nov 2026, Diego: "mensuales tiene 7 días de freezing / bimensual 10 días / trimestrales 14 días"; el freezing se comunica por correo y solo por viajes o enfermedad.
 - 21 nov 2026, JP: "se tendría que generar un bloqueo y reprogramación en fechas".
+- 21 nov 2026, gimnasio (respuestas recogidas en el PR #218): el dúo es solo para entrenamientos en el gym y ocupa 2 cupos; las vistas son por entrenador.
 - Volumen de clientes y planes vendidos: Assumption — needs validation via entrevista con Diego y JP.
 
 ## Users
-- **Primary**: entrenadores de Nivel Gym (Diego y JP) que venden un plan y lo registran en la app; lo dispara la venta o renovación de un plan, o un aviso de viaje o enfermedad del cliente.
+- **Primary**: entrenadores de Nivel Gym (Diego y JP) que venden un plan y lo registran en la app; lo dispara la venta o renovación de un plan, o un aviso de viaje o enfermedad del cliente. También necesitan ver cuántos clientes tienen por plan y por cantidad de sesiones sin contarlos a mano.
+- **Secondary**: clientes del gimnasio; en su pantalla solo cambia el nombre (Programa → Plan) y desaparece el recuadro de sesiones recomendadas.
 - **Not for**: administración de precios y cobros; clientes que quieran comprar o congelar planes desde la app.
 
 ## Hypothesis
@@ -26,7 +28,7 @@ We'll know we're right when **ninguna reserva nueva queda sin plan vigente y los
 | Planes registrados escribiendo fechas a mano | TBD — needs validation via entrevista con Diego y JP | Proporción de planes "Otro" frente al catálogo |
 
 ## Scope
-**MVP** — Catálogo con dos desplegables (duración y sesiones) y opción "Otro"; plan pendiente hasta la primera reserva y fecha de fin calculada; bloqueo de reservas sin plan, sin sesiones o fuera de fechas; vencimiento al agotar sesiones o al llegar la fecha de fin; terminar un plan antes de pasar a otro; freezing de 7, 10 o 14 días registrado por el entrenador; plan dúo solo en el gym.
+**MVP** — Catálogo con dos desplegables (duración y sesiones) y opción "Otro"; plan pendiente hasta la primera reserva y fecha de fin calculada; bloqueo de reservas sin plan, sin sesiones o fuera de fechas; vencimiento al agotar sesiones o al llegar la fecha de fin; terminar un plan antes de pasar a otro; freezing de 7, 10 o 14 días registrado por el entrenador; plan dúo mensual o trimestral con un cliente representante y un acompañante opcional, solo en el gym; vistas del entrenador Plan → Sesiones → Clientes; en la pantalla del cliente, Programa pasa a llamarse Plan y se quita el recuadro de sesiones recomendadas.
 
 Reglas de negocio del MVP:
 - Un cliente tiene como máximo un plan pendiente, vigente o congelado a la vez.
@@ -36,6 +38,8 @@ Reglas de negocio del MVP:
 - Al congelar, el fin se extiende los días congelados. Las citas dentro del congelamiento se cancelan, se devuelve la sesión y se avisa al cliente para que reserve de nuevo.
 - Un plan pendiente no se puede congelar.
 - Las fechas del plan se cuentan en la hora de Lima y el día de fin está incluido.
+- Dúo: solo mensual (7 días de freezing) o trimestral (14 días). El plan es de un cliente registrado, el representante; del acompañante solo se guarda su nombre, que es opcional y no tiene cuenta. Las sesiones se cuentan al representante. Cada reserva cubre a ambas personas, ocupa 2 cupos y solo se puede hacer en el gym, no en el gabinete.
+- Vistas del entrenador: (1) los planes del catálogo; (2) dentro de un plan, una tabla de sesiones y clientes (por ejemplo, 8 sesiones → 5 clientes); (3) dentro de un grupo de sesiones, la lista de clientes con sesiones tomadas sobre sesiones del plan. Un dúo es una sola fila con el representante y, si existe, el acompañante. Los planes "Otro" se agrupan por su total de sesiones. Cada entrenador ve solo sus clientes.
 
 **Out of scope**
 - Precios y cobros — no se pidió; el pago sigue fuera de la app.
@@ -44,6 +48,9 @@ Reglas de negocio del MVP:
 - Registro de asistencia — no existe hoy.
 - Reserva o reprogramación hecha por el entrenador en nombre del cliente — es otra iniciativa; tras un congelamiento el cliente reserva de nuevo.
 - Aforo del gym (#182 y #178) — se mantiene como está.
+- Acompañante del dúo como cliente registrado — el gimnasio lo definió como un nombre opcional.
+- Vista general del gimnasio con todos los entrenadores — aumentaría la complejidad.
+- Otros cambios en la pantalla del cliente — solo cambia el nombre y se quita el recuadro.
 
 ## Delivery Milestones
 <!-- Business outcomes, not engineering tasks. /plan turns each into a plan. -->
@@ -55,14 +62,16 @@ Reglas de negocio del MVP:
 | 2 | Reservar solo con plan vigente | Un cliente sin plan, sin sesiones o fuera de las fechas del plan no puede reservar ni reprogramar; el plan vence al agotar sesiones o al llegar la fecha de fin | complete | `.claude/plans/planes-entrenamiento-hito-2.plan.md` |
 | 3 | Cambio de plan al terminar | Renovar ya no corta el plan actual ni fija 30 días; el entrenador puede terminar un plan antes de tiempo y el cliente pasa al siguiente solo cuando el actual termina | complete | `.claude/plans/planes-entrenamiento-hito-3.plan.md` |
 | 4 | Freezing | El entrenador congela un plan vigente 7, 10 o 14 días según su duración; el fin se extiende y las citas afectadas se cancelan devolviendo la sesión | complete | `.claude/plans/planes-entrenamiento-hito-4.plan.md` |
-| 5 | Plan dúo | El catálogo ofrece dúo; dos clientes comparten un plan y solo reservan en el gym | in-progress | `.claude/plans/planes-entrenamiento-hito-5.plan.md` |
+| 5 | Plan dúo | El catálogo ofrece dúo mensual y trimestral; el entrenador lo registra a un cliente representante con el nombre opcional del acompañante; cada reserva dúo ocupa 2 cupos, descuenta una sesión al representante y solo se hace en el gym | in-progress | `.claude/plans/planes-entrenamiento-hito-5.plan.md` |
+| 6 | Vistas Plan → Sesiones → Clientes | El entrenador navega de los planes a una tabla de sesiones y clientes, y de ahí a la lista de clientes con sesiones tomadas sobre total, sin contar a mano | pending | — |
+| 7 | Plan en la pantalla del cliente | El cliente ve "Plan" en lugar de "Programa" y ya no ve el recuadro de sesiones recomendadas | pending | — |
 
 ## Open Questions
 - [ ] ¿Qué pasa con las sesiones no usadas al vencer el plan?
 - [ ] ¿"Mensual" es un mes calendario o 30 días?
 - [ ] ¿Cuánto plazo tiene el cliente para empezar el plan si no reserva?
 - [ ] ¿El inicio es la fecha de la primera reserva o de la primera asistencia?
-- [ ] Dúo: ¿las sesiones son compartidas o por persona? ¿Cuántos cupos ocupa? ¿La primera reserva de cualquiera de los dos activa el plan?
+- [x] Dúo: el plan es del representante, las sesiones se le cuentan a él, cada reserva ocupa 2 cupos y solo en el gym (gimnasio, 21 nov; decisión de Ricardo, 12 dic).
 - [ ] Freezing: ¿se puede partir en varios periodos? ¿Hay mínimo? ¿Quién lo registra? ¿Puede empezar en el pasado?
 - [ ] ¿Se puede dejar registrado el próximo plan antes de que termine el actual?
 - [ ] Caso "Otro": ¿qué datos define el entrenador?
@@ -70,6 +79,7 @@ Reglas de negocio del MVP:
 - [ ] ¿La validez del plan se mide por la fecha de la sesión o por el día en que se reserva?
 - [ ] ¿Se puede reservar más allá del fin provisional mientras el plan está pendiente?
 - [ ] ¿Qué pasa con las citas futuras cuando el entrenador termina o anula un plan antes de tiempo?
+- [ ] ¿Las vistas del entrenador cuentan también los planes vencidos o terminados, o solo los que están en curso?
 - [ ] JP iba a enviar un audio sobre el freezing que no llegó al chat.
 
 ## Risks
