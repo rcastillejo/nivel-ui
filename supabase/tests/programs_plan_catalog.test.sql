@@ -468,7 +468,7 @@ DECLARE
   r TEXT;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
-    'public.book_with_program(jsonb)',
+    'public.book_with_program(jsonb, boolean)',
     'public.cancel_booking_with_program(uuid, uuid)',
     'public.recompute_program_dates(uuid)'
   ] LOOP
