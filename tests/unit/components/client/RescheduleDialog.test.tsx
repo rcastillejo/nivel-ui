@@ -154,7 +154,7 @@ describe('RescheduleDialog', () => {
 
     expect(screen.getByTestId('time-selection-confirm')).toHaveTextContent('Confirmar cambio');
     expect(screen.queryByText('¡Perfecto! Solo falta confirmar tu reserva')).toBeNull();
-    expect(screen.queryByText('Mi Programa:')).toBeNull();
+    expect(screen.queryByText('Mi Plan:')).toBeNull();
   });
 
   it('confirms through the view model and tells the view when it worked', async () => {

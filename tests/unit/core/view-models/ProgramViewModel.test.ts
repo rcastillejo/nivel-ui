@@ -757,6 +757,14 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.hasCurrentProgram).toBe(false);
       expect(programViewModel.error).toBeNull();
     });
+
+    it('si la carga falla sin detalle, el mensaje habla de "tu plan" (hito 7)', async () => {
+      mockProgramModel.getCurrentProgram.mockRejectedValue('falla');
+
+      await programViewModel.loadActiveProgram('client1');
+
+      expect(programViewModel.error).toBe('Error cargando tu plan');
+    });
   });
 
   describe('Error Management', () => {

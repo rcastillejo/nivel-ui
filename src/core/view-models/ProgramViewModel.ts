@@ -138,7 +138,7 @@ export class ProgramViewModel {
       });
     } catch (err) {
       runInAction(() => {
-        this.error = err instanceof Error ? err.message : 'Error cargando programa activo';
+        this.error = err instanceof Error ? err.message : 'Error cargando tu plan';
       });
     } finally {
       this.setLoading(false);

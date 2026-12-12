@@ -58,6 +58,6 @@ npx eslint src tests
 | Mensajes de error del servidor con "programa" (plan no encontrado o vencido) | Low | No se tocan: los ve el cliente solo en casos raros y cambiarlos toca la función de reservas; se anota |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

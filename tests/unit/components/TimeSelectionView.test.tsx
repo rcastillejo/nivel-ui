@@ -171,13 +171,23 @@ describe('TimeSelectionView', () => {
     it('is shown by default when the client has an active program', () => {
       renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00' });
 
-      expect(screen.getByText('Mi Programa:')).toBeInTheDocument();
+      expect(screen.getByText('Mi Plan:')).toBeInTheDocument();
     });
 
     it('can be hidden, since moving a booking does not consume a session', () => {
       renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00', showProgramInfo: false });
 
-      expect(screen.queryByText('Mi Programa:')).not.toBeInTheDocument();
+      expect(screen.queryByText('Mi Plan:')).not.toBeInTheDocument();
+    });
+
+    it('con una sola sesión pendiente avisa que es la última del plan (hito 7)', () => {
+      vi.mocked(useProgramViewModel).mockReturnValue({
+        hasActiveProgram: true,
+        activeProgramPendingSessions: 1,
+      } as unknown as ReturnType<typeof useProgramViewModel>);
+      renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00' });
+
+      expect(screen.getByText('Esta será tu última sesión del plan.')).toBeInTheDocument();
     });
   });
 });
