@@ -1011,6 +1011,23 @@ describe('Reservas y planes en una sola operación', () => {
       expect(error.window).toEqual({ start: '2026-12-14', end: '2026-12-18' });
     });
 
+    it('traduce plan_required:gym_only del plan dúo (hito 5)', async () => {
+      const { client } = makeRpcClient({ data: null, error: { code: 'P0001', message: 'plan_required:gym_only' } });
+
+      const error = await new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target).catch(e => e);
+
+      expect(error).toBeInstanceOf(BookingPlanRequiredError);
+      expect(error.reason).toBe('gym_only');
+    });
+
+    it('lee la reserva dúo que devuelve la base (hito 5)', async () => {
+      const { client } = makeRpcClient({ data: [{ ...bookingRow, is_duo: true }], error: null });
+
+      const result = await new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target);
+
+      expect(result?.isDuo).toBe(true);
+    });
+
     it('propaga cualquier otro error', async () => {
       const { client } = makeRpcClient({ data: null, error: { message: 'boom' } });
 

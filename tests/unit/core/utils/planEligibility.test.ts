@@ -309,3 +309,43 @@ describe('periodo congelado a mostrar (hito 4, pantallas)', () => {
     expect(currentOrNextFreeze(fixed('2026-12-01', '2026-12-31'), TODAY)).toBeUndefined();
   });
 });
+
+describe('pickPlanForBooking: plan dúo solo en el gym (hito 5)', () => {
+  const duo = (overrides: Partial<Program> = {}) => plan({ isDuo: true, companionName: 'Ana', ...overrides });
+
+  it('en el gym el plan dúo cubre la reserva', () => {
+    expect(pickPlanForBooking([duo()], [], 'c1', '2026-12-15', TODAY, true, 'gym')).toBe('p1');
+  });
+
+  it('sin zona se entiende el gym, como en la base', () => {
+    expect(pickPlanForBooking([duo()], [], 'c1', '2026-12-15', TODAY, true)).toBe('p1');
+  });
+
+  it('con bloqueo, en el gabinete un plan dúo falla con gym_only', () => {
+    const error = (() => {
+      try {
+        pickPlanForBooking([duo()], [], 'c1', '2026-12-15', TODAY, true, 'gabinete');
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(error).toBeInstanceOf(BookingPlanRequiredError);
+    expect((error as BookingPlanRequiredError).reason).toBe('gym_only');
+    expect((error as Error).message).toBe('Tu plan dúo es solo para entrenamientos en el gym.');
+  });
+
+  it('sin bloqueo, en el gabinete la reserva queda sin plan', () => {
+    expect(pickPlanForBooking([duo()], [], 'c1', '2026-12-15', TODAY, false, 'gabinete')).toBeNull();
+  });
+
+  it('en el gabinete usa el plan personal del cliente aunque tenga también un dúo', () => {
+    const personal = plan({ id: 'p2' });
+    expect(pickPlanForBooking([duo(), personal], [], 'c1', '2026-12-15', TODAY, true, 'gabinete')).toBe('p2');
+  });
+
+  it('un día congelado del plan dúo no bloquea el gabinete: falla por gym_only', () => {
+    const frozenDuo = duo({ status: 'active', startDate: parseISO('2026-12-01'), endDate: parseISO('2026-12-31'), freezes: [{ start: '2026-12-14', end: '2026-12-16' }] });
+    expect(() => pickPlanForBooking([frozenDuo], [], 'c1', '2026-12-15', TODAY, true, 'gabinete'))
+      .toThrow(expect.objectContaining({ reason: 'gym_only' }));
+  });
+});

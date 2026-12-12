@@ -17,6 +17,7 @@ export class BookingMapper {
       startsAt: row.starts_at ? new Date(row.starts_at) : undefined,
       clientTimezone: row.client_timezone ?? undefined,
       programId: row.program_id,
+      ...(row.is_duo && { isDuo: true }),
     };
   }
 
@@ -33,6 +34,7 @@ export class BookingMapper {
       starts_at: booking.startsAt ? booking.startsAt.toISOString() : null,
       client_timezone: booking.clientTimezone ?? null,
       program_id: booking.programId ?? null,
+      ...(booking.isDuo && { is_duo: true }),
     };
   }
 
@@ -50,6 +52,7 @@ export class BookingMapper {
       startsAt: booking.startsAt ? booking.startsAt.toISOString() : null,
       clientTimezone: booking.clientTimezone ?? null,
       programId: booking.programId ?? null,
+      ...(booking.isDuo && { isDuo: true }),
     };
   }
 
@@ -67,6 +70,7 @@ export class BookingMapper {
       startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined,
       clientTimezone: dto.clientTimezone ?? undefined,
       programId: dto.programId,
+      ...(dto.isDuo && { isDuo: true }),
     };
   }
 }

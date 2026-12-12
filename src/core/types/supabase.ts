@@ -35,6 +35,7 @@ export interface BookingRow {
   starts_at: string | null;        // TIMESTAMPTZ (UTC), calculado en el servidor
   client_timezone: string | null;  // Zona IANA del cliente al reservar
   program_id: string | null;       // FK → programs.id (sesión consumida)
+  is_duo?: boolean;                // la sesión salió de un plan dúo (ocupa 2 cupos)
   created_at: string;
 }
 
@@ -67,6 +68,8 @@ export interface ProgramRow {
   auto_dates: boolean;
   ended_early_on?: string | null;  // YYYY-MM-DD; día en que el entrenador terminó el plan antes de tiempo
   freezes?: FreezePeriod[] | null;  // periodos congelados {start, end} (YYYY-MM-DD, inclusivos)
+  is_duo?: boolean;                 // plan dúo: representante + acompañante sin cuenta, solo gym
+  companion_name?: string | null;   // nombre del acompañante (1 a 80 caracteres)
   created_at: string;
 }
 

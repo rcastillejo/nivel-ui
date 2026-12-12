@@ -190,3 +190,27 @@ describe('BookingMapper', () => {
     })
   })
 })
+
+describe('BookingMapper: reserva dúo (hito 5)', () => {
+  it('lee la reserva dúo', () => {
+    expect(BookingMapper.toDomain({ ...baseRow, is_duo: true }).isDuo).toBe(true)
+  })
+
+  it('una reserva personal no es dúo', () => {
+    expect(BookingMapper.toDomain({ ...baseRow, is_duo: false }).isDuo).toBeUndefined()
+    expect(BookingMapper.toDomain(baseRow).isDuo).toBeUndefined()
+  })
+
+  it('escribe la reserva dúo y omite la columna en una personal', () => {
+    expect(BookingMapper.toInsert({ ...baseDomain, isDuo: true })).toMatchObject({ is_duo: true })
+    expect(BookingMapper.toInsert(baseDomain)).not.toHaveProperty('is_duo')
+  })
+
+  it('el dúo pasa por el DTO de la función de reservas', () => {
+    const booking = { ...baseDomain, id: 'b1', isDuo: true }
+    const dto = BookingMapper.toDto(booking)
+    expect(dto.isDuo).toBe(true)
+    expect(BookingMapper.fromDto(dto).isDuo).toBe(true)
+    expect(BookingMapper.toDto({ ...baseDomain, id: 'b2' })).not.toHaveProperty('isDuo')
+  })
+})

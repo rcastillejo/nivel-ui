@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
-import { Booking, FreezePeriod, Program, ProgramStatus } from '../types';
+import { Booking, FreezePeriod, Program, ProgramStatus, ZoneType } from '../types';
 import { BookingPlanRequiredError, FreezeErrorReason, PlanRequiredReason, PlanWindow } from '../types/errors';
 import { programEndDate } from './planDates';
 import { formatDateInTimeZone } from './timezone';
@@ -7,8 +7,8 @@ import { formatDateInTimeZone } from './timezone';
 /**
  * Reglas para reservar con plan, las mismas que las funciones SQL de las migraciones
  * 20261213000000_programs_require_plan (program_window_check, refresh_program_status y
- * pick_program_for_booking) y 20261215000000_programs_freeze (freeze_program y días
- * congelados). Fechas como 'yyyy-MM-dd' en hora de Lima.
+ * pick_program_for_booking), 20261215000000_programs_freeze (freeze_program y días
+ * congelados) y 20261216000000_programs_duo (plan dúo solo en el gym). Fechas como 'yyyy-MM-dd' en hora de Lima.
  */
 export const PLAN_TIME_ZONE = 'America/Lima';
 
@@ -187,6 +187,8 @@ export function isExpiredBySessions(plan: Program, today: string): boolean {
  * pendiente. Un día congelado de cualquiera de ellos falla con `frozen`, con o sin bloqueo.
  * Sin `requirePlan` se comporta como en el hito 1 (sin mirar fechas) y devuelve null si no hay
  * plan con sesiones. Con `requirePlan` lanza BookingPlanRequiredError si ninguno sirve.
+ * Un plan dúo solo cubre reservas en el gym: en otra zona no es candidato y, si es lo único que
+ * impide reservar, el motivo es `gym_only`. Sin `zone` se entiende el gym, como en la base.
  * `programs` debe tener el estado ya actualizado (ver effectiveStatus).
  */
 export function pickPlanForBooking(
@@ -195,7 +197,8 @@ export function pickPlanForBooking(
   clientId: string,
   date: string,
   today: string,
-  requirePlan: boolean
+  requirePlan: boolean,
+  zone: ZoneType = 'gym'
 ): string | null {
   const own = programs.filter(p => p.clientIds.includes(clientId));
   const current = own.map(p => ({ ...p, status: effectiveStatus(p, bookings, today) }));
@@ -203,22 +206,28 @@ export function pickPlanForBooking(
     ...current.filter(p => STARTED.includes(p.status)),
     ...current.filter(p => p.status === 'pending'),
   ];
+  const duoOutsideGym = (plan: Program): boolean => plan.isDuo === true && zone !== 'gym';
+  const coverZone = candidates.filter(p => !duoOutsideGym(p));
 
   // Un día congelado de un plan en curso no admite reservas, con o sin bloqueo
-  for (const plan of candidates) {
+  for (const plan of coverZone) {
     const freeze = freezeAt(plan, date);
     if (freeze) throw new BookingPlanRequiredError('frozen', freeze);
   }
 
   if (!requirePlan) {
     // El primero usable; si ninguno lo es, el primero con sesiones (como en el hito 1)
-    const usable = candidates.find(p => checkPlanForDate(p, bookings, date, today).ok);
-    const fallback = candidates.find(p => p.usedSessions < p.totalSessions);
+    const usable = coverZone.find(p => checkPlanForDate(p, bookings, date, today).ok);
+    const fallback = coverZone.find(p => p.usedSessions < p.totalSessions);
     return (usable ?? fallback)?.id ?? null;
   }
 
   let failure: Exclude<PlanCheck, { ok: true }> | null = null;
   for (const plan of candidates) {
+    if (duoOutsideGym(plan)) {
+      failure = failure ?? { ok: false, reason: 'gym_only' };
+      continue;
+    }
     const check = checkPlanForDate(plan, bookings, date, today);
     if (check.ok) return plan.id;
     failure = failure ?? check;

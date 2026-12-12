@@ -74,6 +74,8 @@ export interface Booking {
   startsAt?: Date; // instante UTC de inicio, calculado en el servidor al reservar
   clientTimezone?: string; // zona IANA del cliente usada al reservar
   programId?: string | null; // programa del que se consumió la sesión (si hubo)
+  /** La sesión salió de un plan dúo: cubre al representante y a su acompañante y ocupa 2 cupos. */
+  isDuo?: boolean;
 }
 
 // Anticipación mínima (en minutos) para cancelar una cita, por zona
@@ -155,6 +157,13 @@ export interface Program {
   endedEarlyOn?: Date;
   /** Periodos congelados; en esos días no se reserva y el fin ya los incluye. */
   freezes?: FreezePeriod[];
+  /**
+   * Plan dúo (solo mensual o trimestral): el único cliente es el representante y cada reserva cubre
+   * también a su acompañante, que no tiene cuenta. Solo sirve para entrenar en el gym.
+   */
+  isDuo?: boolean;
+  /** Nombre del acompañante del plan dúo (opcional, hasta 80 caracteres). */
+  companionName?: string;
 }
 // Comandos de reserva ejecutados en el backend (Edge Function `bookings`)
 export interface CreateBookingCommand {
@@ -208,4 +217,5 @@ export interface BookingDto {
   startsAt: string | null; // ISO 8601 UTC
   clientTimezone: string | null;
   programId: string | null;
+  isDuo?: boolean;
 }

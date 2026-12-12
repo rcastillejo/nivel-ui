@@ -27,6 +27,8 @@ export class ProgramMapper {
       autoDates: row.auto_dates,
       ...(row.ended_early_on && { endedEarlyOn: parseISO(row.ended_early_on) }),
       ...(row.freezes && row.freezes.length > 0 && { freezes: row.freezes }),
+      ...(row.is_duo && { isDuo: true }),
+      ...(row.is_duo && row.companion_name && { companionName: row.companion_name }),
     };
   }
 
@@ -52,6 +54,8 @@ export class ProgramMapper {
       auto_dates: program.autoDates ?? false,
       ...(program.endedEarlyOn && { ended_early_on: format(program.endedEarlyOn, 'yyyy-MM-dd') }),
       ...(program.freezes && { freezes: program.freezes }),
+      // Un plan personal no escribe estas columnas: la base les da false y null
+      ...(program.isDuo && { is_duo: true, companion_name: program.companionName ?? null }),
     };
   }
 }

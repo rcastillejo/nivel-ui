@@ -31,6 +31,10 @@ export interface CreatePlanInput {
   /** Opcional: si está vacío se usa el nombre sugerido ("Mensual · 12 sesiones"). */
   name?: string;
   description?: string;
+  /** Plan dúo (solo mensual o trimestral): un solo cliente, el representante, y su acompañante. */
+  isDuo?: boolean;
+  /** Nombre del acompañante del dúo; opcional y se recorta. En un plan personal se ignora. */
+  companionName?: string;
 }
 
 /** El plan siguiente que registra "Renovar": los mismos desplegables, para los mismos clientes. */
@@ -44,13 +48,27 @@ const ONGOING_STATUSES: ProgramStatus[] = ['active', 'frozen', 'pending'];
 /** Estados en los que un plan ya empezó; a su lado puede haber un plan siguiente pendiente. */
 const STARTED_STATUSES: ProgramStatus[] = ['active', 'frozen'];
 
-/** Nombre sugerido según los desplegables: "Mensual · 12 sesiones" u "Otro (45 días) · 10 sesiones". */
-export function defaultPlanName(planType: PlanType, totalSessions: number, durationDays?: number | null): string {
+/** Tipos de plan que pueden ser dúo (los mismos que admite la base). */
+const DUO_PLAN_TYPES: PlanType[] = ['monthly', 'quarterly'];
+
+/** Largo máximo del nombre del acompañante (CHECK programs_companion_length). */
+const COMPANION_NAME_MAX = 80;
+
+/**
+ * Nombre sugerido según los desplegables: "Mensual · 12 sesiones", "Mensual dúo · 12 sesiones"
+ * u "Otro (45 días) · 10 sesiones".
+ */
+export function defaultPlanName(
+  planType: PlanType,
+  totalSessions: number,
+  durationDays?: number | null,
+  isDuo = false
+): string {
   const sessions = `${totalSessions} sesiones`;
   if (planType === 'custom') {
     return durationDays ? `Otro (${durationDays} días) · ${sessions}` : `Otro · ${sessions}`;
   }
-  return `${PLAN_CATALOG[planType].label} · ${sessions}`;
+  return `${PLAN_CATALOG[planType].label}${isDuo ? ' dúo' : ''} · ${sessions}`;
 }
 
 export class ProgramModel {
@@ -81,9 +99,11 @@ export class ProgramModel {
 
     const catalog = data.planType === 'custom' ? null : PLAN_CATALOG[data.planType];
     const durationDays = catalog ? null : data.durationDays!;
+    const isDuo = data.isDuo === true;
+    const companionName = isDuo ? data.companionName?.trim() : undefined;
 
     return this.dataService.programs.create({
-      name: data.name?.trim() || defaultPlanName(data.planType, data.totalSessions, durationDays),
+      name: data.name?.trim() || defaultPlanName(data.planType, data.totalSessions, durationDays, isDuo),
       description: data.description?.trim() ?? '',
       trainerId: data.trainerId,
       clientIds: data.clientIds,
@@ -98,6 +118,8 @@ export class ProgramModel {
       freezeDaysAllowed: catalog?.freezeDays ?? 0,
       purchasedAt: new Date(),
       autoDates: true,
+      ...(isDuo && { isDuo: true }),
+      ...(companionName && { companionName }),
       ...(previousProgramId && { previousProgramId })
     });
   }
@@ -164,8 +186,15 @@ export class ProgramModel {
       throw new ProgramExpiredError(programId);
     }
 
+    // Un dúo se renueva como dúo con el mismo acompañante, salvo que se indique otra cosa
     return this.createProgram(
-      { ...next, trainerId: previousProgram.trainerId, clientIds: previousProgram.clientIds },
+      {
+        ...next,
+        trainerId: previousProgram.trainerId,
+        clientIds: previousProgram.clientIds,
+        isDuo: next.isDuo ?? previousProgram.isDuo,
+        companionName: next.companionName ?? previousProgram.companionName
+      },
       programId
     );
   }
@@ -383,6 +412,21 @@ export class ProgramModel {
       !(Number.isInteger(data.durationDays) && (data.durationDays as number) > 0)
     ) {
       throw new ProgramValidationError('durationDays', 'Indica cuántos días dura el plan');
+    }
+
+    if (data.isDuo) {
+      if (!DUO_PLAN_TYPES.includes(data.planType)) {
+        throw new ProgramValidationError('planType', 'El plan dúo solo puede ser mensual o trimestral');
+      }
+      if (data.clientIds.length !== 1) {
+        throw new ProgramValidationError('clientIds', 'El plan dúo es para un solo cliente; el acompañante va por nombre');
+      }
+      if ((data.companionName?.trim().length ?? 0) > COMPANION_NAME_MAX) {
+        throw new ProgramValidationError(
+          'companionName',
+          `El nombre del acompañante puede tener hasta ${COMPANION_NAME_MAX} caracteres`
+        );
+      }
     }
   }
 }

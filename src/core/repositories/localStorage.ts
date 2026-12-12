@@ -344,11 +344,13 @@ class LocalStorageBookingRepository implements IBookingRepository {
     let programId: string | null = null;
     if ((booking.status ?? 'confirmed') === 'confirmed') {
       programId = pickPlanForBooking(
-        programs, bookings, booking.clientId, sessionDay(booking), today, options.requirePlan ?? false
+        programs, bookings, booking.clientId, sessionDay(booking), today, options.requirePlan ?? false, booking.zone
       );
     }
 
-    const newBooking: Booking = { ...booking, id: crypto.randomUUID(), programId };
+    // La reserva es dúo si la cubre un plan dúo (ocupa 2 cupos)
+    const isDuo = programId !== null && programs.some(p => p.id === programId && p.isDuo === true);
+    const newBooking: Booking = { ...booking, id: crypto.randomUUID(), programId, ...(isDuo && { isDuo: true }) };
     bookings.push(newBooking);
     localStorage.setItem(this.key, JSON.stringify(bookings));
 
@@ -451,6 +453,11 @@ class LocalStorageBookingRepository implements IBookingRepository {
     const programs = readStoredPrograms();
     const today = planToday();
     const programIndex = programs.findIndex(p => p.id === booking.programId);
+
+    // Con o sin bloqueo, una cita dúo (o de un plan dúo) solo se mueve dentro del gym
+    if ((booking.isDuo || programs[programIndex]?.isDuo) && target.zone !== 'gym') {
+      throw new BookingPlanRequiredError('gym_only');
+    }
 
     // Con o sin bloqueo, no se mueve una cita a un día congelado de su plan
     const freeze = programIndex >= 0 ? freezeAt(programs[programIndex], sessionDay(target)) : undefined;

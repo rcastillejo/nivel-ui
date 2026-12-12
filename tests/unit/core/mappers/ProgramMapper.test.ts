@@ -257,3 +257,34 @@ describe('ProgramMapper', () => {
     })
   })
 })
+
+describe('ProgramMapper: plan dúo (hito 5)', () => {
+  it('lee el dúo y el nombre del acompañante', () => {
+    const program = ProgramMapper.toDomain({ ...baseRow, client_ids: ['uuid-client-1'], is_duo: true, companion_name: 'Ana' })
+    expect(program.isDuo).toBe(true)
+    expect(program.companionName).toBe('Ana')
+  })
+
+  it('un plan personal no es dúo ni tiene acompañante', () => {
+    const program = ProgramMapper.toDomain({ ...baseRow, is_duo: false, companion_name: null })
+    expect(program.isDuo).toBeUndefined()
+    expect(program.companionName).toBeUndefined()
+    expect(ProgramMapper.toDomain(baseRow).isDuo).toBeUndefined()
+  })
+
+  it('escribe el dúo con su acompañante', () => {
+    const row = ProgramMapper.toInsert({ ...baseDomain, clientIds: ['uuid-client-1'], isDuo: true, companionName: 'Ana' })
+    expect(row).toMatchObject({ is_duo: true, companion_name: 'Ana' })
+  })
+
+  it('un dúo sin acompañante se escribe con el nombre vacío (null)', () => {
+    const row = ProgramMapper.toInsert({ ...baseDomain, clientIds: ['uuid-client-1'], isDuo: true })
+    expect(row).toMatchObject({ is_duo: true, companion_name: null })
+  })
+
+  it('un plan personal no escribe columnas del dúo', () => {
+    const row = ProgramMapper.toInsert(baseDomain)
+    expect(row).not.toHaveProperty('is_duo')
+    expect(row).not.toHaveProperty('companion_name')
+  })
+})

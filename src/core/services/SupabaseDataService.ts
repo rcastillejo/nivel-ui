@@ -31,7 +31,7 @@ import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow 
 const SCHEDULE_WEEKS = 4;
 
 const PLAN_REQUIRED_PREFIX = 'plan_required:';
-const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range', 'frozen'];
+const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range', 'frozen', 'gym_only'];
 const FREEZE_PREFIX = 'freeze:';
 
 /**
