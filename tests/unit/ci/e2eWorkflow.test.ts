@@ -50,6 +50,11 @@ describe('e2e.yml (E2E con Supabase local)', () => {
     expect(job(config(file), 'e2e')).toMatch(/runs-on:\s*ubuntu-24\.04\b/);
   });
 
+  it('usa Node 22, que trae WebSocket nativo para supabase-js', () => {
+    // Con Node 20, createClient falla: "Node.js 20 detected without native WebSocket support".
+    expect(job(config(file), 'e2e')).toMatch(/node-version:\s*['"]?22['"]?/);
+  });
+
   it('fija la versión del CLI de Supabase', () => {
     const e2e = job(config(file), 'e2e');
     expect(e2e).toContain('supabase/setup-cli@');
