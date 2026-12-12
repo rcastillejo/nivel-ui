@@ -1,0 +1,94 @@
+import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Program } from '@/core/types';
+
+vi.mock('@/core/providers/ViewModelProvider', () => ({
+  useProgramViewModel: vi.fn(),
+}));
+
+vi.mock('@/core/providers/AuthProvider', () => ({
+  useAuthViewModel: vi.fn(),
+}));
+
+import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
+import { useAuthViewModel } from '@/core/providers/AuthProvider';
+import ClientProgramView from '@/components/ClientProgramView';
+
+function makeProgram(overrides: Partial<Program> = {}): Program {
+  return {
+    id: 'prog1',
+    name: 'Mensual · 12 sesiones',
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: null,
+    endDate: null,
+    totalSessions: 12,
+    usedSessions: 0,
+    status: 'pending',
+    ...overrides,
+  };
+}
+
+function mockProgramVM(program: Program | null) {
+  const pending = program ? program.totalSessions - program.usedSessions : null;
+  const vm = {
+    activeProgram: program,
+    hasCurrentProgram: !!program && ['pending', 'active', 'frozen'].includes(program.status),
+    hasActiveProgram: program?.status === 'active',
+    activeProgramPendingSessions: pending,
+    activeProgramProgress: program ? (program.usedSessions / program.totalSessions) * 100 : null,
+    hasLowSessions: pending !== null && pending > 0 && pending < 3,
+    loadActiveProgram: vi.fn(),
+  } as unknown as ReturnType<typeof useProgramViewModel>;
+  vi.mocked(useProgramViewModel).mockReturnValue(vm);
+  return vm;
+}
+
+describe('ClientProgramView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  it('carga el plan en curso del cliente al entrar', () => {
+    const vm = mockProgramVM(null);
+    render(<ClientProgramView />);
+    expect(vm.loadActiveProgram).toHaveBeenCalledWith('client1');
+  });
+
+  it('sin plan en curso no muestra nada', () => {
+    mockProgramVM(null);
+    const { container } = render(<ClientProgramView />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('un plan pendiente se muestra con "Pendiente de inicio" y sus sesiones', () => {
+    mockProgramVM(makeProgram());
+    render(<ClientProgramView />);
+
+    expect(screen.getByText('Mi Programa')).toBeInTheDocument();
+    expect(screen.getByTestId('client-program-pending')).toHaveTextContent(
+      'Pendiente de inicio: tu plan empieza con tu primera sesión reservada'
+    );
+    expect(screen.getByText('0 / 12')).toBeInTheDocument();
+    expect(screen.queryByTestId('client-program-dates')).toBeNull();
+  });
+
+  it('un plan vigente muestra hasta cuándo dura', () => {
+    mockProgramVM(
+      makeProgram({
+        status: 'active',
+        usedSessions: 1,
+        startDate: new Date(2027, 0, 15),
+        endDate: new Date(2027, 1, 14),
+      })
+    );
+    render(<ClientProgramView />);
+
+    expect(screen.getByTestId('client-program-dates')).toHaveTextContent('Vigente hasta el 14 feb 2027');
+    expect(screen.queryByTestId('client-program-pending')).toBeNull();
+  });
+});

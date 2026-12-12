@@ -27,10 +27,13 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
       description: '',
       trainerId: '',
       clientIds: [],
-      startDate: null,
-      endDate: null,
-      totalSessions: 0,
+      planType: 'monthly',
+      sessionsOption: '12',
+      totalSessions: 12,
+      durationDays: 0,
     },
+    suggestedName: 'Mensual · 12 sesiones',
+    endDatePreview: new Date(2027, 1, 14),
     isLoading: false,
     error: null,
     showSuccessModal: false,
@@ -40,8 +43,9 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     setFormName: vi.fn(),
     setFormDescription: vi.fn(),
     setFormClientIds: vi.fn(),
-    setFormStartDate: vi.fn(),
-    setFormEndDate: vi.fn(),
+    setFormPlanType: vi.fn(),
+    setFormSessionsOption: vi.fn(),
+    setFormDurationDays: vi.fn(),
     setFormTotalSessions: vi.fn(),
     resetForm: vi.fn(),
     clearError: vi.fn(),
@@ -153,6 +157,98 @@ describe('CreateProgramForm', () => {
     // reset — must use the same resolved trainer row id, never a literal.
     vi.mocked(programVM.setFormTrainerId).mock.calls.forEach((call) => {
       expect(call[0]).toBe(trainerRowId);
+    });
+  });
+
+  describe('registro por catálogo', () => {
+    function renderForm(overrides: Partial<ReturnType<typeof useProgramViewModel>> = {}) {
+      mockAuthenticatedTrainer(crypto.randomUUID());
+      mockTrainerVM(crypto.randomUUID());
+      const programVM = mockProgramVM(overrides);
+      mockClientVM();
+      render(<CreateProgramForm />);
+      return programVM;
+    }
+
+    it('ofrece Mensual, Bimestral, Trimestral u Otro, sin plan dúo', () => {
+      renderForm();
+      const options = Array.from(
+        (screen.getByTestId('select-plan-type') as HTMLSelectElement).options
+      ).map(o => o.textContent);
+      expect(options).toEqual(['Mensual', 'Bimestral', 'Trimestral', 'Otro']);
+      expect(screen.queryByText(/dúo/i)).toBeNull();
+    });
+
+    it('ofrece 8, 12 o 16 sesiones u Otro', () => {
+      renderForm();
+      const options = Array.from(
+        (screen.getByTestId('select-sessions') as HTMLSelectElement).options
+      ).map(o => o.textContent);
+      expect(options).toEqual(['8 sesiones', '12 sesiones', '16 sesiones', 'Otro']);
+    });
+
+    it('no pide fechas: el plan empieza con la primera sesión reservada', () => {
+      renderForm();
+      expect(screen.queryByTestId('input-start-date')).toBeNull();
+      expect(screen.queryByTestId('input-end-date')).toBeNull();
+      expect(screen.getByTestId('plan-start-note')).toHaveTextContent(
+        'El plan empieza con la primera sesión que reserve el cliente'
+      );
+    });
+
+    it('muestra cuándo vencería si la primera sesión fuera hoy', () => {
+      renderForm();
+      expect(screen.getByTestId('plan-end-preview')).toHaveTextContent('14 feb 2027');
+    });
+
+    it('cambiar los desplegables actualiza el formulario', async () => {
+      const programVM = renderForm();
+      const user = userEvent.setup();
+
+      await user.selectOptions(screen.getByTestId('select-plan-type'), 'quarterly');
+      await user.selectOptions(screen.getByTestId('select-sessions'), '16');
+
+      expect(programVM.setFormPlanType).toHaveBeenCalledWith('quarterly');
+      expect(programVM.setFormSessionsOption).toHaveBeenCalledWith('16');
+    });
+
+    it('pide los días solo para un plan "Otro"', () => {
+      renderForm();
+      expect(screen.queryByTestId('input-duration-days')).toBeNull();
+    });
+
+    it('con plan "Otro" se escriben los días de duración', async () => {
+      const programVM = renderForm({
+        formData: {
+          name: '', description: '', trainerId: '', clientIds: [],
+          planType: 'custom', sessionsOption: '12', totalSessions: 12, durationDays: 0,
+        },
+      } as never);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByTestId('input-duration-days'), '4');
+
+      expect(programVM.setFormDurationDays).toHaveBeenCalledWith(4);
+    });
+
+    it('con "Otro" en sesiones se escribe el número de sesiones', async () => {
+      const programVM = renderForm({
+        formData: {
+          name: '', description: '', trainerId: '', clientIds: [],
+          planType: 'monthly', sessionsOption: 'other', totalSessions: 0, durationDays: 0,
+        },
+      } as never);
+      const user = userEvent.setup();
+
+      expect(screen.getByTestId('input-total-sessions')).toBeInTheDocument();
+      await user.type(screen.getByTestId('input-total-sessions'), '9');
+
+      expect(programVM.setFormTotalSessions).toHaveBeenCalledWith(9);
+    });
+
+    it('sugiere el nombre del plan cuando el entrenador no escribe uno', () => {
+      renderForm();
+      expect(screen.getByTestId('input-program-name')).toHaveAttribute('placeholder', 'Mensual · 12 sesiones');
     });
   });
 });

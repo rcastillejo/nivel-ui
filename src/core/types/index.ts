@@ -112,19 +112,39 @@ export interface TimeSlotWithCapacity {
   bookings: Booking[];
 }
 
+/** Planes que vende el gimnasio. "custom" es "Otro": duración en días, o fechas fijas (programas anteriores). */
+export type PlanType = 'monthly' | 'bimonthly' | 'quarterly' | 'custom';
+
+export type ProgramStatus = 'pending' | 'active' | 'frozen' | 'inactive' | 'expired';
+
+/** Duración en meses calendario y días de congelamiento permitidos de cada plan del catálogo. */
+export const PLAN_CATALOG: Record<Exclude<PlanType, 'custom'>, { label: string; months: number; freezeDays: number }> = {
+  monthly: { label: 'Mensual', months: 1, freezeDays: 7 },
+  bimonthly: { label: 'Bimestral', months: 2, freezeDays: 10 },
+  quarterly: { label: 'Trimestral', months: 3, freezeDays: 14 },
+};
+
 export interface Program {
   id: string;
   name: string;
   description: string;
   trainerId: string;
   clientIds: string[];
-  startDate: Date;
-  endDate: Date;
+  /** Nulas mientras el plan está pendiente (aún no tiene sesiones reservadas). */
+  startDate: Date | null;
+  endDate: Date | null;
   totalSessions: number;
   usedSessions: number;
-  // TODO: 'inactive' is never assigned — programs transition from 'active' to 'expired' only. Keep for future manual deactivation feature.
-  status: 'active' | 'inactive' | 'expired';
+  status: ProgramStatus;
   previousProgramId?: string; // Referencia al programa anterior en caso de renovación
+  // Datos de catálogo. Si faltan, el programa es "Otro" con fechas fijas (como antes de los planes).
+  planType?: PlanType;
+  durationMonths?: number | null;
+  durationDays?: number | null;
+  freezeDaysAllowed?: number;
+  purchasedAt?: Date;
+  /** true: el inicio es la primera sesión reservada y el fin se calcula con la duración. */
+  autoDates?: boolean;
 }
 // Comandos de reserva ejecutados en el backend (Edge Function `bookings`)
 export interface CreateBookingCommand {

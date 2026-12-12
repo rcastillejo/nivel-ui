@@ -1,4 +1,5 @@
-import { Program } from '../types';
+import { format, parseISO } from 'date-fns';
+import { PLAN_CATALOG, PlanType, Program, ProgramStatus } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
@@ -7,36 +8,91 @@ import {
   InvalidSessionCountError
 } from '../types/errors';
 import { IDataService } from '../repositories';
+import { programEndDate } from '../utils/planDates';
+
+/** Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva. */
+export interface CreatePlanInput {
+  trainerId: string;
+  clientIds: string[];
+  planType: PlanType;
+  totalSessions: number;
+  /** Solo para "Otro": cuántos días dura el plan contando el de inicio. */
+  durationDays?: number | null;
+  /** Opcional: si está vacío se usa el nombre sugerido ("Mensual · 12 sesiones"). */
+  name?: string;
+  description?: string;
+}
+
+const PLAN_TYPES: PlanType[] = ['monthly', 'bimonthly', 'quarterly', 'custom'];
+
+/** Un cliente tiene como máximo un plan en estos estados; se elige en este orden. */
+const ONGOING_STATUSES: ProgramStatus[] = ['active', 'frozen', 'pending'];
+
+/** Nombre sugerido según los desplegables: "Mensual · 12 sesiones" u "Otro (45 días) · 10 sesiones". */
+export function defaultPlanName(planType: PlanType, totalSessions: number, durationDays?: number | null): string {
+  const sessions = `${totalSessions} sesiones`;
+  if (planType === 'custom') {
+    return durationDays ? `Otro (${durationDays} días) · ${sessions}` : `Otro · ${sessions}`;
+  }
+  return `${PLAN_CATALOG[planType].label} · ${sessions}`;
+}
 
 export class ProgramModel {
   constructor(private dataService: IDataService) {}
 
-  async createProgram(data: {
-    name: string;
-    description: string;
-    trainerId: string;
-    clientIds: string[];
-    startDate: Date;
-    endDate: Date;
-    totalSessions: number;
-  }): Promise<Program> {
-    // Validar que no exista un programa activo para ninguno de los clientes
-    await this.validateNoActiveProgramExists(data.clientIds);
+  /**
+   * Registra un plan del catálogo. Queda pendiente y sin fechas: la primera reserva confirmada
+   * lo activa y fija inicio y fin (funciones book_with_program / recompute_program_dates).
+   */
+  async createProgram(data: CreatePlanInput): Promise<Program> {
+    this.validatePlanData(data);
 
-    // Validaciones básicas
-    this.validateProgramData(data);
+    // Un solo plan en curso (pendiente, vigente o congelado) por cliente
+    await this.validateNoOngoingProgram(data.clientIds);
+
+    const catalog = data.planType === 'custom' ? null : PLAN_CATALOG[data.planType];
+    const durationDays = catalog ? null : data.durationDays!;
 
     return this.dataService.programs.create({
-      name: data.name,
-      description: data.description,
+      name: data.name?.trim() || defaultPlanName(data.planType, data.totalSessions, durationDays),
+      description: data.description?.trim() ?? '',
       trainerId: data.trainerId,
       clientIds: data.clientIds,
-      startDate: data.startDate,
-      endDate: data.endDate,
+      startDate: null,
+      endDate: null,
       totalSessions: data.totalSessions,
       usedSessions: 0,
-      status: 'active'
+      status: 'pending',
+      planType: data.planType,
+      durationMonths: catalog?.months ?? null,
+      durationDays,
+      freezeDaysAllowed: catalog?.freezeDays ?? 0,
+      purchasedAt: new Date(),
+      autoDates: true
     });
+  }
+
+  /**
+   * Fin del plan si empezara en `startDate` (vista previa del formulario).
+   * Misma regla que la base de datos; null si un plan "Otro" aún no tiene días.
+   */
+  computeEndDate(startDate: Date, planType: PlanType, durationDays?: number | null): Date | null {
+    if (planType === 'custom' && !(durationDays && durationDays > 0)) {
+      return null;
+    }
+    const months = planType === 'custom' ? null : PLAN_CATALOG[planType].months;
+    const end = programEndDate(format(startDate, 'yyyy-MM-dd'), planType, months, durationDays ?? null);
+    return parseISO(end);
+  }
+
+  /** Plan en curso del cliente: el vigente, si no el congelado, si no el pendiente. */
+  async getCurrentProgram(clientId: string): Promise<Program | null> {
+    const programs = await this.dataService.programs.getByClient(clientId);
+    for (const status of ONGOING_STATUSES) {
+      const program = programs.find(p => p.status === status);
+      if (program) return program;
+    }
+    return null;
   }
 
   async getActiveProgram(clientId: string): Promise<Program | null> {
@@ -152,6 +208,11 @@ export class ProgramModel {
     return this.dataService.programs.restoreSession(programId);
   }
 
+  /** Recalcula inicio y fin de un plan con fechas automáticas (p. ej. tras mover su primera sesión). */
+  async recomputeDates(programId: string): Promise<Program | null> {
+    return this.dataService.programs.recomputeDates(programId);
+  }
+
   async consumeSessionForClient(clientId: string): Promise<Program | null> {
     const activeProgram = await this.getActiveProgram(clientId);
     if (!activeProgram) {
@@ -161,10 +222,9 @@ export class ProgramModel {
     return this.consumeSession(activeProgram.id);
   }
 
-  private async validateNoActiveProgramExists(clientIds: string[]): Promise<void> {
+  private async validateNoOngoingProgram(clientIds: string[]): Promise<void> {
     for (const clientId of clientIds) {
-      const activeProgram = await this.getActiveProgram(clientId);
-      if (activeProgram) {
+      if (await this.getCurrentProgram(clientId)) {
         throw new ActiveProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
       }
     }
@@ -175,23 +235,7 @@ export class ProgramModel {
     return client?.name ?? clientId;
   }
 
-  private validateProgramData(data: {
-    name: string;
-    description: string;
-    trainerId: string;
-    clientIds: string[];
-    startDate: Date;
-    endDate: Date;
-    totalSessions: number;
-  }): void {
-    if (!data.name.trim()) {
-      throw new ProgramValidationError('name', 'El nombre del programa es requerido');
-    }
-
-    if (!data.description.trim()) {
-      throw new ProgramValidationError('description', 'La descripción del programa es requerida');
-    }
-
+  private validatePlanData(data: CreatePlanInput): void {
     if (!data.trainerId.trim()) {
       throw new ProgramValidationError('trainerId', 'El entrenador es requerido');
     }
@@ -200,16 +244,19 @@ export class ProgramModel {
       throw new ProgramValidationError('clientIds', 'Al menos un cliente es requerido');
     }
 
-    if (data.totalSessions < 1) {
-      throw new ProgramValidationError('totalSessions', 'El programa debe tener al menos 1 sesión');
+    if (!PLAN_TYPES.includes(data.planType)) {
+      throw new ProgramValidationError('planType', 'Elige un plan del catálogo');
     }
 
-    if (data.endDate.getTime() <= data.startDate.getTime()) {
-      throw new ProgramValidationError('endDate', 'La fecha de finalización debe ser posterior a la de inicio');
+    if (!Number.isInteger(data.totalSessions) || data.totalSessions < 1) {
+      throw new ProgramValidationError('totalSessions', 'El plan debe tener al menos 1 sesión');
     }
 
-    if (data.startDate.getTime() < new Date().getTime()) {
-      throw new ProgramValidationError('startDate', 'La fecha de inicio no puede ser en el pasado');
+    if (
+      data.planType === 'custom' &&
+      !(Number.isInteger(data.durationDays) && (data.durationDays as number) > 0)
+    ) {
+      throw new ProgramValidationError('durationDays', 'Indica cuántos días dura el plan');
     }
   }
 }

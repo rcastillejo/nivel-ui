@@ -3,6 +3,7 @@ import { addWeeks, format, startOfWeek } from 'date-fns';
 import { Booking, Client, Program, RescheduleTarget, Trainer, TrainerSchedule } from '../types';
 import {
   IBookingRepository,
+  PlanRequirement,
   IClientRepository,
   IDataService,
   IProgramRepository,
@@ -15,11 +16,31 @@ import {
   TrainerMapper,
   TrainerScheduleMapper,
 } from '../mappers';
-import { BookingDuplicateError } from '../types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError, PlanRequiredReason } from '../types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '../types/supabase';
 
 // Number of rolling calendar weeks written on each saveSchedule() call
 const SCHEDULE_WEEKS = 4;
+
+const PLAN_REQUIRED_PREFIX = 'plan_required:';
+const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range'];
+
+/**
+ * Traduce los errores de las funciones de reservas a errores de dominio:
+ * 23505 (reserva duplicada por cliente y horario) y P0001 'plan_required:<motivo>' con el
+ * periodo del plan "inicio,fin" en HINT.
+ */
+function toBookingError(error: { code?: string; message: string; hint?: string | null }): Error {
+  if (error.code === '23505') return new BookingDuplicateError();
+  if (error.code === 'P0001' && error.message.startsWith(PLAN_REQUIRED_PREFIX)) {
+    const reason = error.message.slice(PLAN_REQUIRED_PREFIX.length) as PlanRequiredReason;
+    if (PLAN_REQUIRED_REASONS.includes(reason)) {
+      const [start, end] = (error.hint ?? '').split(',');
+      return new BookingPlanRequiredError(reason, start && end ? { start, end } : undefined);
+    }
+  }
+  return new Error(error.message);
+}
 
 export class SupabaseClientRepository implements IClientRepository {
   constructor(private readonly client: SupabaseClient) {}
@@ -244,6 +265,19 @@ export class SupabaseBookingRepository implements IBookingRepository {
     return BookingMapper.toDomain(data as BookingRow);
   }
 
+  async createWithProgram(booking: Omit<Booking, 'id'>, options: PlanRequirement = {}): Promise<Booking> {
+    // book_with_program elige el plan, inserta y descuenta la sesión en una sola transacción;
+    // ignora el program_id que llegue en la reserva.
+    const { data, error } = await this.client.rpc('book_with_program', {
+      p_booking: BookingMapper.toInsert(booking),
+      p_require_plan: options.requirePlan ?? false,
+    });
+    if (error) throw toBookingError(error);
+    const rows = data as BookingRow[] | null;
+    if (!rows || rows.length === 0) throw new Error('La reserva no se pudo crear');
+    return BookingMapper.toDomain(rows[0]);
+  }
+
   async save(booking: Booking): Promise<void> {
     const { id, ...rest } = booking;
     const row = { id, ...BookingMapper.toInsert(rest) };
@@ -283,12 +317,28 @@ export class SupabaseBookingRepository implements IBookingRepository {
     return Array.isArray(data) && data.length > 0;
   }
 
-  async rescheduleIfConfirmed(id: string, target: RescheduleTarget): Promise<boolean> {
-    // Un solo UPDATE condicional al estado: una cita cancelada entre medias no se reactiva.
-    // No toca status, client_id, program_id ni duration_minutes.
-    const { data, error } = await this.client
-      .from('bookings')
-      .update({
+  async cancelWithProgram(id: string, clientId: string): Promise<Booking | null> {
+    const { data, error } = await this.client.rpc('cancel_booking_with_program', {
+      p_booking_id: id,
+      p_client_id: clientId,
+    });
+    if (error) throw new Error(error.message);
+    const rows = data as BookingRow[] | null;
+    return rows && rows.length > 0 ? BookingMapper.toDomain(rows[0]) : null;
+  }
+
+  async rescheduleWithProgram(
+    id: string,
+    clientId: string,
+    target: RescheduleTarget,
+    options: PlanRequirement = {}
+  ): Promise<Booking | null> {
+    // Un solo paso en la base: mueve la cita solo si sigue confirmada y es del cliente, respeta el
+    // periodo del plan si se exige y recalcula sus fechas. No toca estado, programa ni duración.
+    const { data, error } = await this.client.rpc('reschedule_booking_with_program', {
+      p_booking_id: id,
+      p_client_id: clientId,
+      p_target: {
         trainer_id: target.trainerId,
         trainer_name: target.trainerName,
         date: format(target.date, 'yyyy-MM-dd'),
@@ -296,14 +346,12 @@ export class SupabaseBookingRepository implements IBookingRepository {
         zone: target.zone,
         starts_at: target.startsAt.toISOString(),
         client_timezone: target.clientTimezone,
-      })
-      .eq('id', id)
-      .eq('status', 'confirmed')
-      .select('id');
-    // 23505 = unique_violation: el cliente ya tiene otra reserva confirmada en ese horario
-    if (error?.code === '23505') throw new BookingDuplicateError();
-    if (error) throw new Error(error.message);
-    return Array.isArray(data) && data.length > 0;
+      },
+      p_require_plan: options.requirePlan ?? false,
+    });
+    if (error) throw toBookingError(error);
+    const rows = data as BookingRow[] | null;
+    return rows && rows.length > 0 ? BookingMapper.toDomain(rows[0]) : null;
   }
 
   async delete(id: string): Promise<void> {
@@ -381,6 +429,10 @@ export class SupabaseProgramRepository implements IProgramRepository {
 
   async restoreSession(id: string): Promise<Program | null> {
     return this.callSessionFunction('restore_program_session', id);
+  }
+
+  async recomputeDates(id: string): Promise<Program | null> {
+    return this.callSessionFunction('recompute_program_dates', id);
   }
 
   // Las funciones SQL hacen el UPDATE condicional en una sola sentencia, de modo que

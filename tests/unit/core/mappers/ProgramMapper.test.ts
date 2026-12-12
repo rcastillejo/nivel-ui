@@ -15,6 +15,12 @@ const baseRow: ProgramRow = {
   used_sessions: 4,
   status: 'active',
   previous_program_id: null,
+  plan_type: 'custom',
+  duration_months: null,
+  duration_days: 85,
+  freeze_days_allowed: 0,
+  purchased_at: '2026-04-30',
+  auto_dates: false,
   created_at: '2026-04-30T10:00:00Z',
 }
 
@@ -29,6 +35,86 @@ const baseDomain: Omit<Program, 'id'> = {
   usedSessions: 4,
   status: 'active',
 }
+
+describe('ProgramMapper: planes por catálogo', () => {
+  const monthlyPending: ProgramRow = {
+    ...baseRow,
+    start_date: null,
+    end_date: null,
+    status: 'pending',
+    plan_type: 'monthly',
+    duration_months: 1,
+    duration_days: null,
+    freeze_days_allowed: 7,
+    purchased_at: '2026-12-12',
+    auto_dates: true,
+  }
+
+  it('un plan pendiente no tiene fechas de inicio ni de fin', () => {
+    const result = ProgramMapper.toDomain(monthlyPending)
+
+    expect(result.status).toBe('pending')
+    expect(result.startDate).toBeNull()
+    expect(result.endDate).toBeNull()
+  })
+
+  it('lee el tipo de plan, la duración, los días de congelamiento, la compra y si las fechas son automáticas', () => {
+    const result = ProgramMapper.toDomain(monthlyPending)
+
+    expect(result.planType).toBe('monthly')
+    expect(result.durationMonths).toBe(1)
+    expect(result.durationDays).toBeNull()
+    expect(result.freezeDaysAllowed).toBe(7)
+    expect(result.purchasedAt).toEqual(new Date(2026, 11, 12))
+    expect(result.autoDates).toBe(true)
+  })
+
+  it('acepta el estado congelado', () => {
+    expect(ProgramMapper.toDomain({ ...baseRow, status: 'frozen' }).status).toBe('frozen')
+  })
+
+  it('escribe un plan pendiente sin fechas y con sus datos de catálogo', () => {
+    const insert = ProgramMapper.toInsert({
+      ...baseDomain,
+      startDate: null,
+      endDate: null,
+      status: 'pending',
+      planType: 'quarterly',
+      durationMonths: 3,
+      durationDays: null,
+      freezeDaysAllowed: 14,
+      purchasedAt: new Date(2026, 11, 12),
+      autoDates: true,
+    })
+
+    expect(insert).toMatchObject({
+      start_date: null,
+      end_date: null,
+      status: 'pending',
+      plan_type: 'quarterly',
+      duration_months: 3,
+      duration_days: null,
+      freeze_days_allowed: 14,
+      purchased_at: '2026-12-12',
+      auto_dates: true,
+    })
+  })
+
+  it('un programa sin datos de catálogo se escribe como "Otro" con fechas fijas, igual que antes', () => {
+    const insert = ProgramMapper.toInsert(baseDomain)
+
+    expect(insert).toMatchObject({
+      start_date: '2026-05-01',
+      end_date: '2026-07-24',
+      plan_type: 'custom',
+      duration_months: null,
+      duration_days: null,
+      freeze_days_allowed: 0,
+      auto_dates: false,
+    })
+    expect(insert.purchased_at).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+})
 
 describe('ProgramMapper', () => {
   describe('toDomain', () => {
@@ -50,9 +136,9 @@ describe('ProgramMapper', () => {
 
       expect(result.startDate).toBeInstanceOf(Date)
       expect(result.endDate).toBeInstanceOf(Date)
-      expect(result.startDate.getFullYear()).toBe(2026)
-      expect(result.startDate.getMonth()).toBe(4) // May
-      expect(result.startDate.getDate()).toBe(1)
+      expect(result.startDate!.getFullYear()).toBe(2026)
+      expect(result.startDate!.getMonth()).toBe(4) // May
+      expect(result.startDate!.getDate()).toBe(1)
     })
 
     it('omits previousProgramId when previous_program_id is null', () => {

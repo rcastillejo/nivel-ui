@@ -4,6 +4,7 @@ import { BookingValidationError, InvalidTimeZoneError } from '../types/errors';
 import { isValidTimeZone, zonedDateTimeToUtc } from '../utils/timezone';
 import { BookingModel } from './BookingModel';
 import { ProgramModel } from './ProgramModel';
+import { PlanRequirement } from '../repositories';
 
 export interface CreateBookingInput {
   clientId: string;
@@ -29,20 +30,29 @@ const TIME_PATTERN = /^\d{2}:\d{2}$/;
 const BOOKING_DURATION_MINUTES = 60;
 
 /**
- * Casos de uso que coordinan reservas y programas: reservar (consume una sesión)
- * y cancelar (devuelve la sesión). Se ejecuta en el backend (Edge Function)
- * y, en modo local, en el navegador.
+ * Casos de uso que coordinan reservas y planes: reservar (toma una sesión del plan),
+ * cancelar (la devuelve) y reprogramar (recalcula las fechas del plan). Cada uno se guarda en
+ * una sola operación atómica junto con el plan. Con `requirePlan` (BOOKINGS_REQUIRE_PLAN en la
+ * Edge Function) reservar y reprogramar exigen un plan usable. Se ejecuta en el backend (Edge
+ * Function) y, en modo local, en el navegador.
  */
 export class BookingCommandsModel {
+  private readonly requirePlan: boolean;
+
   constructor(
     private bookingModel: BookingModel,
-    private programModel: ProgramModel
-  ) {}
+    // Se conserva para los casos de uso de planes que coordinan ambos modelos
+    private programModel: ProgramModel,
+    options: PlanRequirement = {}
+  ) {
+    this.requirePlan = options.requirePlan ?? false;
+  }
 
   async createBooking(input: CreateBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
 
-    const created = await this.bookingModel.createBooking(
+    // La reserva y el descuento de la sesión del plan ocurren juntos en el repositorio
+    return this.bookingModel.createBooking(
       {
         clientId: input.clientId,
         trainerId: input.trainerId,
@@ -55,31 +65,20 @@ export class BookingCommandsModel {
         startsAt,
         clientTimezone: input.timeZone,
       },
-      now
+      now,
+      { requirePlan: this.requirePlan }
     );
-
-    const consumedProgram = await this.programModel.consumeSessionForClient(input.clientId);
-    if (!consumedProgram) {
-      return created;
-    }
-
-    // Se registra de qué programa salió la sesión para poder devolverla al cancelar
-    await this.bookingModel.attachProgram(created.id, consumedProgram.id);
-    return { ...created, programId: consumedProgram.id };
   }
 
   async cancelBooking(bookingId: string, clientId: string, now: Date): Promise<Booking> {
-    const cancelled = await this.bookingModel.cancelBooking(bookingId, clientId, now);
-
-    if (cancelled.programId) {
-      await this.programModel.restoreSession(cancelled.programId);
-    }
-    return cancelled;
+    // La sesión vuelve al plan en la misma operación que cancela la reserva
+    return this.bookingModel.cancelBooking(bookingId, clientId, now);
   }
 
   /**
-   * Mueve una cita a otro entrenador, fecha, horario y/o zona. No toca el programa: la sesión
-   * ya consumida pasa a la nueva fecha, así que no se consume ni se devuelve ninguna.
+   * Mueve una cita a otro entrenador, fecha, horario y/o zona. La sesión ya consumida pasa a la
+   * nueva fecha (no se consume ni se devuelve ninguna); si era la primera del plan, la misma
+   * operación recalcula su inicio y su fin.
    */
   async rescheduleBooking(input: RescheduleBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
@@ -96,7 +95,8 @@ export class BookingCommandsModel {
         startsAt,
         clientTimezone: input.timeZone,
       },
-      now
+      now,
+      { requirePlan: this.requirePlan }
     );
   }
 

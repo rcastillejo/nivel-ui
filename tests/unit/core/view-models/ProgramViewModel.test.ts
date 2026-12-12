@@ -20,7 +20,20 @@ const mockProgramModel = {
   updateUsedSessions: vi.fn(),
   getProgramsByTrainer: vi.fn(),
   getProgramsByClient: vi.fn(),
-  getPendingSessions: vi.fn()
+  getPendingSessions: vi.fn(),
+  getCurrentProgram: vi.fn(),
+  computeEndDate: vi.fn()
+};
+
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  trainerId: '',
+  clientIds: [],
+  planType: 'monthly',
+  sessionsOption: '12',
+  totalSessions: 12,
+  durationDays: 0
 };
 
 describe('ProgramViewModel', () => {
@@ -40,6 +53,12 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.formData.totalSessions).toBe(15);
     });
 
+    it('empieza con Mensual y 12 sesiones, sin fechas que escribir', () => {
+      expect(programViewModel.formData).toEqual(EMPTY_FORM);
+      expect(programViewModel.formData).not.toHaveProperty('startDate');
+      expect(programViewModel.formData).not.toHaveProperty('endDate');
+    });
+
     it('should update form data with specific setters', () => {
       programViewModel.setFormName('Program Name');
       expect(programViewModel.formData.name).toBe('Program Name');
@@ -54,13 +73,24 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormClientIds(clientIds);
       expect(programViewModel.formData.clientIds).toEqual(clientIds);
 
-      const startDate = new Date('2024-04-01');
-      programViewModel.setFormStartDate(startDate);
-      expect(programViewModel.formData.startDate).toBe(startDate);
+      programViewModel.setFormPlanType('quarterly');
+      expect(programViewModel.formData.planType).toBe('quarterly');
 
-      const endDate = new Date('2024-05-01');
-      programViewModel.setFormEndDate(endDate);
-      expect(programViewModel.formData.endDate).toBe(endDate);
+      programViewModel.setFormDurationDays(45);
+      expect(programViewModel.formData.durationDays).toBe(45);
+
+      programViewModel.setFormTotalSessions(20);
+      expect(programViewModel.formData.totalSessions).toBe(20);
+    });
+
+    it('el desplegable de sesiones fija 8, 12 o 16; "Otro" deja escribir el número', () => {
+      programViewModel.setFormSessionsOption('16');
+      expect(programViewModel.formData.sessionsOption).toBe('16');
+      expect(programViewModel.formData.totalSessions).toBe(16);
+
+      programViewModel.setFormSessionsOption('other');
+      expect(programViewModel.formData.sessionsOption).toBe('other');
+      expect(programViewModel.formData.totalSessions).toBe(0);
 
       programViewModel.setFormTotalSessions(20);
       expect(programViewModel.formData.totalSessions).toBe(20);
@@ -71,80 +101,77 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormDescription('Description');
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormDurationDays(30);
+      programViewModel.setFormSessionsOption('other');
       programViewModel.setFormTotalSessions(10);
 
       programViewModel.resetForm();
 
-      expect(programViewModel.formData).toEqual({
-        name: '',
-        description: '',
-        trainerId: '',
-        clientIds: [],
-        startDate: null,
-        endDate: null,
-        totalSessions: 0
-      });
+      expect(programViewModel.formData).toEqual(EMPTY_FORM);
     });
   });
 
   describe('Computed Values', () => {
-    it('should validate canCreateProgram when all fields are valid', () => {
-      programViewModel.setFormName('Program');
-      programViewModel.setFormDescription('Description');
+    it('se puede registrar con entrenador, cliente y el plan por defecto (nombre y descripción opcionales)', () => {
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormTotalSessions(10);
-
-      const startDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const endDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      programViewModel.setFormStartDate(startDate);
-      programViewModel.setFormEndDate(endDate);
 
       expect(programViewModel.canCreateProgram).toBe(true);
     });
 
-    it('should return false for canCreateProgram when name is missing', () => {
-      programViewModel.setFormDescription('Description');
-      programViewModel.setFormTrainerId('trainer1');
-      programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormTotalSessions(10);
-
-      const startDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const endDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      programViewModel.setFormStartDate(startDate);
-      programViewModel.setFormEndDate(endDate);
-
-      expect(programViewModel.canCreateProgram).toBe(false);
-    });
-
     it('should return false for canCreateProgram when clients are missing', () => {
-      programViewModel.setFormName('Program');
-      programViewModel.setFormDescription('Description');
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds([]);
-      programViewModel.setFormTotalSessions(10);
-
-      const startDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const endDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      programViewModel.setFormStartDate(startDate);
-      programViewModel.setFormEndDate(endDate);
 
       expect(programViewModel.canCreateProgram).toBe(false);
     });
 
-    it('should return false for canCreateProgram when endDate is not after startDate', () => {
-      programViewModel.setFormName('Program');
-      programViewModel.setFormDescription('Description');
+    it('no se puede registrar con "Otro" en sesiones sin escribir el número', () => {
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormTotalSessions(10);
-
-      const startDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      const endDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      programViewModel.setFormStartDate(startDate);
-      programViewModel.setFormEndDate(endDate);
+      programViewModel.setFormSessionsOption('other');
 
       expect(programViewModel.canCreateProgram).toBe(false);
+
+      programViewModel.setFormTotalSessions(10);
+      expect(programViewModel.canCreateProgram).toBe(true);
+    });
+
+    it('un plan "Otro" necesita los días de duración', () => {
+      programViewModel.setFormTrainerId('trainer1');
+      programViewModel.setFormClientIds(['client1']);
+      programViewModel.setFormPlanType('custom');
+
+      expect(programViewModel.canCreateProgram).toBe(false);
+
+      programViewModel.setFormDurationDays(30);
+      expect(programViewModel.canCreateProgram).toBe(true);
+    });
+
+    it('sugiere el nombre del plan según los desplegables', () => {
+      expect(programViewModel.suggestedName).toBe('Mensual · 12 sesiones');
+
+      programViewModel.setFormPlanType('bimonthly');
+      programViewModel.setFormSessionsOption('8');
+      expect(programViewModel.suggestedName).toBe('Bimestral · 8 sesiones');
+
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormDurationDays(45);
+      expect(programViewModel.suggestedName).toBe('Otro (45 días) · 8 sesiones');
+    });
+
+    it('la vista previa del fin supone que la primera sesión es hoy', () => {
+      const preview = new Date(2027, 1, 14);
+      mockProgramModel.computeEndDate.mockReturnValue(preview);
+
+      expect(programViewModel.endDatePreview).toBe(preview);
+      expect(mockProgramModel.computeEndDate).toHaveBeenCalledWith(expect.any(Date), 'monthly', null);
+
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormDurationDays(30);
+      void programViewModel.endDatePreview;
+      expect(mockProgramModel.computeEndDate).toHaveBeenLastCalledWith(expect.any(Date), 'custom', 30);
     });
 
     it('should calculate activeProgramPendingSessions correctly', () => {
@@ -243,73 +270,74 @@ describe('ProgramViewModel', () => {
   describe('createProgram', () => {
     const newProgram: Program = {
       id: 'program1',
-      name: 'New Program',
-      description: 'Test Program',
+      name: 'Mensual · 12 sesiones',
+      description: '',
       trainerId: 'trainer1',
       clientIds: ['client1'],
-      startDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      totalSessions: 10,
+      startDate: null,
+      endDate: null,
+      totalSessions: 12,
       usedSessions: 0,
-      status: 'active'
+      status: 'pending',
+      planType: 'monthly'
+    };
+
+    const fillForm = () => {
+      programViewModel.setFormTrainerId('trainer1');
+      programViewModel.setFormClientIds(['client1']);
     };
 
     it('should create program successfully', async () => {
-      programViewModel.setFormName(newProgram.name);
-      programViewModel.setFormDescription(newProgram.description);
-      programViewModel.setFormTrainerId(newProgram.trainerId);
-      programViewModel.setFormClientIds(newProgram.clientIds);
-      programViewModel.setFormStartDate(newProgram.startDate);
-      programViewModel.setFormEndDate(newProgram.endDate);
-      programViewModel.setFormTotalSessions(newProgram.totalSessions);
-
+      fillForm();
       mockProgramModel.createProgram.mockResolvedValue(newProgram);
 
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(true);
+      expect(mockProgramModel.createProgram).toHaveBeenCalledWith({
+        name: '',
+        description: '',
+        trainerId: 'trainer1',
+        clientIds: ['client1'],
+        planType: 'monthly',
+        totalSessions: 12,
+        durationDays: null
+      });
       expect(programViewModel.programs).toContainEqual(newProgram);
       expect(programViewModel.error).toBeNull();
       expect(programViewModel.showSuccessModal).toBe(true);
       expect(programViewModel.createdProgram).toEqual(newProgram);
-      expect(programViewModel.formData).toEqual({
-        name: '',
-        description: '',
-        trainerId: '',
-        clientIds: [],
-        startDate: null,
-        endDate: null,
-        totalSessions: 0
-      });
+      expect(programViewModel.formData).toEqual(EMPTY_FORM);
+    });
+
+    it('envía los días solo cuando el plan es "Otro"', async () => {
+      fillForm();
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormDurationDays(45);
+      programViewModel.setFormSessionsOption('other');
+      programViewModel.setFormTotalSessions(10);
+      mockProgramModel.createProgram.mockResolvedValue(newProgram);
+
+      await programViewModel.createProgram();
+
+      expect(mockProgramModel.createProgram).toHaveBeenCalledWith(
+        expect.objectContaining({ planType: 'custom', durationDays: 45, totalSessions: 10 })
+      );
     });
 
     it('should handle validation errors', async () => {
-      programViewModel.setFormName('');
-      programViewModel.setFormDescription('Description');
-      programViewModel.setFormTrainerId('trainer1');
-      programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormStartDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
-      programViewModel.setFormEndDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
-      programViewModel.setFormTotalSessions(10);
-
-      const validationError = new ProgramValidationError('name', 'El nombre es requerido');
+      fillForm();
+      const validationError = new ProgramValidationError('totalSessions', 'El plan debe tener al menos 1 sesión');
       mockProgramModel.createProgram.mockRejectedValue(validationError);
 
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(false);
-      expect(programViewModel.error).toBe('El nombre es requerido');
+      expect(programViewModel.error).toBe('El plan debe tener al menos 1 sesión');
     });
 
     it('should handle active program already exists error', async () => {
-      programViewModel.setFormName(newProgram.name);
-      programViewModel.setFormDescription(newProgram.description);
-      programViewModel.setFormTrainerId(newProgram.trainerId);
-      programViewModel.setFormClientIds(newProgram.clientIds);
-      programViewModel.setFormStartDate(newProgram.startDate);
-      programViewModel.setFormEndDate(newProgram.endDate);
-      programViewModel.setFormTotalSessions(newProgram.totalSessions);
-
+      fillForm();
       const error = new ActiveProgramAlreadyExistsError('client1');
       mockProgramModel.createProgram.mockRejectedValue(error);
 
@@ -320,12 +348,13 @@ describe('ProgramViewModel', () => {
     });
 
     it('should return false when form is incomplete', async () => {
-      programViewModel.setFormName('');
+      programViewModel.setFormTrainerId('trainer1');
 
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(false);
       expect(programViewModel.error).toBe('Faltan datos para crear el programa');
+      expect(mockProgramModel.createProgram).not.toHaveBeenCalled();
     });
   });
 
@@ -536,34 +565,38 @@ describe('ProgramViewModel', () => {
   });
 
   describe('loadActiveProgram', () => {
-    it('should load active program for client', async () => {
-      const activeProgram: Program = {
+    it('carga el plan en curso del cliente, también si está pendiente de inicio', async () => {
+      const pendingProgram: Program = {
         id: 'program1',
-        name: 'Active Program',
-        description: 'Current',
+        name: 'Mensual · 12 sesiones',
+        description: '',
         trainerId: 'trainer1',
         clientIds: ['client1'],
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        totalSessions: 10,
+        startDate: null,
+        endDate: null,
+        totalSessions: 12,
         usedSessions: 0,
-        status: 'active'
+        status: 'pending'
       };
 
-      mockProgramModel.getActiveProgram.mockResolvedValue(activeProgram);
+      mockProgramModel.getCurrentProgram.mockResolvedValue(pendingProgram);
 
       await programViewModel.loadActiveProgram('client1');
 
-      expect(programViewModel.activeProgram).toEqual(activeProgram);
+      expect(mockProgramModel.getCurrentProgram).toHaveBeenCalledWith('client1');
+      expect(programViewModel.activeProgram).toEqual(pendingProgram);
+      expect(programViewModel.hasCurrentProgram).toBe(true);
+      expect(programViewModel.hasActiveProgram).toBe(false);
       expect(programViewModel.error).toBeNull();
     });
 
     it('should set activeProgram to null when no active program exists', async () => {
-      mockProgramModel.getActiveProgram.mockResolvedValue(null);
+      mockProgramModel.getCurrentProgram.mockResolvedValue(null);
 
       await programViewModel.loadActiveProgram('client1');
 
       expect(programViewModel.activeProgram).toBeNull();
+      expect(programViewModel.hasCurrentProgram).toBe(false);
       expect(programViewModel.error).toBeNull();
     });
   });
@@ -642,8 +675,6 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormDescription(program.description);
       programViewModel.setFormTrainerId(program.trainerId);
       programViewModel.setFormClientIds(program.clientIds);
-      programViewModel.setFormStartDate(program.startDate);
-      programViewModel.setFormEndDate(program.endDate);
       programViewModel.setFormTotalSessions(program.totalSessions);
 
       mockProgramModel.createProgram.mockImplementation(

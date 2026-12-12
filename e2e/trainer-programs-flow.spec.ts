@@ -1,13 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 
 // Helpers
-// Cambio minimo para forzar los wf
-
-function getFutureDate(daysAhead: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysAhead);
-  return d.toISOString().split('T')[0];
-}
 
 async function clearProgramStorage(page: Page) {
   await page.evaluate(() => {
@@ -23,37 +16,49 @@ async function navigateToPrograms(page: Page) {
   await expect(page.locator('[data-testid="program-list-view"]')).toBeVisible();
 }
 
+async function selectFirstClient(page: Page) {
+  const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
+  if ((await firstCheckbox.count()) > 0) {
+    await firstCheckbox.check();
+  }
+}
+
+/**
+ * Registra un plan desde el catálogo. Las fechas no se piden: el plan
+ * empieza con la primera sesión que reserve el cliente.
+ */
 async function fillCreateProgramForm(
   page: Page,
   opts: {
     name?: string;
-    sessions?: number;
-    startDate?: string;
-    endDate?: string;
+    planType?: 'monthly' | 'bimonthly' | 'quarterly' | 'custom';
+    sessions?: '8' | '12' | '16' | 'other';
+    customSessions?: number;
+    durationDays?: number;
     description?: string;
     clientCheckboxTestId?: string;
   } = {}
 ) {
   const {
-    name = 'Plan de Prueba E2E',
-    sessions = 12,
-    startDate = getFutureDate(1),
-    endDate = getFutureDate(90),
-    description = 'Descripción de prueba para el plan E2E',
+    name,
+    planType = 'monthly',
+    sessions = '12',
+    customSessions,
+    durationDays,
+    description,
     clientCheckboxTestId,
   } = opts;
 
+  await page.selectOption('[data-testid="select-plan-type"]', planType);
+  if (planType === 'custom' && durationDays) {
+    await page.fill('[data-testid="input-duration-days"]', String(durationDays));
+  }
+  await page.selectOption('[data-testid="select-sessions"]', sessions);
+  if (sessions === 'other' && customSessions) {
+    await page.fill('[data-testid="input-total-sessions"]', String(customSessions));
+  }
   if (name) {
     await page.fill('[data-testid="input-program-name"]', name);
-  }
-  if (sessions) {
-    await page.fill('[data-testid="input-total-sessions"]', String(sessions));
-  }
-  if (startDate) {
-    await page.fill('[data-testid="input-start-date"]', startDate);
-  }
-  if (endDate) {
-    await page.fill('[data-testid="input-end-date"]', endDate);
   }
   if (description) {
     await page.fill('[data-testid="input-description"]', description);
@@ -61,12 +66,7 @@ async function fillCreateProgramForm(
   if (clientCheckboxTestId) {
     await page.check(`[data-testid="${clientCheckboxTestId}"]`);
   } else {
-    // Select the first available client checkbox
-    const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    const count = await firstCheckbox.count();
-    if (count > 0) {
-      await firstCheckbox.check();
-    }
+    await selectFirstClient(page);
   }
 }
 
@@ -82,16 +82,16 @@ test.describe('Program List View', () => {
     await page.click('[data-testid="tab-programs"]');
   });
 
-  test('muestra estado vacío cuando no hay programas activos', async ({ page }) => {
+  test('muestra estado vacío cuando no hay planes en curso', async ({ page }) => {
     await expect(page.locator('[data-testid="active-programs-empty"]')).toBeVisible();
     await expect(page.locator('[data-testid="active-programs-empty"]')).toContainText(
-      'No hay programas activos'
+      'No hay planes en curso'
     );
   });
 
-  test('muestra el contador de programas activos en el heading', async ({ page }) => {
+  test('muestra el contador de planes en curso en el heading', async ({ page }) => {
     await expect(page.locator('[data-testid="active-programs-count"]')).toContainText(
-      'Programas Activos (0)'
+      'Planes en curso (0)'
     );
   });
 
@@ -118,31 +118,37 @@ test.describe('Create Program - Happy Path', () => {
     await expect(page.locator('[data-testid="create-program-form"]')).toBeVisible();
   });
 
-  test('botón Crear Programa está deshabilitado con formulario vacío', async ({ page }) => {
+  test('botón Registrar plan está deshabilitado sin cliente seleccionado', async ({ page }) => {
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });
 
-  test('actualiza la frecuencia semanal estimada al completar fechas y sesiones', async ({ page }) => {
-    await page.fill('[data-testid="input-total-sessions"]', '12');
-    await page.fill('[data-testid="input-start-date"]', getFutureDate(1));
-    await page.fill('[data-testid="input-end-date"]', getFutureDate(85));
-
-    const freqDisplay = page.locator('[data-testid="weekly-frequency-display"]');
-    await expect(freqDisplay).not.toContainText('—');
-    await expect(freqDisplay).toContainText('sesiones/semana');
+  test('el formulario no pide fechas y explica que el plan empieza con la primera reserva', async ({ page }) => {
+    await expect(page.locator('[data-testid="input-start-date"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="input-end-date"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="plan-start-note"]')).toContainText(
+      'El plan empieza con la primera sesión que reserve el cliente.'
+    );
+    await expect(page.locator('[data-testid="plan-end-preview"]')).toContainText('vencería el');
   });
 
-  test('el botón Limpiar resetea todos los campos', async ({ page }) => {
+  test('el plan Otro pide los días de duración', async ({ page }) => {
+    await expect(page.locator('[data-testid="input-duration-days"]')).toHaveCount(0);
+    await page.selectOption('[data-testid="select-plan-type"]', 'custom');
+    await expect(page.locator('[data-testid="input-duration-days"]')).toBeVisible();
+  });
+
+  test('el botón Limpiar resetea los campos', async ({ page }) => {
+    await page.selectOption('[data-testid="select-plan-type"]', 'quarterly');
     await page.fill('[data-testid="input-program-name"]', 'Nombre temporal');
-    await page.fill('[data-testid="input-total-sessions"]', '10');
 
     await page.click('[data-testid="btn-clear-form"]');
 
     await expect(page.locator('[data-testid="input-program-name"]')).toHaveValue('');
-    await expect(page.locator('[data-testid="input-total-sessions"]')).toHaveValue('');
+    await expect(page.locator('[data-testid="select-plan-type"]')).toHaveValue('monthly');
+    await expect(page.locator('[data-testid="select-sessions"]')).toHaveValue('12');
   });
 
-  test('crea programa exitosamente y muestra banner de éxito', async ({ page }) => {
+  test('registra el plan y muestra banner de éxito', async ({ page }) => {
     await fillCreateProgramForm(page, { name: 'Plan E2E Exitoso' });
 
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeEnabled();
@@ -154,25 +160,25 @@ test.describe('Create Program - Happy Path', () => {
     );
   });
 
-  test('el nuevo programa aparece en la lista de programas activos tras crearlo', async ({ page }) => {
+  test('sin nombre usa el nombre sugerido del catálogo', async ({ page }) => {
+    await fillCreateProgramForm(page, { planType: 'bimonthly', sessions: '8' });
+    await page.click('[data-testid="btn-submit-program"]');
+
+    await expect(page.locator('[data-testid="create-program-success"]')).toContainText(
+      'Bimestral · 8 sesiones'
+    );
+  });
+
+  test('el plan nuevo aparece en Planes en curso como pendiente, sin botón Renovar', async ({ page }) => {
     await fillCreateProgramForm(page, { name: 'Plan Listado' });
     await page.click('[data-testid="btn-submit-program"]');
 
-    // Wait for success banner
     await expect(page.locator('[data-testid="create-program-success"]')).toBeVisible();
 
-    // The active programs grid should now contain the new program card
     await expect(page.locator('[data-testid="active-programs-grid"]')).toBeVisible();
-    await expect(page.locator('[data-testid^="program-card-"]')).toBeVisible();
     await expect(page.locator('[data-testid^="program-card-name-"]')).toContainText('Plan Listado');
-  });
-
-  test('cada tarjeta activa muestra el botón Renovar Programa', async ({ page }) => {
-    await fillCreateProgramForm(page, { name: 'Plan Con Botón Renovar' });
-    await page.click('[data-testid="btn-submit-program"]');
-    await expect(page.locator('[data-testid="create-program-success"]')).toBeVisible();
-
-    await expect(page.locator('[data-testid^="renew-program-btn-"]')).toBeVisible();
+    // Un plan pendiente aún no empezó: no se renueva hasta que esté vigente.
+    await expect(page.locator('[data-testid^="renew-program-btn-"]')).toHaveCount(0);
   });
 });
 
@@ -188,65 +194,29 @@ test.describe('Create Program - Form Validation', () => {
     await page.click('[data-testid="tab-programs"]');
   });
 
-  test('el botón Crear Programa está deshabilitado sin clientes seleccionados', async ({ page }) => {
-    await page.fill('[data-testid="input-program-name"]', 'Plan sin cliente');
-    await page.fill('[data-testid="input-total-sessions"]', '10');
-    await page.fill('[data-testid="input-start-date"]', getFutureDate(1));
-    await page.fill('[data-testid="input-end-date"]', getFutureDate(60));
-    await page.fill('[data-testid="input-description"]', 'Descripción válida');
-    // No client selected
+  test('el botón Registrar plan está deshabilitado sin clientes seleccionados', async ({ page }) => {
+    await page.selectOption('[data-testid="select-plan-type"]', 'monthly');
+    await page.selectOption('[data-testid="select-sessions"]', '12');
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });
 
-  test('el botón Crear Programa está deshabilitado sin fechas', async ({ page }) => {
-    await page.fill('[data-testid="input-program-name"]', 'Plan sin fechas');
-    await page.fill('[data-testid="input-total-sessions"]', '10');
-    await page.fill('[data-testid="input-description"]', 'Descripción válida');
-    const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    if (await firstCheckbox.count() > 0) {
-      await firstCheckbox.check();
-    }
-    // No dates filled
+  test('el botón Registrar plan está deshabilitado si Otro no tiene días', async ({ page }) => {
+    await page.selectOption('[data-testid="select-plan-type"]', 'custom');
+    await selectFirstClient(page);
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });
 
-  test('el botón Crear Programa está deshabilitado si endDate <= startDate', async ({ page }) => {
-    const sameDay = getFutureDate(5);
-    await page.fill('[data-testid="input-program-name"]', 'Plan fechas iguales');
-    await page.fill('[data-testid="input-total-sessions"]', '10');
-    await page.fill('[data-testid="input-start-date"]', sameDay);
-    await page.fill('[data-testid="input-end-date"]', sameDay);
-    await page.fill('[data-testid="input-description"]', 'Descripción válida');
-    const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    if (await firstCheckbox.count() > 0) {
-      await firstCheckbox.check();
-    }
+  test('el botón Registrar plan está deshabilitado si Otro no tiene sesiones', async ({ page }) => {
+    await page.selectOption('[data-testid="select-sessions"]', 'other');
+    await selectFirstClient(page);
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });
 
-  test('el botón Crear Programa está deshabilitado con nombre vacío', async ({ page }) => {
-    await page.fill('[data-testid="input-total-sessions"]', '10');
-    await page.fill('[data-testid="input-start-date"]', getFutureDate(1));
-    await page.fill('[data-testid="input-end-date"]', getFutureDate(60));
-    await page.fill('[data-testid="input-description"]', 'Descripción válida');
+  test('nombre y descripción son opcionales', async ({ page }) => {
     const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    if (await firstCheckbox.count() > 0) {
-      await firstCheckbox.check();
-    }
-    await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
-  });
-
-  test('el botón Crear Programa está deshabilitado con descripción vacía', async ({ page }) => {
-    await page.fill('[data-testid="input-program-name"]', 'Plan sin descripción');
-    await page.fill('[data-testid="input-total-sessions"]', '10');
-    await page.fill('[data-testid="input-start-date"]', getFutureDate(1));
-    await page.fill('[data-testid="input-end-date"]', getFutureDate(60));
-    // No description
-    const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    if (await firstCheckbox.count() > 0) {
-      await firstCheckbox.check();
-    }
-    await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
+    test.skip((await firstCheckbox.count()) === 0, 'No hay clientes activos en el sistema de datos');
+    await firstCheckbox.check();
+    await expect(page.locator('[data-testid="btn-submit-program"]')).toBeEnabled();
   });
 });
 
@@ -262,7 +232,7 @@ test.describe('Active Program Conflict', () => {
     await page.click('[data-testid="tab-programs"]');
   });
 
-  test('muestra error ActiveProgramAlreadyExistsError si el cliente ya tiene programa activo', async ({ page }) => {
+  test('muestra error si el cliente ya tiene un plan en curso', async ({ page }) => {
     // Create first program
     const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
     const hasClients = (await firstCheckbox.count()) > 0;
@@ -273,12 +243,12 @@ test.describe('Active Program Conflict', () => {
     await expect(page.locator('[data-testid="create-program-success"]')).toBeVisible();
 
     // Try to create second program for same client
-    await fillCreateProgramForm(page, { name: 'Segundo Programa — Debe Fallar' });
+    await fillCreateProgramForm(page, { name: 'Segundo Programa Debe Fallar' });
     await page.click('[data-testid="btn-submit-program"]');
 
     await expect(page.locator('[data-testid="create-program-error"]')).toBeVisible();
     await expect(page.locator('[data-testid="create-program-error"]')).toContainText(
-      'ya tiene un programa activo'
+      'ya tiene un plan en curso'
     );
   });
 
@@ -314,14 +284,8 @@ test.describe('Renew Program', () => {
     await page.reload();
     await page.click('[data-testid="tab-programs"]');
 
-    // Create a program to renew
-    const firstCheckbox = page.locator('[data-testid^="client-checkbox-"]').first();
-    const hasClients = (await firstCheckbox.count()) > 0;
-    if (hasClients) {
-      await fillCreateProgramForm(page, { name: 'Plan Para Renovar' });
-      await page.click('[data-testid="btn-submit-program"]');
-      await expect(page.locator('[data-testid="create-program-success"]')).toBeVisible();
-    }
+    // Un plan registrado desde el formulario queda pendiente hasta la primera
+    // reserva, así que estas pruebas usan un plan ya vigente de los datos.
   });
 
   test('botón "Renovar Programa" abre el modal con la información del programa', async ({ page }) => {
@@ -332,9 +296,7 @@ test.describe('Renew Program', () => {
     await renewBtn.click();
 
     await expect(page.locator('[data-testid="renew-modal"]')).toBeVisible();
-    await expect(page.locator('[data-testid="renew-modal-program-name"]')).toContainText(
-      'Plan Para Renovar'
-    );
+    await expect(page.locator('[data-testid="renew-modal-program-name"]')).not.toBeEmpty();
     await expect(page.locator('[data-testid="renew-modal-clients"]')).toBeVisible();
     await expect(page.locator('[data-testid="renew-modal-sessions-used"]')).toBeVisible();
   });
@@ -401,7 +363,7 @@ test.describe('Renew Program', () => {
     await expect(page.locator('[data-testid="renew-modal"]')).not.toBeVisible();
     // A program card (the renewed one) should still be in the active grid
     await expect(page.locator('[data-testid="active-programs-grid"]')).toBeVisible();
-    await expect(page.locator('[data-testid^="program-card-name-"]').filter({ hasText: 'Plan Para Renovar' })).toBeVisible();
+    await expect(page.locator('[data-testid^="program-card-name-"]').first()).toBeVisible();
   });
 
   test('el programa anterior aparece en el historial tras renovar', async ({ page }) => {

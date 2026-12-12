@@ -27,6 +27,11 @@ export interface ITrainerRepository {
   getSchedule(trainerId: string): Promise<TrainerSchedule | null>;
 }
 
+/** Exigir un plan usable al reservar o reprogramar (bloqueo del hito 2; apagado por defecto). */
+export interface PlanRequirement {
+  requirePlan?: boolean;
+}
+
 export interface IBookingRepository {
   getAll(): Promise<Booking[]>;
   getById(id: string): Promise<Booking | null>;
@@ -34,15 +39,39 @@ export interface IBookingRepository {
   getByTrainer(trainerId: string): Promise<Booking[]>;
   getByClient(clientId: string): Promise<Booking[]>;
   create(booking: Omit<Booking, 'id'>): Promise<Booking>;
+  /**
+   * Crea la reserva y, si está confirmada, toma la sesión del plan del cliente en la misma
+   * operación atómica: el plan vigente antes que el pendiente, y solo si le quedan sesiones.
+   * La reserva devuelta indica de qué plan salió la sesión (programId) o null si de ninguno.
+   * Si el plan tiene fechas automáticas, recalcula su inicio y su fin, y marca como vencidos
+   * los planes que pasaron su fin o agotaron sesiones.
+   * Con `requirePlan` exige un plan usable (con sesiones y la fecha dentro de su periodo) y si no
+   * lanza BookingPlanRequiredError sin guardar nada.
+   */
+  createWithProgram(booking: Omit<Booking, 'id'>, options?: PlanRequirement): Promise<Booking>;
   save(booking: Booking): Promise<void>;
   update(id: string, booking: Partial<Booking>): Promise<void>;
   /** Cancela la reserva solo si sigue confirmada. Devuelve true si cambió una fila (operación atómica). */
   cancelIfConfirmed(id: string): Promise<boolean>;
   /**
-   * Mueve la reserva a otro entrenador, fecha, horario y/o zona solo si sigue confirmada.
-   * Devuelve true si cambió una fila (operación atómica). No modifica estado, cliente ni programa.
+   * Cancela la reserva del cliente solo si sigue confirmada y devuelve la sesión a su plan en la
+   * misma operación atómica (recalculando sus fechas si son automáticas).
+   * Devuelve la reserva cancelada, o null si no era suya o ya no estaba confirmada.
    */
-  rescheduleIfConfirmed(id: string, target: RescheduleTarget): Promise<boolean>;
+  cancelWithProgram(id: string, clientId: string): Promise<Booking | null>;
+  /**
+   * Mueve la reserva confirmada del cliente a otro entrenador, fecha, horario y/o zona en una
+   * operación atómica, sin consumir ni devolver sesiones, y recalcula las fechas de su plan.
+   * Con `requirePlan` exige que la nueva fecha quepa en el periodo del plan de la reserva
+   * (BookingPlanRequiredError). Devuelve la reserva movida, o null si no era del cliente o ya
+   * no estaba confirmada.
+   */
+  rescheduleWithProgram(
+    id: string,
+    clientId: string,
+    target: RescheduleTarget,
+    options?: PlanRequirement
+  ): Promise<Booking | null>;
   delete(id: string): Promise<void>;
 }
 
@@ -71,6 +100,12 @@ export interface IProgramRepository {
    * Devuelve null si el programa no existe, no está activo o no tiene sesiones consumidas.
    */
   restoreSession(id: string): Promise<Program | null>;
+  /**
+   * Recalcula inicio y fin de un plan con fechas automáticas que aún no empezó: el inicio es
+   * la primera sesión confirmada; sin sesiones vuelve a "pendiente". Si no aplica, no cambia nada.
+   * Devuelve el plan, o null si no existe.
+   */
+  recomputeDates(id: string): Promise<Program | null>;
   delete(id: string): Promise<void>;
 }
 

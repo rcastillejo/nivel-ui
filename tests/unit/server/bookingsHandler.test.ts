@@ -8,6 +8,7 @@ import {
   BookingCapacityError,
   BookingDuplicateError,
   BookingNotFoundError,
+  BookingPlanRequiredError,
   BookingRescheduleNoticeError,
   BookingValidationError,
   InvalidTimeZoneError,
@@ -121,6 +122,20 @@ describe('handleBookingsRequest', () => {
       expect(response.status).toBe(409);
       expect(response.body).toEqual({
         error: { name: 'BookingDuplicateError', message: 'Ya tienes una reserva en ese horario' }
+      });
+    });
+
+    it('maps a missing plan to 409 with the message for the client', async () => {
+      commands.createBooking.mockRejectedValue(new BookingPlanRequiredError('no_sessions'));
+
+      const response = await call();
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({
+        error: {
+          name: 'BookingPlanRequiredError',
+          message: 'Ya usaste todas las sesiones de tu plan. Consulta con tu entrenador para renovarlo.',
+        },
       });
     });
 

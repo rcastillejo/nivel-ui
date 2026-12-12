@@ -22,8 +22,10 @@ const mockBookingRepository = {
   create: vi.fn(),
   save: vi.fn(),
   update: vi.fn(),
+  createWithProgram: vi.fn(),
+  cancelWithProgram: vi.fn(),
   cancelIfConfirmed: vi.fn(),
-  rescheduleIfConfirmed: vi.fn(),
+  rescheduleWithProgram: vi.fn(),
   delete: vi.fn()
 };
 
@@ -46,6 +48,7 @@ const mockDataService: IDataService = {
     save: vi.fn(),
     consumeSession: vi.fn(),
     restoreSession: vi.fn(),
+    recomputeDates: vi.fn(),
     delete: vi.fn()
   },
   initialize: vi.fn(),

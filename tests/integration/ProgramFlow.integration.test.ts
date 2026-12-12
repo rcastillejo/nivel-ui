@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { LocalStorageDataService } from '@/core/repositories/localStorage';
 import { ProgramModel } from '@/core/models/ProgramModel';
 import { ProgramViewModel } from '@/core/view-models/ProgramViewModel';
+import { Program } from '@/core/types';
 import {
   ActiveProgramAlreadyExistsError,
   ProgramExpiredError,
@@ -41,8 +42,25 @@ function daysFromNow(days: number): Date {
   return d;
 }
 
-function validProgramData(overrides: Partial<Parameters<ProgramModel['createProgram']>[0]> = {}) {
+type PlanInput = Parameters<ProgramModel['createProgram']>[0];
+
+// Datos del formulario por catálogo: el plan nace pendiente y sin fechas
+function validPlanData(overrides: Partial<PlanInput> = {}): PlanInput {
   return {
+    name: 'Plan de tonificación',
+    description: 'Programa de prueba de integración',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    planType: 'monthly',
+    totalSessions: 12,
+    ...overrides
+  };
+}
+
+// Programa vigente con fechas fijas, como los registrados antes del catálogo,
+// para probar renovar, expirar y consumir sesiones sin pasar por una reserva
+function seedActiveProgram(overrides: Partial<Omit<Program, 'id'>> = {}): Promise<Program> {
+  return dataService.programs.create({
     name: 'Plan de tonificación',
     description: 'Programa de prueba de integración',
     trainerId: 'trainer1',
@@ -50,8 +68,15 @@ function validProgramData(overrides: Partial<Parameters<ProgramModel['createProg
     startDate: tomorrow(),
     endDate: daysFromNow(30),
     totalSessions: 12,
+    usedSessions: 0,
+    status: 'active',
+    planType: 'custom',
+    durationMonths: null,
+    durationDays: null,
+    freezeDaysAllowed: 0,
+    autoDates: false,
     ...overrides
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -73,72 +98,84 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('ProgramModel ↔ LocalStorageDataService', () => {
-  describe('createProgram', () => {
-    it('persiste un programa nuevo en localStorage', async () => {
-      const program = await model.createProgram(validProgramData());
+  describe('createProgram (registro por catálogo)', () => {
+    it('persiste un plan pendiente, sin fechas y con los datos del catálogo', async () => {
+      const program = await model.createProgram(validPlanData({ name: '' }));
 
       const saved = await dataService.programs.getById(program.id);
       expect(saved).not.toBeNull();
-      expect(saved?.name).toBe('Plan de tonificación');
-      expect(saved?.status).toBe('active');
+      expect(saved?.name).toBe('Mensual · 12 sesiones');
+      expect(saved?.status).toBe('pending');
+      expect(saved?.startDate).toBeNull();
+      expect(saved?.endDate).toBeNull();
       expect(saved?.usedSessions).toBe(0);
+      expect(saved).toMatchObject({ planType: 'monthly', durationMonths: 1, freezeDaysAllowed: 7, autoDates: true });
     });
 
     it('el programa creado tiene id único con formato UUID', async () => {
-      const p1 = await model.createProgram(validProgramData({ clientIds: ['client1'] }));
+      const p1 = await model.createProgram(validPlanData({ clientIds: ['client1'] }));
 
       // Segundo programa para un cliente diferente
-      const p2 = await model.createProgram(validProgramData({ clientIds: ['client2'] }));
+      const p2 = await model.createProgram(validPlanData({ clientIds: ['client2'] }));
 
       expect(p1.id).not.toBe(p2.id);
       expect(p1.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     });
 
-    it('lanza ActiveProgramAlreadyExistsError si el cliente ya tiene un programa activo', async () => {
-      await model.createProgram(validProgramData());
+    it('lanza ActiveProgramAlreadyExistsError si el cliente ya tiene un plan pendiente', async () => {
+      await model.createProgram(validPlanData());
 
       await expect(
-        model.createProgram(validProgramData())
+        model.createProgram(validPlanData())
       ).rejects.toThrow(ActiveProgramAlreadyExistsError);
     });
 
-    it('lanza ProgramValidationError si el nombre está vacío', async () => {
+    it('lanza ActiveProgramAlreadyExistsError si el cliente ya tiene un plan vigente', async () => {
+      await seedActiveProgram();
+
       await expect(
-        model.createProgram(validProgramData({ name: '' }))
-      ).rejects.toThrow(ProgramValidationError);
+        model.createProgram(validPlanData())
+      ).rejects.toThrow(ActiveProgramAlreadyExistsError);
+    });
+
+    it('permite registrar otro plan cuando el anterior venció', async () => {
+      const old = await seedActiveProgram();
+      await model.expireProgram(old.id);
+
+      await expect(model.createProgram(validPlanData())).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('un plan "Otro" guarda sus días de duración', async () => {
+      const program = await model.createProgram(
+        validPlanData({ planType: 'custom', durationDays: 45, totalSessions: 10 })
+      );
+
+      const saved = await dataService.programs.getById(program.id);
+      expect(saved).toMatchObject({ planType: 'custom', durationDays: 45, durationMonths: null, freezeDaysAllowed: 0 });
     });
 
     it('lanza ProgramValidationError si no hay clientes', async () => {
       await expect(
-        model.createProgram(validProgramData({ clientIds: [] }))
+        model.createProgram(validPlanData({ clientIds: [] }))
       ).rejects.toThrow(ProgramValidationError);
     });
 
-    it('lanza ProgramValidationError si la fecha de inicio es en el pasado', async () => {
+    it('lanza ProgramValidationError si un plan "Otro" no tiene días', async () => {
       await expect(
-        model.createProgram(
-          validProgramData({ startDate: new Date(Date.now() - 24 * 60 * 60 * 1000) })
-        )
-      ).rejects.toThrow(ProgramValidationError);
-    });
-
-    it('lanza ProgramValidationError si endDate <= startDate', async () => {
-      const start = daysFromNow(10);
-      await expect(
-        model.createProgram(validProgramData({ startDate: start, endDate: start }))
+        model.createProgram(validPlanData({ planType: 'custom' }))
       ).rejects.toThrow(ProgramValidationError);
     });
 
     it('lanza ProgramValidationError si totalSessions < 1', async () => {
       await expect(
-        model.createProgram(validProgramData({ totalSessions: 0 }))
+        model.createProgram(validPlanData({ totalSessions: 0 }))
       ).rejects.toThrow(ProgramValidationError);
     });
   });
 
   describe('getActiveProgram', () => {
     it('retorna el programa activo del cliente', async () => {
-      const created = await model.createProgram(validProgramData());
+      const created = await seedActiveProgram();
 
       const active = await model.getActiveProgram('client1');
       expect(active?.id).toBe(created.id);
@@ -151,7 +188,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('retorna null cuando el único programa del cliente está expirado', async () => {
-      const program = await model.createProgram(validProgramData());
+      const program = await seedActiveProgram();
       await model.expireProgram(program.id);
 
       const result = await model.getActiveProgram('client1');
@@ -161,7 +198,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('renewProgram', () => {
     it('crea un nuevo programa y expira el anterior', async () => {
-      const original = await model.createProgram(validProgramData());
+      const original = await seedActiveProgram();
 
       const renewed = await model.renewProgram(original.id, 20);
 
@@ -178,7 +215,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('el nuevo programa heredada el nombre y descripción del original', async () => {
-      const original = await model.createProgram(validProgramData());
+      const original = await seedActiveProgram();
       const renewed = await model.renewProgram(original.id, 10);
 
       expect(renewed.name).toBe(original.name);
@@ -194,7 +231,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('lanza ProgramExpiredError si el programa ya está expirado', async () => {
-      const program = await model.createProgram(validProgramData());
+      const program = await seedActiveProgram();
       await model.expireProgram(program.id);
 
       await expect(
@@ -205,7 +242,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('expireProgram', () => {
     it('cambia el estado del programa a expirado en localStorage', async () => {
-      const program = await model.createProgram(validProgramData());
+      const program = await seedActiveProgram();
 
       await model.expireProgram(program.id);
 
@@ -222,7 +259,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('updateUsedSessions', () => {
     it('actualiza las sesiones usadas en localStorage', async () => {
-      const program = await model.createProgram(validProgramData());
+      const program = await seedActiveProgram();
 
       const updated = await model.updateUsedSessions(program.id, 5);
 
@@ -232,7 +269,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('lanza InvalidSessionCountError cuando usedSessions > totalSessions', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 10 }));
+      const program = await seedActiveProgram(({ totalSessions: 10 }));
 
       await expect(
         model.updateUsedSessions(program.id, 11)
@@ -240,7 +277,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('permite actualizar usedSessions al máximo (igual a totalSessions)', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 10 }));
+      const program = await seedActiveProgram(({ totalSessions: 10 }));
 
       const updated = await model.updateUsedSessions(program.id, 10);
       expect(updated.usedSessions).toBe(10);
@@ -249,8 +286,8 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('getProgramsByTrainer', () => {
     it('retorna todos los programas del entrenador', async () => {
-      await model.createProgram(validProgramData({ clientIds: ['client1'] }));
-      await model.createProgram(validProgramData({ clientIds: ['client2'] }));
+      await seedActiveProgram(({ clientIds: ['client1'] }));
+      await seedActiveProgram(({ clientIds: ['client2'] }));
 
       const programs = await model.getProgramsByTrainer('trainer1');
       expect(programs).toHaveLength(2);
@@ -265,9 +302,9 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('getProgramsByClient', () => {
     it('retorna todos los programas del cliente (activos e históricos)', async () => {
-      const p1 = await model.createProgram(validProgramData({ clientIds: ['client1'] }));
+      const p1 = await seedActiveProgram(({ clientIds: ['client1'] }));
       await model.expireProgram(p1.id);
-      await model.createProgram(validProgramData({ clientIds: ['client1'] }));
+      await seedActiveProgram(({ clientIds: ['client1'] }));
 
       const programs = await model.getProgramsByClient('client1');
       expect(programs).toHaveLength(2);
@@ -281,7 +318,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('getPendingSessions', () => {
     it('calcula correctamente las sesiones pendientes', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 12 }));
+      const program = await seedActiveProgram(({ totalSessions: 12 }));
       await model.updateUsedSessions(program.id, 4);
       const updated = await dataService.programs.getById(program.id);
 
@@ -290,7 +327,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('retorna 0 cuando todas las sesiones están usadas', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 5 }));
+      const program = await seedActiveProgram(({ totalSessions: 5 }));
       await model.updateUsedSessions(program.id, 5);
       const updated = await dataService.programs.getById(program.id);
 
@@ -301,7 +338,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('consumo simultáneo de sesiones (issue #201)', () => {
     it('N consumos simultáneos suben used_sessions exactamente N', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 24 }));
+      const program = await seedActiveProgram(({ totalSessions: 24 }));
 
       const results = await Promise.all(
         Array.from({ length: 8 }, () => model.consumeSession(program.id))
@@ -313,7 +350,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('nunca supera totalSessions aunque lleguen más peticiones que sesiones', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 3 }));
+      const program = await seedActiveProgram(({ totalSessions: 3 }));
 
       const results = await Promise.all(
         Array.from({ length: 8 }, () => model.consumeSession(program.id))
@@ -325,7 +362,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     });
 
     it('N devoluciones simultáneas bajan used_sessions exactamente N sin pasar de 0', async () => {
-      const program = await model.createProgram(validProgramData({ totalSessions: 10 }));
+      const program = await seedActiveProgram(({ totalSessions: 10 }));
       await model.updateUsedSessions(program.id, 5);
 
       const results = await Promise.all(
@@ -340,10 +377,8 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
   describe('flujo completo: crear → usar sesiones → renovar', () => {
     it('ejecuta el ciclo de vida completo de un programa', async () => {
-      // 1. Crear programa
-      const program = await model.createProgram(
-        validProgramData({ totalSessions: 10, clientIds: ['client1'] })
-      );
+      // 1. Programa vigente
+      const program = await seedActiveProgram({ totalSessions: 10, clientIds: ['client1'] });
       expect(program.status).toBe('active');
 
       // 2. Usar sesiones progresivamente
@@ -386,32 +421,38 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     viewModel = new ProgramViewModel(model);
   });
 
-  it('crea un programa a través del ViewModel y lo persiste en localStorage', async () => {
-    viewModel.setFormName('Programa Integración');
-    viewModel.setFormDescription('Descripción test integración');
+  it('registra un plan por catálogo a través del ViewModel y lo persiste pendiente', async () => {
     viewModel.setFormTrainerId('trainer1');
     viewModel.setFormClientIds(['client1']);
-    viewModel.setFormStartDate(tomorrow());
-    viewModel.setFormEndDate(daysFromNow(30));
-    viewModel.setFormTotalSessions(8);
+    viewModel.setFormPlanType('bimonthly');
+    viewModel.setFormSessionsOption('8');
 
     const result = await viewModel.createProgram();
 
     expect(result).toBe(true);
     expect(viewModel.error).toBeNull();
     expect(viewModel.programs).toHaveLength(1);
-    expect(viewModel.programs[0].name).toBe('Programa Integración');
+    expect(viewModel.programs[0]).toMatchObject({ name: 'Bimestral · 8 sesiones', status: 'pending' });
 
     // Verificar persistencia real en localStorage
     const saved = await dataService.programs.getAll();
     expect(saved).toHaveLength(1);
-    expect(saved[0].name).toBe('Programa Integración');
+    expect(saved[0]).toMatchObject({ planType: 'bimonthly', totalSessions: 8, startDate: null });
+  });
+
+  it('el cliente ve su plan pendiente como plan en curso', async () => {
+    await model.createProgram(validPlanData());
+
+    await viewModel.loadActiveProgram('client1');
+
+    expect(viewModel.activeProgram?.status).toBe('pending');
+    expect(viewModel.hasCurrentProgram).toBe(true);
   });
 
   it('loadPrograms recupera programas guardados en localStorage', async () => {
     // Crear directamente vía el model para pre-poblar
-    await model.createProgram(validProgramData({ clientIds: ['client1'], trainerId: 'trainer1' }));
-    await model.createProgram(validProgramData({ clientIds: ['client2'], trainerId: 'trainer1' }));
+    await seedActiveProgram(({ clientIds: ['client1'], trainerId: 'trainer1' }));
+    await seedActiveProgram(({ clientIds: ['client2'], trainerId: 'trainer1' }));
 
     await viewModel.loadPrograms('trainer1');
 
@@ -421,7 +462,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
   });
 
   it('renewProgram a través del ViewModel actualiza el estado observable y localStorage', async () => {
-    const original = await model.createProgram(validProgramData({ clientIds: ['client1'] }));
+    const original = await seedActiveProgram(({ clientIds: ['client1'] }));
     await viewModel.loadPrograms('trainer1');
 
     const result = await viewModel.renewProgram(original.id, 20);
@@ -452,7 +493,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
   });
 
   it('expireProgram a través del ViewModel limpia activeProgram', async () => {
-    const program = await model.createProgram(validProgramData({ clientIds: ['client1'] }));
+    const program = await seedActiveProgram(({ clientIds: ['client1'] }));
     await viewModel.loadActiveProgram('client1');
     expect(viewModel.activeProgram?.id).toBe(program.id);
 
