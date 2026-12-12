@@ -11,6 +11,9 @@ export async function signIn(page: Page, account: TestAccount): Promise<void> {
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
+  page.on('requestfailed', (req) => {
+    consoleErrors.push(`${req.method()} ${req.url()} -> ${req.failure()?.errorText ?? 'falló'}`);
+  });
 
   await page.goto('/login');
   // El botón de Google solo aparece si la app se compiló con Supabase configurado.
@@ -26,7 +29,7 @@ export async function signIn(page: Page, account: TestAccount): Promise<void> {
       async () => {
         if (target.test(page.url())) return 'ok';
         if (await loginError.isVisible()) {
-          return `error en pantalla: ${await loginError.innerText()}`;
+          return `error en pantalla: ${await loginError.innerText()}; consola: ${consoleErrors.join(' | ') || 'sin errores'}`;
         }
         return `sigue en ${page.url()}; consola: ${consoleErrors.join(' | ') || 'sin errores'}`;
       },

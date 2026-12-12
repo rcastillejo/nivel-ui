@@ -10,7 +10,8 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://localhost:3000',
+    // Mismo host que la URL de Supabase local (127.0.0.1) y que site_url de supabase/config.toml.
+    baseURL: 'http://127.0.0.1:3000',
     timezoneId: 'America/Lima',
     locale: 'es-PE',
     trace: 'retain-on-failure',
@@ -25,7 +26,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run start',
-    url: 'http://localhost:3000',
+    url: 'http://127.0.0.1:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
   },
