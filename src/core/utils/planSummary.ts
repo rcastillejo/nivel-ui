@@ -1,9 +1,9 @@
 import { PLAN_CATALOG, Program } from '../types';
 
 /**
- * Vistas del entrenador Plan → Sesiones → Clientes (hito 6 de planes de entrenamiento).
- * Se arman con los programas del entrenador que la pantalla ya carga; solo cuentan los
- * planes en curso (pendiente, vigente o congelado), como la sección "En curso".
+ * Sección Planes del entrenador: Plan → Sesiones → Clientes (hitos 6 y 8 de planes de entrenamiento).
+ * Se arma con los programas del entrenador que la pantalla ya carga. El alcance elige qué planes
+ * cuentan: en curso (pendiente, vigente o congelado) o historial (terminado o vencido).
  */
 
 export type PlanCategory = 'monthly' | 'bimonthly' | 'quarterly' | 'duo-monthly' | 'duo-quarterly' | 'custom';
@@ -11,16 +11,21 @@ export type PlanCategory = 'monthly' | 'bimonthly' | 'quarterly' | 'duo-monthly'
 /** Los seis planes que ve el entrenador, en el orden en que se muestran. */
 export const PLAN_CATEGORIES: { category: PlanCategory; label: string }[] = [
   { category: 'monthly', label: PLAN_CATALOG.monthly.label },
-  { category: 'bimonthly', label: PLAN_CATALOG.bimonthly.label },
+  // El catálogo lo llama "Bimestral" en los nombres guardados; la sección usa la palabra del gimnasio
+  { category: 'bimonthly', label: 'Bimensual' },
   { category: 'quarterly', label: PLAN_CATALOG.quarterly.label },
-  { category: 'duo-monthly', label: `Dúo ${PLAN_CATALOG.monthly.label.toLowerCase()}` },
-  { category: 'duo-quarterly', label: `Dúo ${PLAN_CATALOG.quarterly.label.toLowerCase()}` },
-  { category: 'custom', label: 'Otro' }
+  { category: 'duo-monthly', label: `Dúo ${PLAN_CATALOG.monthly.label}` },
+  { category: 'duo-quarterly', label: `Dúo ${PLAN_CATALOG.quarterly.label}` },
+  { category: 'custom', label: 'Especial' }
 ];
+
+/** Qué planes cuentan en la sección: los que siguen en curso o los ya terminados o vencidos. */
+export type PlanScope = 'ongoing' | 'history';
 
 const ONGOING: Program['status'][] = ['pending', 'active', 'frozen'];
 
-const isOngoing = (program: Program) => ONGOING.includes(program.status);
+const inScope = (program: Program, scope: PlanScope) =>
+  ONGOING.includes(program.status) === (scope === 'ongoing');
 
 /** Plan del catálogo al que pertenece un programa; sin `planType` (anterior al catálogo) es "Otro". */
 export function planCategoryOf(program: Program): PlanCategory {
@@ -36,8 +41,8 @@ export function planCategoryOf(program: Program): PlanCategory {
   }
 }
 
-function ongoingIn(programs: Program[], category: PlanCategory): Program[] {
-  return programs.filter(p => isOngoing(p) && planCategoryOf(p) === category);
+function plansIn(programs: Program[], category: PlanCategory, scope: PlanScope): Program[] {
+  return programs.filter(p => inScope(p, scope) && planCategoryOf(p) === category);
 }
 
 export interface PlanSummaryItem {
@@ -46,12 +51,12 @@ export interface PlanSummaryItem {
   clientCount: number;
 }
 
-/** Los seis planes con cuántos clientes en curso tiene cada uno (cero incluido). */
-export function summarizePlans(programs: Program[]): PlanSummaryItem[] {
+/** Los seis planes con cuántos clientes tiene cada uno en el alcance (cero incluido). */
+export function summarizePlans(programs: Program[], scope: PlanScope = 'ongoing'): PlanSummaryItem[] {
   return PLAN_CATEGORIES.map(({ category, label }) => ({
     category,
     label,
-    clientCount: ongoingIn(programs, category).length
+    clientCount: plansIn(programs, category, scope).length
   }));
 }
 
@@ -61,9 +66,13 @@ export interface SessionGroup {
 }
 
 /** Dentro de un plan: cuántos clientes hay por total de sesiones, de menor a mayor. */
-export function sessionGroups(programs: Program[], category: PlanCategory): SessionGroup[] {
+export function sessionGroups(
+  programs: Program[],
+  category: PlanCategory,
+  scope: PlanScope = 'ongoing'
+): SessionGroup[] {
   const counts = new Map<number, number>();
-  for (const p of ongoingIn(programs, category)) {
+  for (const p of plansIn(programs, category, scope)) {
     counts.set(p.totalSessions, (counts.get(p.totalSessions) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -78,17 +87,29 @@ export interface PlanClientRow {
   companionName?: string;
   usedSessions: number;
   totalSessions: number;
+  /** Null mientras el plan espera su primera reserva. */
+  startDate: Date | null;
+  endDate: Date | null;
+  status: Program['status'];
 }
 
 /** Dentro de un grupo de sesiones: una fila por plan; un dúo es una fila con su acompañante. */
-export function clientRows(programs: Program[], category: PlanCategory, totalSessions: number): PlanClientRow[] {
-  return ongoingIn(programs, category)
+export function clientRows(
+  programs: Program[],
+  category: PlanCategory,
+  totalSessions: number,
+  scope: PlanScope = 'ongoing'
+): PlanClientRow[] {
+  return plansIn(programs, category, scope)
     .filter(p => p.totalSessions === totalSessions)
     .map(p => ({
       programId: p.id,
       clientIds: p.clientIds,
       ...(p.isDuo && p.companionName && { companionName: p.companionName }),
       usedSessions: p.usedSessions,
-      totalSessions: p.totalSessions
+      totalSessions: p.totalSessions,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      status: p.status
     }));
 }

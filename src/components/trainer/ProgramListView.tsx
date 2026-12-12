@@ -32,15 +32,13 @@ function SessionsBar({ used, total }: { used: number; total: number }) {
   );
 }
 
-const ONGOING_STATUSES: Program['status'][] = ['pending', 'active', 'frozen'];
 // Planes que ya empezaron: a su lado puede haber un plan siguiente pendiente
 const STARTED_STATUSES: Program['status'][] = ['active', 'frozen'];
 
 const sharesClient = (a: Program, b: Program) => a.clientIds.some(id => b.clientIds.includes(id));
 
-// Un plan pendiente aún no tiene fechas: empieza con la primera sesión reservada
-function formatPlanDate(date: Date | null, pattern: string): string {
-  return date ? format(date, pattern, { locale: es }) : 'Pendiente de inicio';
+function formatPlanDate(date: Date, pattern: string): string {
+  return format(date, pattern, { locale: es });
 }
 
 function StatusBadge({ status }: { status: Program['status'] }) {
@@ -137,21 +135,104 @@ const ProgramListView = observer(function ProgramListView() {
   if (programVM.isLoading) {
     return (
       <div data-testid="program-list-loading" className="flex items-center justify-center h-64">
-        <div className="text-gray-500">Cargando programas...</div>
+        <div className="text-gray-500">Cargando planes...</div>
       </div>
     );
   }
 
-  // En curso: pendiente de inicio, vigente o congelado. El resto va al historial.
-  const isOngoing = (p: Program) => ONGOING_STATUSES.includes(p.status);
-  const activePrograms = programVM.programs.filter(isOngoing);
-  const otherPrograms = programVM.programs.filter(p => !isOngoing(p));
   // Siguiente plan: pendiente de un cliente que ya tiene un plan vigente o congelado
   const isNextPlan = (p: Program) =>
     p.status === 'pending' &&
     programVM.programs.some(q => q.id !== p.id && STARTED_STATUSES.includes(q.status) && sharesClient(p, q));
   const hasNextPlan = (p: Program) =>
     programVM.programs.some(q => q.id !== p.id && q.status === 'pending' && sharesClient(p, q));
+
+  // Detalle que se despliega al tocar la fila de un plan en la sección Planes: estado,
+  // etiquetas, sesiones, congelamiento y las acciones que admite.
+  const renderDetails = (programId: string) => {
+    const program = programVM.programs.find(p => p.id === programId);
+    if (!program) return null;
+    const freeze = programVM.currentOrNextFreeze(program);
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span data-testid={`status-badge-${program.id}`}>
+            <StatusBadge status={program.status} />
+          </span>
+          {program.isDuo && (
+            <span
+              data-testid={`duo-label-${program.id}`}
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-violet-50 text-violet-800 border-violet-200"
+            >
+              Dúo
+            </span>
+          )}
+          {isNextPlan(program) && (
+            <span
+              data-testid={`next-plan-label-${program.id}`}
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 text-indigo-800 border-indigo-200"
+            >
+              Siguiente
+            </span>
+          )}
+          <span className="text-xs text-gray-500">{program.name}</span>
+        </div>
+
+        <div data-testid={`sessions-bar-${program.id}`} className="max-w-sm">
+          <SessionsBar used={program.usedSessions} total={program.totalSessions} />
+        </div>
+
+        {freeze && (
+          <p data-testid={`freeze-period-${program.id}`} className="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1 inline-block">
+            Congelado del {formatPlanDate(parseISO(freeze.start), "d MMM yyyy")} al {formatPlanDate(parseISO(freeze.end), "d MMM yyyy")}
+          </p>
+        )}
+
+        {(program.freezeDaysAllowed ?? 0) > 0 && STARTED_STATUSES.includes(program.status) && (
+          <p data-testid={`freeze-days-left-${program.id}`} className="text-xs text-gray-500">
+            {(() => {
+              const left = programVM.freezeDaysLeft(program);
+              if (left === 0) return 'Congelamiento: sin días disponibles';
+              return `Congelamiento: ${left} ${left === 1 ? 'día disponible' : 'días disponibles'}`;
+            })()}
+          </p>
+        )}
+
+        {STARTED_STATUSES.includes(program.status) && (
+          <div className="flex flex-wrap gap-2">
+            {!hasNextPlan(program) && (
+              <button
+                data-testid={`renew-program-btn-${program.id}`}
+                onClick={() => setRenewTarget(program)}
+                className="px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+              >
+                Registrar siguiente plan
+              </button>
+            )}
+            {programVM.freezeDaysLeft(program) > 0 && (
+              <button
+                data-testid={`freeze-program-btn-${program.id}`}
+                onClick={() => {
+                  setFreezeNotice(null);
+                  setFreezeTarget(program);
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-50 transition-colors"
+              >
+                Congelar plan
+              </button>
+            )}
+            <button
+              data-testid={`end-program-btn-${program.id}`}
+              onClick={() => handleEndClick(program)}
+              className="px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+            >
+              Terminar plan
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div data-testid="program-list-view" className="space-y-6">
@@ -183,181 +264,9 @@ const ProgramListView = observer(function ProgramListView() {
         </div>
       )}
 
-      {/* Active programs */}
       <div data-testid="plan-browse-section">
-        <h4 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Clientes por plan</h4>
-        <PlanSessionsView />
+        <PlanSessionsView renderDetails={renderDetails} />
       </div>
-
-      <div data-testid="active-programs-section">
-        <h4 data-testid="active-programs-count" className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
-          Planes en curso ({activePrograms.length})
-        </h4>
-        {activePrograms.length === 0 ? (
-          <div data-testid="active-programs-empty" className="text-center text-gray-400 py-8 border border-dashed border-gray-200 rounded-lg">
-            No hay planes en curso. Registra uno desde el formulario.
-          </div>
-        ) : (
-          <div data-testid="active-programs-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {activePrograms.map(program => (
-              <div
-                key={program.id}
-                data-testid={`program-card-${program.id}`}
-                className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm"
-              >
-                <div className="flex justify-between items-start mb-2">
-                  <div className="flex-1 min-w-0">
-                    <p data-testid={`program-card-name-${program.id}`} className="font-semibold text-gray-900 truncate">{program.name}</p>
-                    <p data-testid={`program-card-clients-${program.id}`} className="text-xs text-gray-500 mt-0.5 truncate">
-                      {getClientNames(program.clientIds)}
-                    </p>
-                    {program.isDuo && program.companionName && (
-                      <p data-testid={`program-card-companion-${program.id}`} className="text-xs text-gray-500 truncate">
-                        con {program.companionName}
-                      </p>
-                    )}
-                  </div>
-                  <span className="flex flex-col items-end gap-1">
-                    <span data-testid={`status-badge-${program.id}`}>
-                      <StatusBadge status={program.status} />
-                    </span>
-                    {program.isDuo && (
-                      <span
-                        data-testid={`duo-label-${program.id}`}
-                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-violet-50 text-violet-800 border-violet-200"
-                      >
-                        Dúo
-                      </span>
-                    )}
-                    {isNextPlan(program) && (
-                      <span
-                        data-testid={`next-plan-label-${program.id}`}
-                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 text-indigo-800 border-indigo-200"
-                      >
-                        Siguiente
-                      </span>
-                    )}
-                  </span>
-                </div>
-
-                <div data-testid={`sessions-bar-${program.id}`} className="my-3">
-                  <SessionsBar used={program.usedSessions} total={program.totalSessions} />
-                </div>
-
-                <div className="text-xs text-gray-500 mb-3 space-y-1">
-                  <div className="flex justify-between">
-                    <span>Inicio:</span>
-                    <span>{formatPlanDate(program.startDate, "d MMM yyyy")}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Fin:</span>
-                    <span>{formatPlanDate(program.endDate, "d MMM yyyy")}</span>
-                  </div>
-                </div>
-
-                {(() => {
-                  const period = programVM.currentOrNextFreeze(program);
-                  return period ? (
-                    <p data-testid={`freeze-period-${program.id}`} className="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1 mb-2">
-                      Congelado del {formatPlanDate(parseISO(period.start), "d MMM yyyy")} al {formatPlanDate(parseISO(period.end), "d MMM yyyy")}
-                    </p>
-                  ) : null;
-                })()}
-
-                {(program.freezeDaysAllowed ?? 0) > 0 && program.status !== 'pending' && (
-                  <p data-testid={`freeze-days-left-${program.id}`} className="text-xs text-gray-500 mb-3">
-                    {(() => {
-                      const left = programVM.freezeDaysLeft(program);
-                      if (left === 0) return 'Congelamiento: sin días disponibles';
-                      return `Congelamiento: ${left} ${left === 1 ? 'día disponible' : 'días disponibles'}`;
-                    })()}
-                  </p>
-                )}
-
-                {STARTED_STATUSES.includes(program.status) && (
-                  <div className="space-y-2">
-                    {!hasNextPlan(program) && (
-                      <button
-                        data-testid={`renew-program-btn-${program.id}`}
-                        onClick={() => setRenewTarget(program)}
-                        className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
-                      >
-                        Registrar siguiente plan
-                      </button>
-                    )}
-                    {programVM.freezeDaysLeft(program) > 0 && (
-                      <button
-                        data-testid={`freeze-program-btn-${program.id}`}
-                        onClick={() => {
-                          setFreezeNotice(null);
-                          setFreezeTarget(program);
-                        }}
-                        className="w-full px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-50 transition-colors"
-                      >
-                        Congelar plan
-                      </button>
-                    )}
-                    <button
-                      data-testid={`end-program-btn-${program.id}`}
-                      onClick={() => handleEndClick(program)}
-                      className="w-full px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
-                    >
-                      Terminar plan
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Historical programs */}
-      {otherPrograms.length > 0 && (
-        <div data-testid="historical-programs-section">
-          <h4 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
-            Historial ({otherPrograms.length})
-          </h4>
-          <div className="overflow-x-auto border border-gray-200 rounded-lg">
-            <table data-testid="historical-programs-table" className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Programa</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Cliente(s)</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Sesiones</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Estado</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Fechas</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-100">
-                {otherPrograms.map(program => (
-                  <tr data-testid={`historical-program-row-${program.id}`} key={program.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {program.name}
-                      {program.isDuo && (
-                        <span className="block text-xs font-normal text-violet-700">
-                          {program.companionName ? `Dúo · con ${program.companionName}` : 'Dúo'}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">{getClientNames(program.clientIds)}</td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {program.usedSessions}/{program.totalSessions}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={program.status} />
-                    </td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">
-                      {formatPlanDate(program.startDate, "d MMM yy")} —{' '}
-                      {formatPlanDate(program.endDate, "d MMM yy")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {endTarget && (
         <div data-testid="end-program-confirm" className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">

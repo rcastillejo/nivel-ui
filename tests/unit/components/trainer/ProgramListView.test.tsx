@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Program } from '@/core/types';
@@ -20,6 +20,7 @@ vi.mock('@/core/providers/AuthProvider', () => ({
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import ProgramListView from '@/components/trainer/ProgramListView';
+import { planCategoryOf, summarizePlans, sessionGroups, clientRows } from '@/core/utils/planSummary';
 
 function makeProgram(overrides: Partial<Program> = {}): Program {
   return {
@@ -35,6 +36,28 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
     status: 'active',
     ...overrides,
   };
+}
+
+// La sección muestra la jerarquía Plan → Sesiones → Clientes: por defecto el VM simulado queda
+// abierto en el plan y el grupo de sesiones del primer programa, en curso o en historial según su estado.
+function browseStateFor(programs: Program[]) {
+  const first = programs[0];
+  if (!first) return {};
+  const scope = first.status === 'inactive' || first.status === 'expired' ? 'history' : 'ongoing';
+  const category = planCategoryOf(first);
+  return {
+    browseScope: scope,
+    planSummary: summarizePlans(programs, scope),
+    browsePlan: category,
+    browseSessions: first.totalSessions,
+    browseSessionGroups: sessionGroups(programs, category, scope),
+    browseClientRows: clientRows(programs, category, first.totalSessions, scope),
+  };
+}
+
+// Despliega el detalle (estado, etiquetas y acciones) de cada plan en la tabla de clientes
+function expand(...ids: string[]) {
+  for (const id of ids) fireEvent.click(screen.getByTestId(`plan-client-row-${id}`));
 }
 
 function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>> = {}) {
@@ -56,6 +79,13 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     browseSessions: null,
     browseSessionGroups: [],
     browseClientRows: [],
+    browseScope: 'ongoing',
+    setBrowseScope: vi.fn(),
+    openPlan: vi.fn(),
+    openSessions: vi.fn(),
+    backToPlans: vi.fn(),
+    backToSessions: vi.fn(),
+    ...browseStateFor((overrides as { programs?: Program[] }).programs ?? []),
     ...overrides,
   } as unknown as ReturnType<typeof useProgramViewModel>;
   vi.mocked(useProgramViewModel).mockReturnValue(vm);
@@ -161,6 +191,7 @@ describe('ProgramListView', () => {
 
     const user = userEvent.setup();
     render(<ProgramListView />);
+    expand(activeProgram.id);
 
     await user.click(screen.getByTestId(`renew-program-btn-${activeProgram.id}`));
     await user.click(screen.getByTestId('renew-modal-submit'));
@@ -187,32 +218,35 @@ describe('ProgramListView', () => {
     it('un plan pendiente aparece entre los planes en curso con "Pendiente de inicio"', () => {
       const pending = makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null, usedSessions: 0 });
       renderList([pending]);
+      expand('pend');
 
-      const card = screen.getByTestId('program-card-pend');
-      expect(card).toHaveTextContent('Pendiente de inicio');
-      expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (1)');
-      expect(screen.queryByTestId('historical-programs-section')).toBeNull();
+      expect(screen.getByTestId('plan-client-start-pend')).toHaveTextContent('Pendiente');
+      expect(screen.getByTestId('plan-client-details-pend')).toHaveTextContent('Pendiente de inicio');
+      expect(screen.getByTestId('plan-scope-ongoing')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('un plan pendiente todavía no se puede renovar', () => {
       const pending = makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null });
       renderList([pending]);
+      expand('pend');
 
       expect(screen.queryByTestId('renew-program-btn-pend')).toBeNull();
     });
 
     it('un plan vigente muestra inicio y fin y se puede renovar', () => {
       renderList([makeProgram({ id: 'act' })]);
+      expand('act');
 
-      expect(screen.getByTestId('program-card-act')).toHaveTextContent('1 ene 2026');
+      expect(screen.getByTestId('plan-client-start-act')).toHaveTextContent('1/1/2026');
+      expect(screen.getByTestId('plan-client-end-act')).toHaveTextContent('1/4/2026');
       expect(screen.getByTestId('renew-program-btn-act')).toBeInTheDocument();
     });
 
     it('los planes vencidos quedan en el historial', () => {
       renderList([makeProgram({ id: 'old', status: 'expired' })]);
 
-      expect(screen.getByTestId('historical-program-row-old')).toBeInTheDocument();
-      expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (0)');
+      expect(screen.getByTestId('plan-scope-history')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('plan-client-row-old')).toBeInTheDocument();
     });
   });
 });
@@ -235,9 +269,10 @@ describe('ProgramListView: vencidos y clientes sin plan (hito 2)', () => {
     mockClientVM(clients);
 
     render(<ProgramListView />);
+    expand('old');
 
-    expect(screen.getByTestId('historical-program-row-old')).toHaveTextContent('Vencido');
-    expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (0)');
+    expect(screen.getByTestId('plan-client-details-old')).toHaveTextContent('Vencido');
+    expect(screen.queryByTestId('renew-program-btn-old')).toBeNull();
   });
 
   it('carga los clientes sin plan en curso con todos los clientes del gimnasio', () => {
@@ -293,6 +328,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     mockProgramVM({ programs: [makeProgram({ id: 'act' })] });
 
     render(<ProgramListView />);
+    expand('act');
 
     expect(screen.getByTestId('renew-program-btn-act')).toHaveTextContent('Registrar siguiente plan');
   });
@@ -301,6 +337,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     mockProgramVM({ programs: [makeProgram({ id: 'frz', status: 'frozen' })] });
 
     render(<ProgramListView />);
+    expand('frz');
 
     expect(screen.getByTestId('renew-program-btn-frz')).toBeInTheDocument();
     expect(screen.getByTestId('end-program-btn-frz')).toHaveTextContent('Terminar plan');
@@ -315,6 +352,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     });
 
     render(<ProgramListView />);
+    expand('act', 'nxt');
 
     expect(screen.queryByTestId('renew-program-btn-act')).toBeNull();
     expect(screen.getByTestId('next-plan-label-nxt')).toHaveTextContent('Siguiente');
@@ -326,6 +364,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     });
 
     render(<ProgramListView />);
+    expand('pend');
 
     expect(screen.queryByTestId('next-plan-label-pend')).toBeNull();
   });
@@ -336,6 +375,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     });
 
     render(<ProgramListView />);
+    expand('pend');
 
     expect(screen.queryByTestId('end-program-btn-pend')).toBeNull();
   });
@@ -349,6 +389,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('end-program-btn-act'));
 
     const dialog = await screen.findByTestId('end-program-confirm');
@@ -365,6 +406,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('end-program-btn-act'));
 
     const dialog = await screen.findByTestId('end-program-confirm');
@@ -381,6 +423,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('end-program-btn-act'));
 
     expect(await screen.findByTestId('end-program-confirm')).toHaveTextContent(
@@ -397,6 +440,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('end-program-btn-act'));
     await user.click(await screen.findByTestId('end-program-confirm-submit'));
 
@@ -414,6 +458,7 @@ describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('end-program-btn-act'));
     await user.click(await screen.findByTestId('end-program-confirm-cancel'));
 
@@ -437,6 +482,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     });
 
     render(<ProgramListView />);
+    expand('act');
 
     expect(screen.getByTestId('freeze-program-btn-act')).toHaveTextContent('Congelar plan');
     expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: 7 días disponibles');
@@ -449,6 +495,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     });
 
     render(<ProgramListView />);
+    expand('act');
 
     expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
     expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: sin días disponibles');
@@ -458,6 +505,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     mockProgramVM({ programs: [makeProgram({ id: 'act', freezeDaysAllowed: 0 })] });
 
     render(<ProgramListView />);
+    expand('act');
 
     expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
     expect(screen.queryByTestId('freeze-days-left-act')).toBeNull();
@@ -470,6 +518,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     });
 
     render(<ProgramListView />);
+    expand('pend');
 
     expect(screen.queryByTestId('freeze-program-btn-pend')).toBeNull();
   });
@@ -482,6 +531,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     });
 
     render(<ProgramListView />);
+    expand('frz');
 
     expect(screen.getByTestId('freeze-period-frz')).toHaveTextContent('Congelado del 12 dic 2026 al 14 dic 2026');
     expect(screen.getByTestId('freeze-days-left-frz')).toHaveTextContent('Congelamiento: 4 días disponibles');
@@ -495,6 +545,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     });
 
     render(<ProgramListView />);
+    expand('act');
 
     expect(screen.queryByTestId('freeze-period-act')).toBeNull();
   });
@@ -508,6 +559,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('freeze-program-btn-act'));
     await user.click(await screen.findByTestId('freeze-modal-submit'));
 
@@ -528,6 +580,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     const user = userEvent.setup();
 
     render(<ProgramListView />);
+    expand('act');
     await user.click(screen.getByTestId('freeze-program-btn-act'));
     await user.click(await screen.findByTestId('freeze-modal-submit'));
 
@@ -543,30 +596,33 @@ describe('ProgramListView: plan dúo (hito 5)', () => {
     mockClientVM([{ id: 'client1', name: 'Diego' }]);
   });
 
-  it('la tarjeta de un plan dúo dice "Dúo" y con quién entrena el representante', () => {
+  it('el detalle de un plan dúo dice "Dúo" y su fila dice con quién entrena el representante', () => {
     mockProgramVM({
       programs: [makeProgram({ id: 'duo', isDuo: true, companionName: 'Ana Pérez' })],
     });
 
     render(<ProgramListView />);
+    expand('duo');
 
     expect(screen.getByTestId('duo-label-duo')).toHaveTextContent('Dúo');
-    expect(screen.getByTestId('program-card-companion-duo')).toHaveTextContent('con Ana Pérez');
+    expect(screen.getByTestId('plan-client-row-duo')).toHaveTextContent('con Ana Pérez');
   });
 
   it('un dúo sin acompañante registrado solo lleva la etiqueta "Dúo"', () => {
     mockProgramVM({ programs: [makeProgram({ id: 'duo', isDuo: true })] });
 
     render(<ProgramListView />);
+    expand('duo');
 
     expect(screen.getByTestId('duo-label-duo')).toBeInTheDocument();
-    expect(screen.queryByTestId('program-card-companion-duo')).toBeNull();
+    expect(screen.getByTestId('plan-client-row-duo')).not.toHaveTextContent(' con ');
   });
 
   it('un plan individual no lleva la etiqueta "Dúo"', () => {
     mockProgramVM({ programs: [makeProgram({ id: 'solo' })] });
 
     render(<ProgramListView />);
+    expand('solo');
 
     expect(screen.queryByTestId('duo-label-solo')).toBeNull();
   });
@@ -577,8 +633,10 @@ describe('ProgramListView: plan dúo (hito 5)', () => {
     });
 
     render(<ProgramListView />);
+    expand('old');
 
-    expect(screen.getByTestId('historical-program-row-old')).toHaveTextContent('Dúo · con Ana');
+    expect(screen.getByTestId('plan-client-row-old')).toHaveTextContent('con Ana');
+    expect(screen.getByTestId('duo-label-old')).toHaveTextContent('Dúo');
   });
 });
 
@@ -604,5 +662,47 @@ describe('ProgramListView: vistas Plan → Sesiones → Clientes (hito 6)', () =
 
     expect(screen.getByTestId('plan-sessions-view')).toBeInTheDocument();
     expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('1 cliente');
+  });
+});
+
+describe('ProgramListView: sección Planes jerárquica (hito 8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockClientVM();
+  });
+
+  it('ya no muestra tarjetas de planes en curso ni una tabla de historial aparte', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act' }), makeProgram({ id: 'old', status: 'expired', clientIds: ['client2'] })],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('plan-sessions-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('active-programs-section')).toBeNull();
+    expect(screen.queryByTestId('historical-programs-section')).toBeNull();
+    expect(screen.queryByTestId('program-card-act')).toBeNull();
+  });
+
+  it('mientras carga dice "Cargando planes..."', () => {
+    mockProgramVM({ isLoading: true });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('program-list-loading')).toHaveTextContent('Cargando planes...');
+  });
+
+  it('el detalle de un plan vigente reúne su estado, sus sesiones y sus acciones', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'act', usedSessions: 4, totalSessions: 10 })] });
+
+    render(<ProgramListView />);
+    expand('act');
+
+    const details = screen.getByTestId('plan-client-details-act');
+    expect(details).toHaveTextContent('Activo');
+    expect(details).toHaveTextContent('4 usadas');
+    expect(screen.getByTestId('end-program-btn-act')).toBeInTheDocument();
   });
 });

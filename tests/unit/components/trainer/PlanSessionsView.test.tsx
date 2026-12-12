@@ -18,6 +18,8 @@ function mockProgramVM(overrides: Record<string, unknown> = {}) {
       label,
       clientCount: category === 'monthly' ? 5 : 0,
     })),
+    browseScope: 'ongoing',
+    setBrowseScope: vi.fn(),
     browsePlan: null,
     browseSessions: null,
     browseSessionGroups: [],
@@ -38,6 +40,19 @@ function mockClientVM() {
   } as unknown as ReturnType<typeof useClientViewModel>);
 }
 
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    programId: 'p1',
+    clientIds: ['rep'],
+    usedSessions: 0,
+    totalSessions: 8,
+    startDate: new Date(2026, 10, 1),
+    endDate: new Date(2026, 11, 1),
+    status: 'active',
+    ...overrides,
+  };
+}
+
 describe('PlanSessionsView (hito 6)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -55,7 +70,7 @@ describe('PlanSessionsView (hito 6)', () => {
       }
       expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('Mensual');
       expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('5 clientes');
-      expect(screen.getByTestId('plan-summary-duo-quarterly')).toHaveTextContent('Dúo trimestral');
+      expect(screen.getByTestId('plan-summary-duo-quarterly')).toHaveTextContent('Dúo Trimestral');
       expect(screen.getByTestId('plan-summary-duo-quarterly')).toHaveTextContent('0 clientes');
     });
 
@@ -128,14 +143,14 @@ describe('PlanSessionsView (hito 6)', () => {
       mockProgramVM({
         browsePlan: 'monthly',
         browseSessions: 8,
-        browseClientRows: [{ programId: 'p1', clientIds: ['rep'], usedSessions: 3, totalSessions: 8 }],
+        browseClientRows: [row({ programId: 'p1', usedSessions: 3 })],
       });
 
       render(<PlanSessionsView />);
 
-      expect(screen.getByTestId('plan-clients-list')).toBeInTheDocument();
+      expect(screen.getByTestId('plan-clients-table')).toBeInTheDocument();
       expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('Diego');
-      expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('3 / 8');
+      expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('3/8');
       expect(screen.getByTestId('plan-browse-breadcrumb')).toHaveTextContent('Planes › Mensual › 8 sesiones');
     });
 
@@ -143,7 +158,7 @@ describe('PlanSessionsView (hito 6)', () => {
       mockProgramVM({
         browsePlan: 'duo-monthly',
         browseSessions: 8,
-        browseClientRows: [{ programId: 'd1', clientIds: ['rep'], companionName: 'Ana', usedSessions: 1, totalSessions: 8 }],
+        browseClientRows: [row({ programId: 'd1', companionName: 'Ana', usedSessions: 1 })],
       });
 
       render(<PlanSessionsView />);
@@ -160,5 +175,90 @@ describe('PlanSessionsView (hito 6)', () => {
 
       expect(vm.backToSessions).toHaveBeenCalled();
     });
+  });
+});
+
+describe('PlanSessionsView: sección Planes jerárquica (hito 8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClientVM();
+  });
+
+  it('ofrece ver los planes en curso o el historial, con el actual marcado', async () => {
+    const vm = mockProgramVM();
+
+    render(<PlanSessionsView />);
+
+    expect(screen.getByTestId('plan-scope-ongoing')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('plan-scope-history')).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.setup().click(screen.getByTestId('plan-scope-history'));
+    expect(vm.setBrowseScope).toHaveBeenCalledWith('history');
+  });
+
+  it('en el historial, un plan sin clientes lo dice sin hablar de "en curso"', () => {
+    mockProgramVM({ browseScope: 'history', browsePlan: 'monthly', browseSessionGroups: [] });
+
+    render(<PlanSessionsView />);
+
+    expect(screen.getByTestId('plan-sessions-empty')).toHaveTextContent('No hay planes terminados o vencidos de este tipo');
+  });
+
+  it('la vista de un plan se titula "Plan {tipo}" con columnas Sesiones y Clientes', () => {
+    mockProgramVM({ browsePlan: 'monthly', browseSessionGroups: [{ totalSessions: 8, clientCount: 4 }] });
+
+    render(<PlanSessionsView />);
+
+    expect(screen.getByTestId('plan-browse-title')).toHaveTextContent('Plan Mensual');
+    expect(screen.getByTestId('plan-sessions-table')).toHaveTextContent('Sesiones');
+    expect(screen.getByTestId('plan-sessions-table')).toHaveTextContent('Clientes');
+  });
+
+  it('la vista de un grupo se titula "Plan {tipo} · {n} sesiones" con cliente, fechas y sesiones', () => {
+    mockProgramVM({
+      browsePlan: 'monthly',
+      browseSessions: 8,
+      browseClientRows: [row({ programId: 'p1', usedSessions: 4 })],
+    });
+
+    render(<PlanSessionsView />);
+
+    expect(screen.getByTestId('plan-browse-title')).toHaveTextContent('Plan Mensual · 8 sesiones');
+    const table = screen.getByTestId('plan-clients-table');
+    for (const header of ['Cliente', 'Fecha inicio', 'Fecha fin', 'Sesiones']) {
+      expect(table).toHaveTextContent(header);
+    }
+    expect(screen.getByTestId('plan-client-start-p1')).toHaveTextContent('1/11/2026');
+    expect(screen.getByTestId('plan-client-end-p1')).toHaveTextContent('1/12/2026');
+    expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('4/8');
+  });
+
+  it('un plan pendiente sin fechas dice "Pendiente"', () => {
+    mockProgramVM({
+      browsePlan: 'monthly',
+      browseSessions: 8,
+      browseClientRows: [row({ programId: 'p1', startDate: null, endDate: null, status: 'pending' })],
+    });
+
+    render(<PlanSessionsView />);
+
+    expect(screen.getByTestId('plan-client-start-p1')).toHaveTextContent('Pendiente');
+    expect(screen.getByTestId('plan-client-end-p1')).toHaveTextContent('Pendiente');
+  });
+
+  it('tocar una fila despliega su detalle y tocarla otra vez lo cierra', async () => {
+    mockProgramVM({
+      browsePlan: 'monthly',
+      browseSessions: 8,
+      browseClientRows: [row({ programId: 'p1' })],
+    });
+    const user = userEvent.setup();
+
+    render(<PlanSessionsView renderDetails={id => <p>detalle de {id}</p>} />);
+
+    expect(screen.queryByTestId('plan-client-details-p1')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('plan-client-row-p1'));
+    expect(screen.getByTestId('plan-client-details-p1')).toHaveTextContent('detalle de p1');
+    await user.click(screen.getByTestId('plan-client-row-p1'));
+    expect(screen.queryByTestId('plan-client-details-p1')).not.toBeInTheDocument();
   });
 });

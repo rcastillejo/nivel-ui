@@ -4,6 +4,7 @@ import { FreezePeriod, PlanType, Program } from '../types';
 import {
   PlanCategory,
   PlanClientRow,
+  PlanScope,
   PlanSummaryItem,
   SessionGroup,
   clientRows,
@@ -76,6 +77,8 @@ export class ProgramViewModel {
   // Vistas Plan → Sesiones → Clientes: plan y grupo de sesiones abiertos (null = nivel anterior)
   browsePlan: PlanCategory | null = null;
   browseSessions: number | null = null;
+  /** La sección Planes muestra los planes en curso o el historial. */
+  browseScope: PlanScope = 'ongoing';
 
   constructor(private model: ProgramModel) {
     // today depende del reloj, no de observables: no se cachea como computed
@@ -470,6 +473,13 @@ export class ProgramViewModel {
     this.browseSessions = null;
   }
 
+  /** Cambia entre planes en curso e historial; vuelve a la lista de planes. */
+  setBrowseScope(scope: PlanScope) {
+    this.browseScope = scope;
+    this.browsePlan = null;
+    this.browseSessions = null;
+  }
+
   backToPlans() {
     this.browsePlan = null;
     this.browseSessions = null;
@@ -511,20 +521,20 @@ export class ProgramViewModel {
     return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null, isDuo);
   }
 
-  /** Los seis planes con sus clientes en curso. */
+  /** Los seis planes con sus clientes en el alcance elegido (en curso o historial). */
   get planSummary(): PlanSummaryItem[] {
-    return summarizePlans(this.programs);
+    return summarizePlans(this.programs, this.browseScope);
   }
 
   /** Grupos de sesiones del plan abierto (vacío si no hay plan abierto). */
   get browseSessionGroups(): SessionGroup[] {
-    return this.browsePlan ? sessionGroups(this.programs, this.browsePlan) : [];
+    return this.browsePlan ? sessionGroups(this.programs, this.browsePlan, this.browseScope) : [];
   }
 
   /** Clientes del grupo de sesiones abierto (vacío si no hay grupo abierto). */
   get browseClientRows(): PlanClientRow[] {
     if (!this.browsePlan || this.browseSessions === null) return [];
-    return clientRows(this.programs, this.browsePlan, this.browseSessions);
+    return clientRows(this.programs, this.browsePlan, this.browseSessions, this.browseScope);
   }
 
   /** El plan elegido admite la modalidad dúo (Mensual o Trimestral). */

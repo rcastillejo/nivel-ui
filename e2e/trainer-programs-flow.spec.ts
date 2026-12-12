@@ -82,21 +82,18 @@ test.describe('Program List View', () => {
     await page.click('[data-testid="tab-programs"]');
   });
 
-  test('muestra estado vacío cuando no hay planes en curso', async ({ page }) => {
-    await expect(page.locator('[data-testid="active-programs-empty"]')).toBeVisible();
-    await expect(page.locator('[data-testid="active-programs-empty"]')).toContainText(
-      'No hay planes en curso'
-    );
+  test('muestra los seis planes sin clientes cuando no hay planes en curso', async ({ page }) => {
+    await expect(page.locator('[data-testid^="plan-summary-"]')).toHaveCount(6);
+    await expect(page.locator('[data-testid="plan-summary-monthly"]')).toContainText('0 clientes');
   });
 
-  test('muestra el contador de planes en curso en el heading', async ({ page }) => {
-    await expect(page.locator('[data-testid="active-programs-count"]')).toContainText(
-      'Planes en curso (0)'
-    );
+  test('empieza mostrando los planes en curso', async ({ page }) => {
+    await expect(page.locator('[data-testid="plan-scope-ongoing"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('no muestra la sección historial cuando no hay programas expirados', async ({ page }) => {
-    await expect(page.locator('[data-testid="historical-programs-section"]')).not.toBeVisible();
+  test('ya no hay tarjetas ni tabla de historial aparte', async ({ page }) => {
+    await expect(page.locator('[data-testid="active-programs-section"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="historical-programs-section"]')).toHaveCount(0);
   });
 });
 
@@ -112,7 +109,7 @@ test.describe('Create Program - Happy Path', () => {
     await page.click('[data-testid="tab-programs"]');
   });
 
-  test('navega al tab Programas y muestra el formulario y la lista', async ({ page }) => {
+  test('navega al tab Planes y muestra el formulario y la lista', async ({ page }) => {
     await expect(page.locator('[data-testid="section-program-list"]')).toBeVisible();
     await expect(page.locator('[data-testid="section-create-program"]')).toBeVisible();
     await expect(page.locator('[data-testid="create-program-form"]')).toBeVisible();
@@ -169,14 +166,13 @@ test.describe('Create Program - Happy Path', () => {
     );
   });
 
-  test('el plan nuevo aparece en Planes en curso como pendiente, sin botón Renovar', async ({ page }) => {
+  test('el plan nuevo cuenta en la sección Planes como pendiente, sin botón Renovar', async ({ page }) => {
     await fillCreateProgramForm(page, { name: 'Plan Listado' });
     await page.click('[data-testid="btn-submit-program"]');
 
     await expect(page.locator('[data-testid="create-program-success"]')).toBeVisible();
 
-    await expect(page.locator('[data-testid="active-programs-grid"]')).toBeVisible();
-    await expect(page.locator('[data-testid^="program-card-name-"]')).toContainText('Plan Listado');
+    await expect(page.locator('[data-testid="plan-sessions-view"]')).toContainText('1 cliente');
     // Un plan pendiente aún no empezó: no se renueva hasta que esté vigente.
     await expect(page.locator('[data-testid^="renew-program-btn-"]')).toHaveCount(0);
   });
@@ -361,9 +357,8 @@ test.describe('Renew Program', () => {
     await page.click('[data-testid="renew-modal-submit"]');
 
     await expect(page.locator('[data-testid="renew-modal"]')).not.toBeVisible();
-    // A program card (the renewed one) should still be in the active grid
-    await expect(page.locator('[data-testid="active-programs-grid"]')).toBeVisible();
-    await expect(page.locator('[data-testid^="program-card-name-"]').first()).toBeVisible();
+    // El plan renovado sigue en la tabla de clientes de su grupo de sesiones
+    await expect(page.locator('[data-testid="plan-clients-table"]')).toBeVisible();
   });
 
   test('el programa anterior aparece en el historial tras renovar', async ({ page }) => {
@@ -376,8 +371,8 @@ test.describe('Renew Program', () => {
     await page.click('[data-testid="renew-modal-submit"]');
 
     await expect(page.locator('[data-testid="renew-modal"]')).not.toBeVisible();
-    await expect(page.locator('[data-testid="historical-programs-section"]')).toBeVisible();
-    await expect(page.locator('[data-testid="historical-programs-table"]')).toBeVisible();
+    await page.click('[data-testid="plan-scope-history"]');
+    await expect(page.locator('[data-testid="plan-scope-history"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('el botón Renovar está deshabilitado si newSessions < 1', async ({ page }) => {

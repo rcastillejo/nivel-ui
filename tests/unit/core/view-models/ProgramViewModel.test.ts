@@ -1097,6 +1097,28 @@ describe('ProgramViewModel: vistas Plan → Sesiones → Clientes (hito 6)', () 
     expect(vm.browseSessionGroups).toEqual([]);
   });
 
+  it('empieza mostrando los planes en curso', () => {
+    expect(vm.browseScope).toBe('ongoing');
+  });
+
+  it('al pasar al historial cuenta solo planes vencidos o terminados y vuelve a la lista de planes', () => {
+    runInAction(() => {
+      vm.programs = [...vm.programs, plan('old', { status: 'expired' })];
+    });
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+
+    vm.setBrowseScope('history');
+
+    expect(vm.browseScope).toBe('history');
+    expect(vm.browsePlan).toBeNull();
+    expect(vm.browseSessions).toBeNull();
+    expect(vm.planSummary.find(s => s.category === 'monthly')?.clientCount).toBe(1);
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+    expect(vm.browseClientRows.map(r => r.programId)).toEqual(['old']);
+  });
+
   it('abrir otro plan empieza en sus sesiones', () => {
     vm.openPlan('monthly');
     vm.openSessions(8);
