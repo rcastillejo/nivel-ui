@@ -22,7 +22,8 @@ permissions:
 jobs:
   e2e:
     name: E2E (Supabase local)
-    runs-on: ubuntu-latest
+    # Fijo: ubuntu-latest es 26.04 y Playwright 1.59 no instala Chromium ahí.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout

@@ -45,6 +45,11 @@ describe('e2e.yml (E2E con Supabase local)', () => {
     expect(config(file)).not.toContain('secrets.');
   });
 
+  it('fija una imagen de Ubuntu que Playwright soporta, no ubuntu-latest', () => {
+    // ubuntu-latest pasó a 26.04 y Playwright 1.59 no instala Chromium ahí.
+    expect(job(config(file), 'e2e')).toMatch(/runs-on:\s*ubuntu-24\.04\b/);
+  });
+
   it('fija la versión del CLI de Supabase', () => {
     const e2e = job(config(file), 'e2e');
     expect(e2e).toContain('supabase/setup-cli@');
