@@ -65,6 +65,7 @@ Reglas de negocio del MVP:
 | 5 | Plan dúo | El catálogo ofrece dúo mensual y trimestral; el entrenador lo registra a un cliente representante con el nombre opcional del acompañante; cada reserva dúo ocupa 2 cupos, descuenta una sesión al representante y solo se hace en el gym | complete | `.claude/plans/planes-entrenamiento-hito-5.plan.md` |
 | 6 | Vistas Plan → Sesiones → Clientes | El entrenador navega de los planes a una tabla de sesiones y clientes, y de ahí a la lista de clientes con sesiones tomadas sobre total, sin contar a mano | complete | `.claude/plans/planes-entrenamiento-hito-6.plan.md` |
 | 7 | Plan en la pantalla del cliente | El cliente ve "Plan" en lugar de "Programa" y ya no ve el recuadro de sesiones recomendadas | complete | `.claude/plans/planes-entrenamiento-hito-7.plan.md` |
+| 8 | Sección Planes jerárquica | La pestaña del entrenador se llama "Planes" y muestra solo la jerarquía: los seis planes (Mensual, Bimensual, Trimestral, Dúo Mensual, Dúo Trimestral, Especial) → sesiones con cantidad de clientes → clientes con fecha de inicio, fecha de fin y sesiones tomadas sobre total; los planes en curso y el historial se eligen con un filtro dentro de esa misma jerarquía, sin tarjetas ni tabla aparte | in-progress | `.claude/plans/planes-entrenamiento-hito-8.plan.md` |
 
 ## Open Questions
 - [ ] ¿Qué pasa con las sesiones no usadas al vencer el plan?
@@ -79,7 +80,7 @@ Reglas de negocio del MVP:
 - [ ] ¿La validez del plan se mide por la fecha de la sesión o por el día en que se reserva?
 - [ ] ¿Se puede reservar más allá del fin provisional mientras el plan está pendiente?
 - [ ] ¿Qué pasa con las citas futuras cuando el entrenador termina o anula un plan antes de tiempo?
-- [ ] ¿Las vistas del entrenador cuentan también los planes vencidos o terminados, o solo los que están en curso?
+- [x] ¿Las vistas del entrenador cuentan también los planes vencidos o terminados, o solo los que están en curso? — Ricardo (12 dic): el historial se acomoda dentro de la misma jerarquía (hito 8).
 - [ ] JP iba a enviar un audio sobre el freezing que no llegó al chat.
 
 ## Risks
