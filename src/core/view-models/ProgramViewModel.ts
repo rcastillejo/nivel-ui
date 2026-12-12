@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from 'mobx';
-import { NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
+import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
 import { FreezePeriod, PlanType, Program } from '../types';
 import {
   ProgramNotFoundError,
@@ -21,6 +21,10 @@ export interface ProgramFormData {
   totalSessions: number;
   /** Solo para un plan "Otro". */
   durationDays: number;
+  /** Plan dúo: el cliente es el representante y entrena con un acompañante (solo mensual o trimestral). */
+  isDuo: boolean;
+  /** Nombre opcional del acompañante del plan dúo. */
+  companionName: string;
 }
 
 function emptyForm(): ProgramFormData {
@@ -32,7 +36,9 @@ function emptyForm(): ProgramFormData {
     planType: 'monthly',
     sessionsOption: '12',
     totalSessions: 12,
-    durationDays: 0
+    durationDays: 0,
+    isDuo: false,
+    companionName: ''
   };
 }
 
@@ -150,7 +156,8 @@ export class ProgramViewModel {
     }
     this.setLoading(true);
     try {
-      const { name, description, trainerId, clientIds, planType, totalSessions, durationDays } = this.formData;
+      const { name, description, trainerId, clientIds, planType, totalSessions, durationDays, isDuo } = this.formData;
+      const companionName = this.formData.companionName.trim();
       const programData = {
         name,
         description,
@@ -158,7 +165,9 @@ export class ProgramViewModel {
         clientIds,
         planType,
         totalSessions,
-        durationDays: planType === 'custom' ? durationDays : null
+        durationDays: planType === 'custom' ? durationDays : null,
+        ...(isDuo && { isDuo: true }),
+        ...(isDuo && companionName && { companionName })
       };
 
       const createdProgram = await this.model.createProgram(programData);
@@ -391,6 +400,22 @@ export class ProgramViewModel {
 
   setFormPlanType(planType: PlanType) {
     this.formData.planType = planType;
+    // Bimestral y "Otro" no admiten dúo
+    if (!DUO_PLAN_TYPES.includes(planType)) {
+      this.setFormIsDuo(false);
+    }
+  }
+
+  /** Marca o desmarca el plan dúo; solo se puede marcar con Mensual o Trimestral. */
+  setFormIsDuo(isDuo: boolean) {
+    this.formData.isDuo = isDuo && this.canBeDuo;
+    if (!this.formData.isDuo) {
+      this.formData.companionName = '';
+    }
+  }
+
+  setFormCompanionName(companionName: string) {
+    this.formData.companionName = companionName;
   }
 
   /** 8, 12 o 16 fijan las sesiones; "Otro" deja el número para escribirlo. */
@@ -435,10 +460,12 @@ export class ProgramViewModel {
 
   // Computed values
   get canCreateProgram(): boolean {
-    const { trainerId, clientIds, totalSessions, planType, durationDays } = this.formData;
+    const { trainerId, clientIds, totalSessions, planType, durationDays, isDuo } = this.formData;
     return (
       !!trainerId.trim() &&
       clientIds.length > 0 &&
+      // El dúo es de un solo cliente (el representante); el acompañante va por nombre
+      (!isDuo || clientIds.length === 1) &&
       Number.isInteger(totalSessions) &&
       totalSessions > 0 &&
       (planType !== 'custom' || (Number.isInteger(durationDays) && durationDays > 0))
@@ -447,8 +474,13 @@ export class ProgramViewModel {
 
   /** Nombre que se usa si el entrenador no escribe uno. */
   get suggestedName(): string {
-    const { planType, totalSessions, durationDays } = this.formData;
-    return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null);
+    const { planType, totalSessions, durationDays, isDuo } = this.formData;
+    return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null, isDuo);
+  }
+
+  /** El plan elegido admite la modalidad dúo (Mensual o Trimestral). */
+  get canBeDuo(): boolean {
+    return DUO_PLAN_TYPES.includes(this.formData.planType);
   }
 
   /** Fin del plan si la primera sesión fuera hoy (vista previa). */

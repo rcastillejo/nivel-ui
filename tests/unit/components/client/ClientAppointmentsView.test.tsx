@@ -277,3 +277,32 @@ describe('ClientAppointmentsView', () => {
     });
   });
 });
+
+describe('ClientAppointmentsView: citas dúo (hito 5)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'u1', email: 'c@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+    vi.mocked(useRescheduleViewModel).mockReturnValue({
+      start: startReschedule,
+    } as unknown as ReturnType<typeof useRescheduleViewModel>);
+  });
+
+  it('una cita del plan dúo dice que es para el cliente y su acompañante', () => {
+    mockVm({ upcoming: [booking('b-duo', { isDuo: true })] });
+
+    render(<ClientAppointmentsView />);
+
+    expect(screen.getByTestId('appointment-duo-b-duo')).toHaveTextContent('Dúo');
+  });
+
+  it('una cita individual no lleva la marca dúo', () => {
+    mockVm({ upcoming: [booking('b1')], past: [booking('b0')] });
+
+    render(<ClientAppointmentsView />);
+
+    expect(screen.queryByTestId('appointment-duo-b1')).toBeNull();
+    expect(screen.queryByTestId('appointment-duo-b0')).toBeNull();
+  });
+});

@@ -45,7 +45,9 @@ const EMPTY_FORM = {
   planType: 'monthly',
   sessionsOption: '12',
   totalSessions: 12,
-  durationDays: 0
+  durationDays: 0,
+  isDuo: false,
+  companionName: ''
 };
 
 describe('ProgramViewModel', () => {
@@ -896,5 +898,115 @@ describe('ProgramViewModel: plan vencido y clientes sin plan (hito 2)', () => {
 
     expect(vm.clientsWithoutPlan).toEqual([]);
     expect(vm.error).toBe('sin conexión');
+  });
+});
+
+describe('ProgramViewModel: plan dúo en el formulario (hito 5)', () => {
+  let vm: ProgramViewModel;
+
+  beforeEach(() => {
+    vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel);
+    vi.clearAllMocks();
+  });
+
+  const fillDuo = () => {
+    vm.setFormTrainerId('trainer1');
+    vm.setFormClientIds(['client1']);
+    vm.setFormIsDuo(true);
+  };
+
+  it('el dúo se ofrece solo con Mensual o Trimestral', () => {
+    expect(vm.canBeDuo).toBe(true);
+    vm.setFormPlanType('quarterly');
+    expect(vm.canBeDuo).toBe(true);
+    vm.setFormPlanType('bimonthly');
+    expect(vm.canBeDuo).toBe(false);
+    vm.setFormPlanType('custom');
+    expect(vm.canBeDuo).toBe(false);
+  });
+
+  it('cambiar a Bimestral u Otro quita el dúo y el acompañante', () => {
+    fillDuo();
+    vm.setFormCompanionName('Ana');
+
+    vm.setFormPlanType('bimonthly');
+
+    expect(vm.formData.isDuo).toBe(false);
+    expect(vm.formData.companionName).toBe('');
+  });
+
+  it('desmarcar el dúo borra el nombre del acompañante', () => {
+    fillDuo();
+    vm.setFormCompanionName('Ana');
+
+    vm.setFormIsDuo(false);
+
+    expect(vm.formData.companionName).toBe('');
+  });
+
+  it('no marca el dúo con un plan que no lo admite', () => {
+    vm.setFormPlanType('bimonthly');
+    vm.setFormIsDuo(true);
+    expect(vm.formData.isDuo).toBe(false);
+  });
+
+  it('el dúo pide exactamente un cliente: el representante', () => {
+    fillDuo();
+    expect(vm.canCreateProgram).toBe(true);
+
+    vm.setFormClientIds(['client1', 'client2']);
+    expect(vm.canCreateProgram).toBe(false);
+  });
+
+  it('el acompañante es opcional', () => {
+    fillDuo();
+    expect(vm.formData.companionName).toBe('');
+    expect(vm.canCreateProgram).toBe(true);
+  });
+
+  it('el nombre sugerido dice que es dúo', () => {
+    fillDuo();
+    expect(vm.suggestedName).toBe('Mensual dúo · 12 sesiones');
+  });
+
+  it('registra el plan dúo con el nombre del acompañante', async () => {
+    fillDuo();
+    vm.setFormCompanionName('  Ana Pérez  ');
+    mockProgramModel.createProgram.mockResolvedValue({ id: 'p1' } as Program);
+
+    await vm.createProgram();
+
+    expect(mockProgramModel.createProgram).toHaveBeenCalledWith({
+      name: '',
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      planType: 'monthly',
+      totalSessions: 12,
+      durationDays: null,
+      isDuo: true,
+      companionName: 'Ana Pérez'
+    });
+  });
+
+  it('un dúo sin acompañante no envía nombre', async () => {
+    fillDuo();
+    mockProgramModel.createProgram.mockResolvedValue({ id: 'p1' } as Program);
+
+    await vm.createProgram();
+
+    const sent = mockProgramModel.createProgram.mock.calls[0][0];
+    expect(sent.isDuo).toBe(true);
+    expect(sent).not.toHaveProperty('companionName');
+  });
+
+  it('limpiar el formulario quita el dúo', () => {
+    fillDuo();
+    vm.setFormCompanionName('Ana');
+
+    vm.resetForm();
+
+    expect(vm.formData.isDuo).toBe(false);
+    expect(vm.formData.companionName).toBe('');
   });
 });

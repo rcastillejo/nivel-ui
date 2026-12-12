@@ -205,11 +205,24 @@ const ProgramListView = observer(function ProgramListView() {
                     <p data-testid={`program-card-clients-${program.id}`} className="text-xs text-gray-500 mt-0.5 truncate">
                       {getClientNames(program.clientIds)}
                     </p>
+                    {program.isDuo && program.companionName && (
+                      <p data-testid={`program-card-companion-${program.id}`} className="text-xs text-gray-500 truncate">
+                        con {program.companionName}
+                      </p>
+                    )}
                   </div>
                   <span className="flex flex-col items-end gap-1">
                     <span data-testid={`status-badge-${program.id}`}>
                       <StatusBadge status={program.status} />
                     </span>
+                    {program.isDuo && (
+                      <span
+                        data-testid={`duo-label-${program.id}`}
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-violet-50 text-violet-800 border-violet-200"
+                      >
+                        Dúo
+                      </span>
+                    )}
                     {isNextPlan(program) && (
                       <span
                         data-testid={`next-plan-label-${program.id}`}
@@ -313,7 +326,14 @@ const ProgramListView = observer(function ProgramListView() {
               <tbody className="bg-white divide-y divide-gray-100">
                 {otherPrograms.map(program => (
                   <tr data-testid={`historical-program-row-${program.id}`} key={program.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium text-gray-900">{program.name}</td>
+                    <td className="px-4 py-3 font-medium text-gray-900">
+                      {program.name}
+                      {program.isDuo && (
+                        <span className="block text-xs font-normal text-violet-700">
+                          {program.companionName ? `Dúo · con ${program.companionName}` : 'Dúo'}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-gray-600">{getClientNames(program.clientIds)}</td>
                     <td className="px-4 py-3 text-gray-600">
                       {program.usedSessions}/{program.totalSessions}
