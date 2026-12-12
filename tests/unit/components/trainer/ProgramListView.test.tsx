@@ -529,3 +529,50 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     expect(await screen.findByTestId('freeze-program-notice')).toHaveTextContent(/^Plan congelado\.$/);
   });
 });
+
+describe('ProgramListView: plan dúo (hito 5)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockClientVM([{ id: 'client1', name: 'Diego' }]);
+  });
+
+  it('la tarjeta de un plan dúo dice "Dúo" y con quién entrena el representante', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'duo', isDuo: true, companionName: 'Ana Pérez' })],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('duo-label-duo')).toHaveTextContent('Dúo');
+    expect(screen.getByTestId('program-card-companion-duo')).toHaveTextContent('con Ana Pérez');
+  });
+
+  it('un dúo sin acompañante registrado solo lleva la etiqueta "Dúo"', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'duo', isDuo: true })] });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('duo-label-duo')).toBeInTheDocument();
+    expect(screen.queryByTestId('program-card-companion-duo')).toBeNull();
+  });
+
+  it('un plan individual no lleva la etiqueta "Dúo"', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'solo' })] });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('duo-label-solo')).toBeNull();
+  });
+
+  it('en el historial el plan dúo también se identifica', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'old', status: 'expired', isDuo: true, companionName: 'Ana' })],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('historical-program-row-old')).toHaveTextContent('Dúo · con Ana');
+  });
+});

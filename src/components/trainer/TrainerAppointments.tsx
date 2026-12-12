@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format, startOfWeek, addDays, isSameDay, addWeeks, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useTrainerViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
+import { useTrainerViewModel, useClientViewModel, useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Booking, ZONE_CONFIG } from '@/core/types';
 import { TimeSlotWithCapacity } from '@/core/types';
@@ -13,6 +13,7 @@ import { TimeSlotWithCapacity } from '@/core/types';
 const TrainerAppointments = observer(function TrainerAppointments() {
   const vm = useTrainerViewModel();
   const clientVM = useClientViewModel();
+  const programVM = useProgramViewModel();
   const authVM = useAuthViewModel();
   // Solo las citas del entrenador conectado: el listado general trae las de todos.
   const bookings = vm.trainerAppointments;
@@ -27,6 +28,17 @@ const TrainerAppointments = observer(function TrainerAppointments() {
   useEffect(() => {
     vm.loadAllBookings();
   }, [vm]);
+
+  // Planes del entrenador: dan el nombre del acompañante de las citas dúo
+  const trainerId = vm.selectedTrainerId;
+  useEffect(() => {
+    if (trainerId) programVM.loadPrograms(trainerId);
+  }, [programVM, trainerId]);
+
+  const duoCaption = (booking: Booking) => {
+    const companion = programVM.programs.find(p => p.id === booking.programId)?.companionName;
+    return companion ? `Dúo · con ${companion}` : 'Dúo';
+  };
 
   // Recarga clientes si la lista está vacía (p. ej. se cargó antes de la sesión)
   useEffect(() => {
@@ -68,7 +80,8 @@ const TrainerAppointments = observer(function TrainerAppointments() {
         time,
         count: confirmedBookings.length,
         totalCapacity: 10,
-        gymOccupancy: gymBookings.length,
+        // Una cita dúo ocupa 2 cupos del gym (representante y acompañante)
+        gymOccupancy: gymBookings.reduce((seats, b) => seats + (b.isDuo ? 2 : 1), 0),
         gabineteOccupancy: gabineteBookings.length,
         bookings: timeBookings
       };
@@ -249,6 +262,11 @@ const TrainerAppointments = observer(function TrainerAppointments() {
             >
               <div>
                 <div className="font-medium text-gray-900">{getClientName(appointment.clientId)}</div>
+                {appointment.isDuo && (
+                  <div data-testid={`appointment-duo-${appointment.id}`} className="text-xs font-medium text-violet-700">
+                    {duoCaption(appointment)}
+                  </div>
+                )}
                 <div className="text-sm text-gray-600">
                   {format(appointment.date, "EEEE, d 'de' MMMM", { locale: es })} a las {appointment.time}
                 </div>

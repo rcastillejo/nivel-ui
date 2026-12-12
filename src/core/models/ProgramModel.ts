@@ -49,10 +49,10 @@ const ONGOING_STATUSES: ProgramStatus[] = ['active', 'frozen', 'pending'];
 const STARTED_STATUSES: ProgramStatus[] = ['active', 'frozen'];
 
 /** Tipos de plan que pueden ser dúo (los mismos que admite la base). */
-const DUO_PLAN_TYPES: PlanType[] = ['monthly', 'quarterly'];
+export const DUO_PLAN_TYPES: PlanType[] = ['monthly', 'quarterly'];
 
 /** Largo máximo del nombre del acompañante (CHECK programs_companion_length). */
-const COMPANION_NAME_MAX = 80;
+export const COMPANION_NAME_MAX = 80;
 
 /**
  * Nombre sugerido según los desplegables: "Mensual · 12 sesiones", "Mensual dúo · 12 sesiones"

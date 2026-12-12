@@ -3,6 +3,7 @@ import { BookingViewModel } from '@/core/view-models/BookingViewModel';
 import { BookingModel } from '@/core/models/BookingModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Trainer, ZoneType } from '@/core/types';
+import { BookingPlanRequiredError } from '@/core/types/errors';
 
 // Mock de BookingModel
 const mockBookingModel = {
@@ -152,6 +153,16 @@ describe('BookingViewModel', () => {
       expect(success).toBe(false);
       expect(vm.error).toBe('El horario seleccionado no está disponible');
       expect(vm.showSuccessModal).toBe(false);
+    });
+
+    it('con un plan dúo, reservar en el gabinete muestra que el dúo es solo para el gym (hito 5)', async () => {
+      await setupForBooking();
+      mockCommands.create.mockRejectedValue(new BookingPlanRequiredError('gym_only'));
+
+      const success = await vm.createBooking();
+
+      expect(success).toBe(false);
+      expect(vm.error).toBe('Tu plan dúo es solo para entrenamientos en el gym.');
     });
 
     it('returns false and sets error when clientId is not set', async () => {

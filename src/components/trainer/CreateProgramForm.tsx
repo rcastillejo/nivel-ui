@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { PLAN_CATALOG, PlanType } from '@/core/types';
 import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
+import { COMPANION_NAME_MAX } from '@/core/models/ProgramModel';
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 
@@ -158,6 +159,45 @@ const CreateProgramForm = observer(function CreateProgramForm() {
         )}
       </div>
 
+      <div data-testid="duo-section" className="rounded-lg border border-gray-200 px-3 py-3 space-y-3">
+        <label className="flex items-center space-x-2 cursor-pointer">
+          <input
+            data-testid="checkbox-duo"
+            type="checkbox"
+            checked={formData.isDuo}
+            disabled={!programVM.canBeDuo}
+            onChange={e => programVM.setFormIsDuo(e.target.checked)}
+            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50"
+          />
+          <span className="text-sm font-medium text-gray-700">Plan dúo</span>
+          {!programVM.canBeDuo && (
+            <span className="text-xs text-gray-400">(solo Mensual o Trimestral)</span>
+          )}
+        </label>
+        {formData.isDuo && (
+          <>
+            <p data-testid="duo-note" className="text-xs text-gray-600">
+              El cliente es el representante y entrena con un acompañante. Cada cita cuenta para los dos: ocupa 2 cupos del gym y descuenta una sesión. Solo en el gym.
+            </p>
+            <div>
+              <label htmlFor="input-companion-name" className="block text-sm font-medium text-gray-700 mb-1">
+                Nombre del acompañante <span className="text-gray-400 font-normal">(opcional)</span>
+              </label>
+              <input
+                id="input-companion-name"
+                data-testid="input-companion-name"
+                type="text"
+                maxLength={COMPANION_NAME_MAX}
+                value={formData.companionName}
+                onChange={e => programVM.setFormCompanionName(e.target.value)}
+                placeholder="Ej. Ana Pérez"
+                className={inputClass}
+              />
+            </div>
+          </>
+        )}
+      </div>
+
       <div data-testid="plan-dates-info" className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800 space-y-1">
         <p data-testid="plan-start-note">
           El plan empieza con la primera sesión que reserve el cliente.
@@ -200,8 +240,8 @@ const CreateProgramForm = observer(function CreateProgramForm() {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
-          Cliente(s) <span className="text-red-500">*</span>
+        <label data-testid="clients-label" className="block text-sm font-medium text-gray-700 mb-2">
+          {formData.isDuo ? 'Cliente representante' : 'Cliente(s)'} <span className="text-red-500">*</span>
         </label>
         {clientVM.error && (
           <div data-testid="client-list-error" className="mb-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">

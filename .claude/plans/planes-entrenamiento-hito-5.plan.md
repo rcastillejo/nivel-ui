@@ -74,6 +74,6 @@ npm run build:functions
 | La función de reservas desplegada usa el `src/core` nuevo | Low | `npm run build:functions` y el despliegue automático al integrar, como en los hitos anteriores |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

@@ -1,17 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Booking } from '@/core/types';
+import { Booking, Program } from '@/core/types';
 
 vi.mock('@/core/providers/ViewModelProvider', () => ({
   useClientViewModel: vi.fn(),
   useTrainerViewModel: vi.fn(),
+  useProgramViewModel: vi.fn(),
 }));
 
 vi.mock('@/core/providers/AuthProvider', () => ({
   useAuthViewModel: vi.fn(),
 }));
 
-import { useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
+import { useClientViewModel, useTrainerViewModel, useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import TrainerAppointments from '@/components/trainer/TrainerAppointments';
 
@@ -30,7 +31,13 @@ function makeBooking(overrides: Partial<Booking>): Booking {
   } as Booking;
 }
 
-function mockViewModels(trainerAppointments: Booking[], allBookings: Booking[]) {
+function mockViewModels(trainerAppointments: Booking[], allBookings: Booking[], programs: Partial<Program>[] = []) {
+  const programVM = {
+    programs,
+    loadPrograms: vi.fn(),
+  } as unknown as ReturnType<typeof useProgramViewModel>;
+  vi.mocked(useProgramViewModel).mockReturnValue(programVM);
+
   const trainerVM = {
     bookings: allBookings,
     trainerAppointments,
@@ -77,5 +84,56 @@ describe('TrainerAppointments', () => {
 
     expect(screen.getAllByText('10:00').length).toBeGreaterThan(0);
     expect(screen.queryByText('07:00')).toBeNull();
+  });
+});
+
+describe('TrainerAppointments: citas dúo (hito 5)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('carga los planes del entrenador conectado para mostrar los acompañantes', () => {
+    mockViewModels([], []);
+
+    render(<TrainerAppointments />);
+
+    expect(vi.mocked(useProgramViewModel).mock.results[0].value.loadPrograms).toHaveBeenCalledWith('trainer-ricardo');
+  });
+
+  it('marca la cita dúo con el nombre del acompañante', () => {
+    const duo = makeBooking({ id: 'duo', isDuo: true, programId: 'p-duo' });
+    mockViewModels([duo], [duo], [{ id: 'p-duo', isDuo: true, companionName: 'Ana Pérez' }]);
+
+    render(<TrainerAppointments />);
+
+    expect(screen.getByTestId('appointment-duo-duo')).toHaveTextContent('Dúo · con Ana Pérez');
+  });
+
+  it('una cita dúo sin acompañante registrado solo dice "Dúo"', () => {
+    const duo = makeBooking({ id: 'duo', isDuo: true, programId: 'p-duo' });
+    mockViewModels([duo], [duo], [{ id: 'p-duo', isDuo: true }]);
+
+    render(<TrainerAppointments />);
+
+    expect(screen.getByTestId('appointment-duo-duo')).toHaveTextContent(/^Dúo$/);
+  });
+
+  it('una cita individual no lleva la marca dúo', () => {
+    const solo = makeBooking({ id: 'solo' });
+    mockViewModels([solo], [solo]);
+
+    render(<TrainerAppointments />);
+
+    expect(screen.queryByTestId('appointment-duo-solo')).toBeNull();
+  });
+
+  it('en el aforo del gym la cita dúo cuenta dos cupos', () => {
+    const duo = makeBooking({ id: 'duo', isDuo: true, time: '10:00' });
+    const solo = makeBooking({ id: 'solo', clientId: 'client2', time: '10:00' });
+    mockViewModels([duo, solo], [duo, solo]);
+
+    render(<TrainerAppointments />);
+
+    expect(screen.getByText('3/10')).toBeInTheDocument();
   });
 });

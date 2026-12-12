@@ -45,6 +45,11 @@ function AppointmentItem({ booking, cancel }: { booking: Booking; cancel?: Cance
         <p className="text-sm text-gray-600">
           {booking.trainerName} · {zone.icon} {zone.name}
         </p>
+        {booking.isDuo && (
+          <p data-testid={`appointment-duo-${booking.id}`} className="mt-1 text-xs font-medium text-violet-700">
+            Dúo: entrenas con tu acompañante
+          </p>
+        )}
         {cancel && !cancel.canCancel && !cancel.canReschedule && (
           <p data-testid={`appointment-cancel-blocked-${booking.id}`} className="mt-1 text-xs text-gray-500">
             {cancel.notice}

@@ -31,8 +31,11 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
       sessionsOption: '12',
       totalSessions: 12,
       durationDays: 0,
+      isDuo: false,
+      companionName: '',
     },
     suggestedName: 'Mensual · 12 sesiones',
+    canBeDuo: true,
     endDatePreview: new Date(2027, 1, 14),
     isLoading: false,
     error: null,
@@ -47,6 +50,8 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     setFormSessionsOption: vi.fn(),
     setFormDurationDays: vi.fn(),
     setFormTotalSessions: vi.fn(),
+    setFormIsDuo: vi.fn(),
+    setFormCompanionName: vi.fn(),
     resetForm: vi.fn(),
     clearError: vi.fn(),
     createProgram: vi.fn(),
@@ -170,13 +175,12 @@ describe('CreateProgramForm', () => {
       return programVM;
     }
 
-    it('ofrece Mensual, Bimestral, Trimestral u Otro, sin plan dúo', () => {
+    it('ofrece Mensual, Bimestral, Trimestral u Otro', () => {
       renderForm();
       const options = Array.from(
         (screen.getByTestId('select-plan-type') as HTMLSelectElement).options
       ).map(o => o.textContent);
       expect(options).toEqual(['Mensual', 'Bimestral', 'Trimestral', 'Otro']);
-      expect(screen.queryByText(/dúo/i)).toBeNull();
     });
 
     it('ofrece 8, 12 o 16 sesiones u Otro', () => {
@@ -249,6 +253,64 @@ describe('CreateProgramForm', () => {
     it('sugiere el nombre del plan cuando el entrenador no escribe uno', () => {
       renderForm();
       expect(screen.getByTestId('input-program-name')).toHaveAttribute('placeholder', 'Mensual · 12 sesiones');
+    });
+  });
+  describe('plan dúo (hito 5)', () => {
+    const duoForm = (extra: Record<string, unknown> = {}) => ({
+      formData: {
+        name: '', description: '', trainerId: '', clientIds: [],
+        planType: 'monthly', sessionsOption: '12', totalSessions: 12, durationDays: 0,
+        isDuo: true, companionName: '', ...extra,
+      },
+    }) as never;
+
+    function renderForm(overrides: Partial<ReturnType<typeof useProgramViewModel>> = {}) {
+      mockAuthenticatedTrainer(crypto.randomUUID());
+      mockTrainerVM(crypto.randomUUID());
+      const programVM = mockProgramVM(overrides);
+      mockClientVM();
+      render(<CreateProgramForm />);
+      return programVM;
+    }
+
+    it('ofrece la casilla "Plan dúo" con Mensual o Trimestral', async () => {
+      const programVM = renderForm();
+      const user = userEvent.setup();
+
+      const checkbox = screen.getByTestId('checkbox-duo');
+      expect(checkbox).toBeEnabled();
+      expect(screen.getByText('Plan dúo')).toBeInTheDocument();
+
+      await user.click(checkbox);
+      expect(programVM.setFormIsDuo).toHaveBeenCalledWith(true);
+    });
+
+    it('la casilla dúo queda deshabilitada con Bimestral u Otro', () => {
+      renderForm({ canBeDuo: false } as never);
+      expect(screen.getByTestId('checkbox-duo')).toBeDisabled();
+    });
+
+    it('el nombre del acompañante aparece solo al marcar el dúo', () => {
+      renderForm();
+      expect(screen.queryByTestId('input-companion-name')).toBeNull();
+    });
+
+    it('con el dúo marcado se escribe el nombre del acompañante (opcional, hasta 80)', async () => {
+      const programVM = renderForm(duoForm());
+      const user = userEvent.setup();
+
+      const input = screen.getByTestId('input-companion-name');
+      expect(input).toHaveAttribute('maxLength', '80');
+      expect(input).not.toBeRequired();
+      await user.type(input, 'A');
+
+      expect(programVM.setFormCompanionName).toHaveBeenCalledWith('A');
+    });
+
+    it('con el dúo se elige un solo cliente: el representante', () => {
+      renderForm(duoForm());
+      expect(screen.getByTestId('clients-label')).toHaveTextContent('Cliente representante');
+      expect(screen.getByTestId('duo-note')).toHaveTextContent('Cada cita cuenta para los dos');
     });
   });
 });
