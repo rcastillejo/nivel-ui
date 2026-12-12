@@ -63,7 +63,7 @@ Reglas de negocio del MVP:
 | 3 | Cambio de plan al terminar | Renovar ya no corta el plan actual ni fija 30 días; el entrenador puede terminar un plan antes de tiempo y el cliente pasa al siguiente solo cuando el actual termina | complete | `.claude/plans/planes-entrenamiento-hito-3.plan.md` |
 | 4 | Freezing | El entrenador congela un plan vigente 7, 10 o 14 días según su duración; el fin se extiende y las citas afectadas se cancelan devolviendo la sesión | complete | `.claude/plans/planes-entrenamiento-hito-4.plan.md` |
 | 5 | Plan dúo | El catálogo ofrece dúo mensual y trimestral; el entrenador lo registra a un cliente representante con el nombre opcional del acompañante; cada reserva dúo ocupa 2 cupos, descuenta una sesión al representante y solo se hace en el gym | complete | `.claude/plans/planes-entrenamiento-hito-5.plan.md` |
-| 6 | Vistas Plan → Sesiones → Clientes | El entrenador navega de los planes a una tabla de sesiones y clientes, y de ahí a la lista de clientes con sesiones tomadas sobre total, sin contar a mano | pending | — |
+| 6 | Vistas Plan → Sesiones → Clientes | El entrenador navega de los planes a una tabla de sesiones y clientes, y de ahí a la lista de clientes con sesiones tomadas sobre total, sin contar a mano | in-progress | `.claude/plans/planes-entrenamiento-hito-6.plan.md` |
 | 7 | Plan en la pantalla del cliente | El cliente ve "Plan" en lugar de "Programa" y ya no ve el recuadro de sesiones recomendadas | pending | — |
 
 ## Open Questions
