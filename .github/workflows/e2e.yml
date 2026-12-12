@@ -1,0 +1,111 @@
+name: E2E
+
+# Pruebas de punta a punta contra un Supabase local levantado en el runner.
+# Las migraciones y la Edge Function `bookings` salen del commit del propio PR, así
+# que la suite prueba exactamente lo que se va a integrar. No usa secretos ni toca
+# staging ni producción: la guardia de la suite (e2e-supabase/support/localSupabaseGuard.ts)
+# se niega a correr contra cualquier Supabase que no sea 127.0.0.1 o localhost.
+# El bloqueo de reservas sin plan (BOOKINGS_REQUIRE_PLAN) queda apagado, como en producción.
+
+on:
+  pull_request:
+    branches: [ main, master, staging ]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E (Supabase local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          # Versión fija, la misma de los workflows de despliegue.
+          version: 3.1.0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Edge Functions
+        # Antes de `supabase start`, para que el runtime local sirva la función del PR.
+        run: npm run build:functions
+
+      - name: Start Supabase local
+        run: supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor
+
+      - name: Check bookings function
+        # Si el runtime local no la sirve, la levanta con `supabase functions serve`.
+        run: |
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS \
+              http://127.0.0.1:54321/functions/v1/bookings || true)
+            [ "$code" = "200" ] || [ "$code" = "204" ]
+          }
+          for i in $(seq 1 20); do check && { echo "bookings responde"; exit 0; }; sleep 3; done
+          echo "El runtime local no sirve bookings; uso supabase functions serve"
+          nohup supabase functions serve > functions-serve.log 2>&1 &
+          for i in $(seq 1 40); do check && { echo "bookings responde"; exit 0; }; sleep 3; done
+          echo "::error::La función bookings no responde en /functions/v1/bookings"
+          cat functions-serve.log || true
+          exit 1
+
+      - name: Export local Supabase env
+        run: |
+          supabase status -o env \
+            --override-name api.url=NEXT_PUBLIC_SUPABASE_URL \
+            --override-name auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY \
+            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY \
+            | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' \
+            | sed -E 's/^([A-Z_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E suite
+        run: npm run test:e2e:supabase
+
+      - name: Collect Supabase logs
+        if: failure()
+        run: |
+          mkdir -p supabase-logs
+          for name in $(docker ps -a --format '{{.Names}}' | grep supabase); do
+            docker logs "$name" > "supabase-logs/$name.log" 2>&1 || true
+          done
+          cp functions-serve.log supabase-logs/ 2>/dev/null || true
+
+      - name: Upload artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            playwright-report
+            test-results
+            supabase-logs
+          retention-days: 7
+
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop --no-backup
