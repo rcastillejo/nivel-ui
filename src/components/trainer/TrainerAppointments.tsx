@@ -132,7 +132,7 @@ const TrainerAppointments = observer(function TrainerAppointments() {
   return (
     <div className="space-y-6">
       {/* Header with navigation */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
         <div>
           <h3 className="text-lg font-semibold text-gray-900">
             Citas de la Semana
@@ -141,7 +141,7 @@ const TrainerAppointments = observer(function TrainerAppointments() {
             {format(weekStart, "d 'de' MMMM", { locale: es })} - {format(addDays(weekStart, 6), "d 'de' MMMM 'de' yyyy", { locale: es })}
           </p>
         </div>
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center justify-between gap-4 sm:justify-end">
           <div className="text-sm text-gray-600">
             <span className="font-medium">{getTotalAppointments()}</span> citas esta semana
           </div>
@@ -171,11 +171,12 @@ const TrainerAppointments = observer(function TrainerAppointments() {
       </div>
 
       {/* Calendar Grid */}
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+        <div className="min-w-[700px]">
         {/* Days header */}
         <div className="grid grid-cols-7 bg-white border-b">
           {weekDays.map((day, index) => (
-            <div key={index} className="p-4 text-center">
+            <div key={index} data-testid={`week-day-header-${format(day, 'yyyy-MM-dd')}`} className="p-4 text-center">
               <div className="text-sm font-medium text-gray-700">
                 {format(day, 'EEEE', { locale: es })}
               </div>
@@ -239,6 +240,7 @@ const TrainerAppointments = observer(function TrainerAppointments() {
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 

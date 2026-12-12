@@ -38,6 +38,7 @@ export default function CalendarStep({ selectedDate, onDateSelect }: CalendarSte
           <DatePicker
             selected={selectedDate}
             onChange={handleDateChange}
+            locale={es}
             minDate={minDate}
             maxDate={maxDate}
             inline

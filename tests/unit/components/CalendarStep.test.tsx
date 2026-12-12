@@ -44,4 +44,20 @@ describe('CalendarStep', () => {
 
     expect(container.querySelector('.selected-day')).toBeNull();
   });
+
+  it('muestra el mes y los días de la semana en español', () => {
+    const { container } = render(<CalendarStep selectedDate={null} onDateSelect={vi.fn()} />);
+
+    const dayNames = Array.from(container.querySelectorAll('.react-datepicker__day-name')).map(
+      (el) => el.textContent?.trim().toLowerCase(),
+    );
+    const months = Array.from(
+      container.querySelectorAll<HTMLOptionElement>('select.react-datepicker__month-select option'),
+    ).map((o) => o.textContent?.trim().toLowerCase());
+
+    expect(months).toContain('diciembre');
+    expect(months).not.toContain('december');
+    expect(dayNames.some((name) => name?.startsWith('lunes'))).toBe(true);
+    expect(dayNames.some((name) => name?.startsWith('mo'))).toBe(false);
+  });
 });
