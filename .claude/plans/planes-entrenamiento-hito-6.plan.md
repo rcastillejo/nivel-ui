@@ -72,6 +72,6 @@ npm run build:functions
 | Muchos programas por entrenador | Low | Agrupar en el cliente es lineal sobre la lista que ya se carga |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

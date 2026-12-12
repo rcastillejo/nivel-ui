@@ -9,6 +9,7 @@ import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Program } from '@/core/types';
 import RenewProgramModal from './RenewProgramModal';
 import FreezeProgramModal from './FreezeProgramModal';
+import PlanSessionsView from './PlanSessionsView';
 
 function SessionsBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;
@@ -183,6 +184,11 @@ const ProgramListView = observer(function ProgramListView() {
       )}
 
       {/* Active programs */}
+      <div data-testid="plan-browse-section">
+        <h4 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Clientes por plan</h4>
+        <PlanSessionsView />
+      </div>
+
       <div data-testid="active-programs-section">
         <h4 data-testid="active-programs-count" className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
           Planes en curso ({activePrograms.length})

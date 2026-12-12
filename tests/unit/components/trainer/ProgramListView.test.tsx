@@ -51,6 +51,11 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     currentOrNextFreeze: vi.fn(() => null),
     countBookingsInRange: vi.fn().mockResolvedValue(0),
     freezeProgram: vi.fn().mockResolvedValue(0),
+    planSummary: [],
+    browsePlan: null,
+    browseSessions: null,
+    browseSessionGroups: [],
+    browseClientRows: [],
     ...overrides,
   } as unknown as ReturnType<typeof useProgramViewModel>;
   vi.mocked(useProgramViewModel).mockReturnValue(vm);
@@ -574,5 +579,30 @@ describe('ProgramListView: plan dúo (hito 5)', () => {
     render(<ProgramListView />);
 
     expect(screen.getByTestId('historical-program-row-old')).toHaveTextContent('Dúo · con Ana');
+  });
+});
+
+describe('ProgramListView: vistas Plan → Sesiones → Clientes (hito 6)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockClientVM();
+  });
+
+  it('muestra la vista de planes arriba de la lista', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act', planType: 'monthly' })],
+      planSummary: [{ category: 'monthly', label: 'Mensual', clientCount: 1 }],
+      browsePlan: null,
+      browseSessions: null,
+      browseSessionGroups: [],
+      browseClientRows: [],
+    } as never);
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('plan-sessions-view')).toBeInTheDocument();
+    expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('1 cliente');
   });
 });

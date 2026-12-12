@@ -1,0 +1,164 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PLAN_CATEGORIES } from '@/core/utils/planSummary';
+
+vi.mock('@/core/providers/ViewModelProvider', () => ({
+  useProgramViewModel: vi.fn(),
+  useClientViewModel: vi.fn(),
+}));
+
+import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
+import PlanSessionsView from '@/components/trainer/PlanSessionsView';
+
+function mockProgramVM(overrides: Record<string, unknown> = {}) {
+  const vm = {
+    planSummary: PLAN_CATEGORIES.map(({ category, label }) => ({
+      category,
+      label,
+      clientCount: category === 'monthly' ? 5 : 0,
+    })),
+    browsePlan: null,
+    browseSessions: null,
+    browseSessionGroups: [],
+    browseClientRows: [],
+    openPlan: vi.fn(),
+    openSessions: vi.fn(),
+    backToPlans: vi.fn(),
+    backToSessions: vi.fn(),
+    ...overrides,
+  } as unknown as ReturnType<typeof useProgramViewModel>;
+  vi.mocked(useProgramViewModel).mockReturnValue(vm);
+  return vm;
+}
+
+function mockClientVM() {
+  vi.mocked(useClientViewModel).mockReturnValue({
+    getClientNames: vi.fn((ids: string[]) => ids.map(id => (id === 'rep' ? 'Diego' : id)).join(', ')),
+  } as unknown as ReturnType<typeof useClientViewModel>);
+}
+
+describe('PlanSessionsView (hito 6)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClientVM();
+  });
+
+  describe('nivel 1: planes', () => {
+    it('muestra los seis planes con sus clientes', () => {
+      mockProgramVM();
+
+      render(<PlanSessionsView />);
+
+      for (const { category } of PLAN_CATEGORIES) {
+        expect(screen.getByTestId(`plan-summary-${category}`)).toBeInTheDocument();
+      }
+      expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('Mensual');
+      expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('5 clientes');
+      expect(screen.getByTestId('plan-summary-duo-quarterly')).toHaveTextContent('Dúo trimestral');
+      expect(screen.getByTestId('plan-summary-duo-quarterly')).toHaveTextContent('0 clientes');
+    });
+
+    it('dice "1 cliente" en singular', () => {
+      mockProgramVM({
+        planSummary: [{ category: 'monthly', label: 'Mensual', clientCount: 1 }],
+      });
+
+      render(<PlanSessionsView />);
+
+      expect(screen.getByTestId('plan-summary-monthly')).toHaveTextContent('1 cliente');
+      expect(screen.getByTestId('plan-summary-monthly')).not.toHaveTextContent('1 clientes');
+    });
+
+    it('abrir un plan muestra sus sesiones', async () => {
+      const vm = mockProgramVM();
+
+      render(<PlanSessionsView />);
+      await userEvent.setup().click(screen.getByTestId('plan-summary-monthly'));
+
+      expect(vm.openPlan).toHaveBeenCalledWith('monthly');
+    });
+  });
+
+  describe('nivel 2: sesiones del plan', () => {
+    it('muestra una tabla de sesiones y clientes', () => {
+      mockProgramVM({
+        browsePlan: 'monthly',
+        browseSessionGroups: [
+          { totalSessions: 8, clientCount: 5 },
+          { totalSessions: 12, clientCount: 3 },
+        ],
+      });
+
+      render(<PlanSessionsView />);
+
+      expect(screen.getByTestId('plan-sessions-table')).toBeInTheDocument();
+      expect(screen.getByTestId('sessions-row-8')).toHaveTextContent('8 sesiones');
+      expect(screen.getByTestId('sessions-row-8')).toHaveTextContent('5 clientes');
+      expect(screen.getByTestId('sessions-row-12')).toHaveTextContent('3 clientes');
+      expect(screen.getByTestId('plan-browse-breadcrumb')).toHaveTextContent('Planes › Mensual');
+    });
+
+    it('sin clientes en el plan lo dice', () => {
+      mockProgramVM({ browsePlan: 'bimonthly', browseSessionGroups: [] });
+
+      render(<PlanSessionsView />);
+
+      expect(screen.getByTestId('plan-sessions-empty')).toHaveTextContent('No tienes clientes en curso con este plan');
+    });
+
+    it('abrir una fila muestra sus clientes y "Planes" vuelve atrás', async () => {
+      const vm = mockProgramVM({
+        browsePlan: 'monthly',
+        browseSessionGroups: [{ totalSessions: 8, clientCount: 5 }],
+      });
+      const user = userEvent.setup();
+
+      render(<PlanSessionsView />);
+      await user.click(screen.getByTestId('sessions-row-8'));
+      await user.click(screen.getByTestId('breadcrumb-plans'));
+
+      expect(vm.openSessions).toHaveBeenCalledWith(8);
+      expect(vm.backToPlans).toHaveBeenCalled();
+    });
+  });
+
+  describe('nivel 3: clientes del grupo de sesiones', () => {
+    it('lista los clientes con sesiones tomadas sobre las del plan', () => {
+      mockProgramVM({
+        browsePlan: 'monthly',
+        browseSessions: 8,
+        browseClientRows: [{ programId: 'p1', clientIds: ['rep'], usedSessions: 3, totalSessions: 8 }],
+      });
+
+      render(<PlanSessionsView />);
+
+      expect(screen.getByTestId('plan-clients-list')).toBeInTheDocument();
+      expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('Diego');
+      expect(screen.getByTestId('plan-client-row-p1')).toHaveTextContent('3 / 8');
+      expect(screen.getByTestId('plan-browse-breadcrumb')).toHaveTextContent('Planes › Mensual › 8 sesiones');
+    });
+
+    it('un dúo es una sola fila con el representante y el acompañante', () => {
+      mockProgramVM({
+        browsePlan: 'duo-monthly',
+        browseSessions: 8,
+        browseClientRows: [{ programId: 'd1', clientIds: ['rep'], companionName: 'Ana', usedSessions: 1, totalSessions: 8 }],
+      });
+
+      render(<PlanSessionsView />);
+
+      expect(screen.getAllByTestId(/^plan-client-row-/)).toHaveLength(1);
+      expect(screen.getByTestId('plan-client-row-d1')).toHaveTextContent('Diego con Ana');
+    });
+
+    it('el nombre del plan en las migas vuelve a las sesiones', async () => {
+      const vm = mockProgramVM({ browsePlan: 'monthly', browseSessions: 8, browseClientRows: [] });
+
+      render(<PlanSessionsView />);
+      await userEvent.setup().click(screen.getByTestId('breadcrumb-plan'));
+
+      expect(vm.backToSessions).toHaveBeenCalled();
+    });
+  });
+});
