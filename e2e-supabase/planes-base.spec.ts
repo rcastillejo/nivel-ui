@@ -4,7 +4,7 @@ import { signIn } from './support/auth';
 import { nextBookableLimaDate } from './support/limaDate';
 import { seedTrainerSlot } from './support/schedule';
 import { bookGymSlot } from './support/booking';
-import { createPlanAsTrainer } from './support/plans';
+import { createPlanAsTrainer, expectSessionsProgress } from './support/plans';
 
 const SLOT_TIME = '10:00';
 
@@ -41,19 +41,19 @@ test.describe('recorrido base de planes', () => {
     const page = await clientContext.newPage();
     await signIn(page, c);
     await expect(page.getByTestId('client-program-pending')).toBeVisible();
-    await expect(page.getByText('0 / 8', { exact: true })).toBeVisible();
+    await expectSessionsProgress(page, '0 / 8');
 
     // 3. Reserva una hora en el gym.
     await bookGymSlot(page, target, t.trainerId as string, SLOT_TIME);
 
     // 4. Mi Plan queda activo, con una sesión usada y sus fechas.
-    await expect(page.getByText('1 / 8', { exact: true })).toBeVisible();
+    await expectSessionsProgress(page, '1 / 8');
     await expect(page.getByTestId('client-program-pending')).toBeHidden();
     await expect(page.getByTestId('client-program-dates')).toBeVisible();
 
     // 5. Al volver a entrar se mantiene (no es solo estado en memoria).
     await page.reload();
-    await expect(page.getByText('1 / 8', { exact: true })).toBeVisible();
+    await expectSessionsProgress(page, '1 / 8');
     await clientContext.close();
   });
 });

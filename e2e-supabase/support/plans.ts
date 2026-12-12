@@ -33,3 +33,13 @@ export async function createPlanAsTrainer(page: Page, plan: PlanInput): Promise<
   ]).catch(() => 'sin respuesta al registrar el plan');
   expect(outcome, 'el plan no se registró').toBe('ok');
 }
+
+/**
+ * Mi Plan del cliente muestra "usadas / total". Espera a que la tarjeta cargue
+ * (tras una recarga puede tardar bajo carga en CI) y, si no coincide, el error
+ * dice qué mostraba la pantalla.
+ */
+export async function expectSessionsProgress(page: Page, expected: string, message?: string): Promise<void> {
+  await expect(page.getByTestId('client-program-progress'), message).toHaveText(expected, { timeout: 15_000 });
+}
+
