@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import DatePicker from 'react-datepicker';
@@ -12,10 +11,9 @@ interface CalendarStepProps {
 }
 
 export default function CalendarStep({ selectedDate, onDateSelect }: CalendarStepProps) {
-  const [tempDate, setTempDate] = useState<Date | null>(selectedDate);
-
+  // Controlado por el formulario: al cerrar el aviso de reserva confirmada la fecha se limpia
+  // y el mismo día se puede volver a elegir (react-datepicker no avisa si se pulsa el día ya elegido).
   const handleDateChange = (date: Date | null) => {
-    setTempDate(date);
     if (date) {
       onDateSelect(date);
     }
@@ -38,7 +36,7 @@ export default function CalendarStep({ selectedDate, onDateSelect }: CalendarSte
       <div className="flex justify-center mb-8">
         <div className="calendar-container">
           <DatePicker
-            selected={tempDate}
+            selected={selectedDate}
             onChange={handleDateChange}
             minDate={minDate}
             maxDate={maxDate}
@@ -48,8 +46,8 @@ export default function CalendarStep({ selectedDate, onDateSelect }: CalendarSte
             dropdownMode="select"
             calendarClassName="custom-calendar"
             dayClassName={(date) => {
-              const isSelected = tempDate && 
-                date.toDateString() === tempDate.toDateString();
+              const isSelected = selectedDate && 
+                date.toDateString() === selectedDate.toDateString();
               const isToday = date.toDateString() === today.toDateString();
               
               if (isSelected) {
@@ -64,14 +62,14 @@ export default function CalendarStep({ selectedDate, onDateSelect }: CalendarSte
         </div>
       </div>
 
-      {tempDate && (
+      {selectedDate && (
         <div className="text-center mt-4">
           <div className="inline-flex items-center px-4 py-2 bg-green-50 border border-green-200 rounded-lg">
             <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
             <span className="text-green-800 font-medium capitalize">
-              {format(tempDate, "EEEE, d 'de' MMMM", { locale: es })}
+              {format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}
             </span>
           </div>
         </div>
