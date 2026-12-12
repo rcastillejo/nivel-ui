@@ -109,6 +109,33 @@ git commit --no-verify -m "fix urgente"
 npm install --save-dev husky
 npx husky init
 chmod +x .husky/pre-commit .husky/pre-push
+## Pruebas E2E con Supabase local
+
+El workflow `e2e.yml` corre en cada PR contra `main` o `staging`. Levanta un Supabase local en el runner con las
+migraciones y la Edge Function `bookings` del propio commit, compila la app y corre `npm run test:e2e:supabase`
+(Playwright, solo Chromium de escritorio, hora de Lima, sin reintentos). No usa secretos ni toca staging ni producción.
+
+- Cada prueba crea sus cuentas temporales (`e2e-<rol>-<id>@example.test`) con la clave de servicio local y las borra
+  al terminar (`e2e-supabase/support/accounts.ts`). Las cuentas de `supabase/seed.sql` no se usan.
+- La guardia `e2e-supabase/support/localSupabaseGuard.ts` detiene la suite si la URL de Supabase no es `127.0.0.1`
+  o `localhost`.
+- Si una prueba falla, el job sube el artefacto `e2e-artifacts` con el reporte HTML, capturas, video, traza y los logs
+  de los contenedores de Supabase.
+- Las E2E de `e2e/` siguen corriendo sin Supabase con `npm run test:e2e`.
+
+Para correrla en tu máquina (necesita Docker):
+
+```bash
+npm run build:functions
+supabase start
+eval "$(supabase status -o env \
+  --override-name api.url=NEXT_PUBLIC_SUPABASE_URL \
+  --override-name auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY \
+  --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY \
+  | sed 's/^/export /')"
+npm run build && npm run test:e2e:supabase
+```
+
 ## Ambientes: staging y producción
 
 Hay dos ambientes de Supabase: **staging** (`supabase-staging.yml`, rama `staging`) y **producción**

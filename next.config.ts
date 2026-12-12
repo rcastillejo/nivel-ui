@@ -1,10 +1,10 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs';
+import { buildContentSecurityPolicy } from './src/lib/contentSecurityPolicy';
 
 // Vercel preview deployments inject a live-feedback widget from vercel.live.
 // Allow it in non-production environments so CSP doesn't block the script.
 const isProduction = process.env.VERCEL_ENV === 'production';
-const vercelLiveHosts = isProduction ? [] : ['https://vercel.live', 'https://*.vercel.live'];
 
 const securityHeaders = [
   { key: 'X-Frame-Options',        value: 'DENY' },
@@ -13,15 +13,10 @@ const securityHeaders = [
   { key: 'Permissions-Policy',     value: 'camera=(), microphone=(), geolocation=()' },
   {
     key: 'Content-Security-Policy',
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' 'unsafe-eval'${vercelLiveHosts.length ? ' ' + vercelLiveHosts.join(' ') : ''}`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
-      "font-src 'self'",
-      `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sentry.io${vercelLiveHosts.length ? ' ' + vercelLiveHosts.join(' ') : ''}`,
-      `frame-src 'self'${vercelLiveHosts.length ? ' ' + vercelLiveHosts.join(' ') : ''}`,
-    ].join('; '),
+    value: buildContentSecurityPolicy({
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      isProduction,
+    }),
   },
 ];
 
