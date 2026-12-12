@@ -3,35 +3,28 @@
 import { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { PLAN_CATALOG, PlanType } from '@/core/types';
+import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 
-function getTomorrow(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
-}
+const inputClass =
+  'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 
-function toLocalDate(value: string): Date {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day, 12, 0, 0);
-}
+const PLAN_OPTIONS: { value: PlanType; label: string }[] = [
+  { value: 'monthly', label: PLAN_CATALOG.monthly.label },
+  { value: 'bimonthly', label: PLAN_CATALOG.bimonthly.label },
+  { value: 'quarterly', label: PLAN_CATALOG.quarterly.label },
+  { value: 'custom', label: 'Otro' }
+];
 
-function computeWeeklyFrequency(
-  startDateStr: string,
-  endDateStr: string,
-  totalSessions: number
-): string {
-  if (!startDateStr || !endDateStr || totalSessions <= 0) return '—';
-  const start = toLocalDate(startDateStr);
-  const end = toLocalDate(endDateStr);
-  const diffMs = end.getTime() - start.getTime();
-  if (diffMs <= 0) return '—';
-  const weeks = diffMs / (7 * 24 * 60 * 60 * 1000);
-  if (weeks < 1) return `${totalSessions} sesiones (< 1 semana)`;
-  const freq = totalSessions / weeks;
-  return `${freq.toFixed(1)} sesiones/semana`;
-}
+const SESSION_OPTIONS: { value: SessionsOption; label: string }[] = [
+  { value: '8', label: '8 sesiones' },
+  { value: '12', label: '12 sesiones' },
+  { value: '16', label: '16 sesiones' },
+  { value: 'other', label: 'Otro' }
+];
 
 const CreateProgramForm = observer(function CreateProgramForm() {
   const programVM = useProgramViewModel();
@@ -55,18 +48,8 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
   const { formData } = programVM;
 
-  const startDateStr = formData.startDate
-    ? format(formData.startDate, 'yyyy-MM-dd')
-    : '';
-  const endDateStr = formData.endDate
-    ? format(formData.endDate, 'yyyy-MM-dd')
-    : '';
-
-  const weeklyFrequency = computeWeeklyFrequency(
-    startDateStr,
-    endDateStr,
-    formData.totalSessions
-  );
+  const isCustomPlan = formData.planType === 'custom';
+  const endPreview = programVM.endDatePreview;
 
   const handleClientToggle = (clientId: string) => {
     const current = formData.clientIds;
@@ -92,7 +75,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       {programVM.showSuccessModal && programVM.createdProgram && (
         <div data-testid="create-program-success" className="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">
-          Programa <strong>{programVM.createdProgram.name}</strong> creado exitosamente.
+          Plan <strong>{programVM.createdProgram.name}</strong> registrado. Empieza con la primera sesión que reserve el cliente.
           <button
             type="button"
             onClick={() => programVM.closeSuccessModal()}
@@ -105,93 +88,114 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Nombre del programa <span className="text-red-500">*</span>
+          <label htmlFor="select-plan-type" className="block text-sm font-medium text-gray-700 mb-1">
+            Plan <span className="text-red-500">*</span>
           </label>
-          <input
-            data-testid="input-program-name"
-            type="text"
-            value={formData.name}
-            onChange={e => programVM.setFormName(e.target.value)}
-            placeholder="Ej. Plan de tonificación"
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <select
+            id="select-plan-type"
+            data-testid="select-plan-type"
+            value={formData.planType}
+            onChange={e => programVM.setFormPlanType(e.target.value as PlanType)}
+            className={inputClass}
+          >
+            {PLAN_OPTIONS.map(o => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Total de sesiones <span className="text-red-500">*</span>
+          <label htmlFor="select-sessions" className="block text-sm font-medium text-gray-700 mb-1">
+            Sesiones <span className="text-red-500">*</span>
           </label>
-          <input
-            data-testid="input-total-sessions"
-            type="number"
-            min={1}
-            value={formData.totalSessions || ''}
-            onChange={e =>
-              programVM.setFormTotalSessions(parseInt(e.target.value, 10) || 0)
-            }
-            placeholder="Ej. 12"
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <select
+            id="select-sessions"
+            data-testid="select-sessions"
+            value={formData.sessionsOption}
+            onChange={e => programVM.setFormSessionsOption(e.target.value as SessionsOption)}
+            className={inputClass}
+          >
+            {SESSION_OPTIONS.map(o => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Fecha de inicio <span className="text-red-500">*</span>
-          </label>
-          <input
-            data-testid="input-start-date"
-            type="date"
-            min={getTomorrow()}
-            value={startDateStr}
-            onChange={e => {
-              if (e.target.value) {
-                programVM.setFormStartDate(toLocalDate(e.target.value));
-              }
-            }}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+        {isCustomPlan && (
+          <div>
+            <label htmlFor="input-duration-days" className="block text-sm font-medium text-gray-700 mb-1">
+              Duración en días <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="input-duration-days"
+              data-testid="input-duration-days"
+              type="number"
+              min={1}
+              value={formData.durationDays || ''}
+              onChange={e => programVM.setFormDurationDays(parseInt(e.target.value, 10) || 0)}
+              placeholder="Ej. 45"
+              className={inputClass}
+            />
+          </div>
+        )}
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Fecha de fin <span className="text-red-500">*</span>
-          </label>
-          <input
-            data-testid="input-end-date"
-            type="date"
-            min={startDateStr || getTomorrow()}
-            value={endDateStr}
-            onChange={e => {
-              if (e.target.value) {
-                programVM.setFormEndDate(toLocalDate(e.target.value));
-              }
-            }}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+        {formData.sessionsOption === 'other' && (
+          <div>
+            <label htmlFor="input-total-sessions" className="block text-sm font-medium text-gray-700 mb-1">
+              Número de sesiones <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="input-total-sessions"
+              data-testid="input-total-sessions"
+              type="number"
+              min={1}
+              value={formData.totalSessions || ''}
+              onChange={e => programVM.setFormTotalSessions(parseInt(e.target.value, 10) || 0)}
+              placeholder="Ej. 10"
+              className={inputClass}
+            />
+          </div>
+        )}
+      </div>
+
+      <div data-testid="plan-dates-info" className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800 space-y-1">
+        <p data-testid="plan-start-note">
+          El plan empieza con la primera sesión que reserve el cliente.
+        </p>
+        {endPreview && (
+          <p data-testid="plan-end-preview">
+            Si la primera sesión fuera hoy, vencería el {format(endPreview, 'd MMM yyyy', { locale: es })}.
+          </p>
+        )}
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Frecuencia semanal estimada
+        <label htmlFor="input-program-name" className="block text-sm font-medium text-gray-700 mb-1">
+          Nombre del plan <span className="text-gray-400 font-normal">(opcional)</span>
         </label>
-        <div data-testid="weekly-frequency-display" className="w-full border border-gray-200 bg-gray-50 rounded-lg px-3 py-2 text-sm text-gray-600">
-          {weeklyFrequency}
-        </div>
+        <input
+          id="input-program-name"
+          data-testid="input-program-name"
+          type="text"
+          value={formData.name}
+          onChange={e => programVM.setFormName(e.target.value)}
+          placeholder={programVM.suggestedName}
+          className={inputClass}
+        />
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Descripción <span className="text-red-500">*</span>
+        <label htmlFor="input-description" className="block text-sm font-medium text-gray-700 mb-1">
+          Descripción <span className="text-gray-400 font-normal">(opcional)</span>
         </label>
         <textarea
+          id="input-description"
           data-testid="input-description"
           value={formData.description}
           onChange={e => programVM.setFormDescription(e.target.value)}
-          placeholder="Objetivos y detalles del programa..."
+          placeholder="Objetivos y detalles del plan..."
           rows={3}
-          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          className={`${inputClass} resize-none`}
         />
       </div>
 
@@ -251,7 +255,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
           disabled={programVM.isLoading || !programVM.canCreateProgram}
           className="px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
-          {programVM.isLoading ? 'Guardando...' : 'Crear Programa'}
+          {programVM.isLoading ? 'Guardando...' : 'Registrar plan'}
         </button>
       </div>
     </form>

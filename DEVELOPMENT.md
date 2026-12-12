@@ -137,6 +137,23 @@ supabase functions serve       # sirve la función en http://127.0.0.1:54321/fun
    cierran las escrituras directas del cliente sobre `bookings` y `programs`. Aplicarla antes impide reservar
    y cancelar. Aborta si queda alguna reserva sin `starts_at` (rellénala antes, no se adivina su zona horaria).
 
+### Planes de entrenamiento por catálogo (orden de despliegue)
+
+El entrenador registra el plan con dos desplegables (Mensual, Bimestral, Trimestral u Otro; 8, 12, 16 u Otro
+sesiones). El plan nace **pendiente y sin fechas**: la primera reserva lo activa, descuenta la sesión y fija inicio
+y fin. Reservar y cancelar pasan por las funciones SQL `book_with_program` y `cancel_booking_with_program`, que
+solo llama la función `bookings`.
+
+El cambio sale en tres piezas y **el orden es migración → función → pantalla**:
+
+1. Migraciones `20261212000000_programs_plan_catalog.sql` y `20261212100000_programs_booking_functions.sql`
+   (aditivas): `supabase-migrate.yml` las aplica.
+2. La función `bookings` que llama a las funciones SQL: `supabase-functions.yml` la despliega. Espera a que termine.
+3. La pantalla de registro por catálogo (Vercel).
+
+Si la pantalla sale antes que la función, un plan pendiente no se activa con la primera reserva porque la función
+desplegada aún no conoce las fechas automáticas.
+
 ### Añadir una acción nueva a la función (p. ej. `reschedule`)
 
 Parte el cambio en dos PRs, **backend primero y pantalla después**:

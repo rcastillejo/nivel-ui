@@ -98,6 +98,25 @@ describe('Planes por catálogo en modo local', () => {
     expect(p.usedSessions).toBe(1);
   });
 
+  it('un plan registrado desde el formulario por catálogo queda pendiente y la primera reserva lo activa', async () => {
+    const registered = await new ProgramModel(service).createProgram({
+      trainerId: 'trainer1',
+      clientIds: [CLIENT],
+      planType: 'quarterly',
+      totalSessions: 16
+    });
+    expect(registered).toMatchObject({ status: 'pending', startDate: null, endDate: null });
+    const day = weekday(2);
+
+    await book(day);
+
+    const p = await plan(registered.id);
+    expect(p.status).toBe('active');
+    expect(ymd(p.startDate)).toBe(day);
+    expect(ymd(p.endDate)).toBe(programEndDate(day, 'quarterly', 3, null));
+    expect(p.usedSessions).toBe(1);
+  });
+
   it('si luego reserva un día anterior, el inicio se adelanta a esa sesión', async () => {
     const pending = await createPlan();
     await book(weekday(3));

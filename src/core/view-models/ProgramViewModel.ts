@@ -1,6 +1,6 @@
 import { makeAutoObservable, runInAction } from 'mobx';
-import { ProgramModel } from '../models/ProgramModel';
-import { Program } from '../types';
+import { ProgramModel, defaultPlanName } from '../models/ProgramModel';
+import { PlanType, Program } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
@@ -9,6 +9,36 @@ import {
   InvalidSessionCountError
 } from '../types/errors';
 
+/** Opción del desplegable de sesiones: 8, 12 o 16, u "Otro" para escribir el número. */
+export type SessionsOption = '8' | '12' | '16' | 'other';
+
+export interface ProgramFormData {
+  name: string;
+  description: string;
+  trainerId: string;
+  clientIds: string[];
+  planType: PlanType;
+  sessionsOption: SessionsOption;
+  totalSessions: number;
+  /** Solo para un plan "Otro". */
+  durationDays: number;
+}
+
+function emptyForm(): ProgramFormData {
+  return {
+    name: '',
+    description: '',
+    trainerId: '',
+    clientIds: [],
+    planType: 'monthly',
+    sessionsOption: '12',
+    totalSessions: 12,
+    durationDays: 0
+  };
+}
+
+const ONGOING: Program['status'][] = ['pending', 'active', 'frozen'];
+
 export class ProgramViewModel {
   // Estado observable
   programs: Program[] = [];
@@ -16,24 +46,8 @@ export class ProgramViewModel {
   isLoading = false;
   error: string | null = null;
 
-  // Estado del formulario
-  formData: {
-    name: string;
-    description: string;
-    trainerId: string;
-    clientIds: string[];
-    startDate: Date | null;
-    endDate: Date | null;
-    totalSessions: number;
-  } = {
-    name: '',
-    description: '',
-    trainerId: '',
-    clientIds: [],
-    startDate: null,
-    endDate: null,
-    totalSessions: 0
-  };
+  // Estado del formulario por catálogo: sin fechas, el plan empieza con la primera reserva
+  formData: ProgramFormData = emptyForm();
 
   // Estado de modales
   showSuccessModal = false;
@@ -67,8 +81,12 @@ export class ProgramViewModel {
       const programs = await this.model.getProgramsByClient(clientId);
       runInAction(() => {
         this.programs = programs;
-        const active = programs.find(p => p.status === 'active');
-        this.activeProgram = active || null;
+        // Plan en curso: el vigente, si no el congelado, si no el pendiente
+        this.activeProgram =
+          programs.find(p => p.status === 'active') ??
+          programs.find(p => p.status === 'frozen') ??
+          programs.find(p => p.status === 'pending') ??
+          null;
         this.error = null;
       });
     } catch (err) {
@@ -80,10 +98,11 @@ export class ProgramViewModel {
     }
   }
 
+  /** Carga el plan en curso del cliente (también si está pendiente de inicio). */
   async loadActiveProgram(clientId: string) {
     this.setLoading(true);
     try {
-      const program = await this.model.getActiveProgram(clientId);
+      const program = await this.model.getCurrentProgram(clientId);
       runInAction(() => {
         this.activeProgram = program;
         this.error = null;
@@ -98,13 +117,7 @@ export class ProgramViewModel {
   }
 
   async createProgram(): Promise<boolean> {
-    if (
-      !this.formData.clientIds.length ||
-      !this.formData.trainerId ||
-      !this.formData.startDate ||
-      !this.formData.endDate ||
-      !this.formData.totalSessions
-    ) {
+    if (!this.canCreateProgram) {
       runInAction(() => {
         this.error = 'Faltan datos para crear el programa';
       });
@@ -112,14 +125,15 @@ export class ProgramViewModel {
     }
     this.setLoading(true);
     try {
+      const { name, description, trainerId, clientIds, planType, totalSessions, durationDays } = this.formData;
       const programData = {
-        name: this.formData.name,
-        description: this.formData.description,
-        trainerId: this.formData.trainerId,
-        clientIds: this.formData.clientIds,
-        startDate: this.formData.startDate!,
-        endDate: this.formData.endDate!,
-        totalSessions: this.formData.totalSessions
+        name,
+        description,
+        trainerId,
+        clientIds,
+        planType,
+        totalSessions,
+        durationDays: planType === 'custom' ? durationDays : null
       };
 
       const createdProgram = await this.model.createProgram(programData);
@@ -270,12 +284,18 @@ export class ProgramViewModel {
     this.formData.clientIds = clientIds;
   }
 
-  setFormStartDate(date: Date) {
-    this.formData.startDate = date;
+  setFormPlanType(planType: PlanType) {
+    this.formData.planType = planType;
   }
 
-  setFormEndDate(date: Date) {
-    this.formData.endDate = date;
+  /** 8, 12 o 16 fijan las sesiones; "Otro" deja el número para escribirlo. */
+  setFormSessionsOption(option: SessionsOption) {
+    this.formData.sessionsOption = option;
+    this.formData.totalSessions = option === 'other' ? 0 : Number(option);
+  }
+
+  setFormDurationDays(days: number) {
+    this.formData.durationDays = days;
   }
 
   setFormTotalSessions(sessions: number) {
@@ -293,15 +313,7 @@ export class ProgramViewModel {
   }
 
   resetForm() {
-    this.formData = {
-      name: '',
-      description: '',
-      trainerId: '',
-      clientIds: [],
-      startDate: null,
-      endDate: null,
-      totalSessions: 0
-    };
+    this.formData = emptyForm();
   }
 
   clearError() {
@@ -318,16 +330,26 @@ export class ProgramViewModel {
 
   // Computed values
   get canCreateProgram(): boolean {
-    return !!(
-      this.formData.name.trim() &&
-      this.formData.description.trim() &&
-      this.formData.trainerId.trim() &&
-      this.formData.clientIds.length > 0 &&
-      this.formData.startDate &&
-      this.formData.endDate &&
-      this.formData.totalSessions > 0 &&
-      this.formData.endDate > this.formData.startDate
+    const { trainerId, clientIds, totalSessions, planType, durationDays } = this.formData;
+    return (
+      !!trainerId.trim() &&
+      clientIds.length > 0 &&
+      Number.isInteger(totalSessions) &&
+      totalSessions > 0 &&
+      (planType !== 'custom' || (Number.isInteger(durationDays) && durationDays > 0))
     );
+  }
+
+  /** Nombre que se usa si el entrenador no escribe uno. */
+  get suggestedName(): string {
+    const { planType, totalSessions, durationDays } = this.formData;
+    return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null);
+  }
+
+  /** Fin del plan si la primera sesión fuera hoy (vista previa). */
+  get endDatePreview(): Date | null {
+    const { planType, durationDays } = this.formData;
+    return this.model.computeEndDate(new Date(), planType, planType === 'custom' ? durationDays : null);
   }
 
   get activeProgramPendingSessions(): number | null {
@@ -338,6 +360,11 @@ export class ProgramViewModel {
   get activeProgramProgress(): number | null {
     if (!this.activeProgram) return null;
     return (this.activeProgram.usedSessions / this.activeProgram.totalSessions) * 100;
+  }
+
+  /** El cliente tiene un plan pendiente, vigente o congelado. */
+  get hasCurrentProgram(): boolean {
+    return this.activeProgram !== null && ONGOING.includes(this.activeProgram.status);
   }
 
   get hasActiveProgram(): boolean {
