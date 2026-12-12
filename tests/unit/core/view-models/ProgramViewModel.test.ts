@@ -8,7 +8,8 @@ import {
   ProgramExpiredError,
   ActiveProgramAlreadyExistsError,
   ProgramValidationError,
-  InvalidSessionCountError
+  InvalidSessionCountError,
+  NextProgramAlreadyExistsError
 } from '@/core/types/errors';
 
 // Mock del ProgramModel
@@ -24,6 +25,9 @@ const mockProgramModel = {
   getCurrentProgram: vi.fn(),
   getLatestExpiredProgram: vi.fn(),
   getClientIdsWithoutOngoingPlan: vi.fn(),
+  getNextProgram: vi.fn(),
+  endProgramEarly: vi.fn(),
+  countFutureBookings: vi.fn(),
   computeEndDate: vi.fn()
 };
 
@@ -361,48 +365,50 @@ describe('ProgramViewModel', () => {
   });
 
   describe('renewProgram', () => {
-    const renewedProgram: Program = {
-      id: 'program2',
-      name: 'Renewed Program',
-      description: 'Test Program',
+    const current: Program = {
+      id: 'program1',
+      name: 'Mensual · 12 sesiones',
+      description: '',
       trainerId: 'trainer1',
       clientIds: ['client1'],
       startDate: new Date(),
       endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      totalSessions: 20,
+      totalSessions: 12,
+      usedSessions: 6,
+      status: 'active'
+    };
+    const next: Program = {
+      ...current,
+      id: 'program2',
+      name: 'Bimestral · 16 sesiones',
+      startDate: null,
+      endDate: null,
+      totalSessions: 16,
       usedSessions: 0,
-      status: 'active',
+      status: 'pending',
       previousProgramId: 'program1'
     };
+    const nextPlan = { planType: 'bimonthly' as const, totalSessions: 16 };
 
-    it('should renew program successfully', async () => {
-      const oldProgram: Program = {
-        ...renewedProgram,
-        id: 'program1',
-        status: 'active',
-        previousProgramId: undefined
-      };
-
+    it('registra el siguiente plan y el actual sigue en la lista sin cambios (hito 3)', async () => {
       runInAction(() => {
-        programViewModel.programs = [oldProgram];
+        programViewModel.programs = [current];
       });
+      mockProgramModel.renewProgram.mockResolvedValue(next);
 
-      mockProgramModel.renewProgram.mockResolvedValue(renewedProgram);
-
-      const result = await programViewModel.renewProgram('program1', 20);
+      const result = await programViewModel.renewProgram('program1', nextPlan);
 
       expect(result).toBe(true);
+      expect(mockProgramModel.renewProgram).toHaveBeenCalledWith('program1', nextPlan);
       expect(programViewModel.error).toBeNull();
-      expect(programViewModel.programs).toContainEqual(renewedProgram);
-      // Old program should be marked as expired
-      const updatedOldProgram = programViewModel.programs.find(p => p.id === 'program1');
-      expect(updatedOldProgram?.status).toBe('expired');
+      expect(programViewModel.programs).toContainEqual(next);
+      expect(programViewModel.programs.find(p => p.id === 'program1')?.status).toBe('active');
     });
 
     it('should handle program not found error', async () => {
       mockProgramModel.renewProgram.mockRejectedValue(new ProgramNotFoundError('program1'));
 
-      const result = await programViewModel.renewProgram('program1', 20);
+      const result = await programViewModel.renewProgram('program1', nextPlan);
 
       expect(result).toBe(false);
       expect(programViewModel.error).toContain('no fue encontrado');
@@ -411,10 +417,89 @@ describe('ProgramViewModel', () => {
     it('should handle expired program error', async () => {
       mockProgramModel.renewProgram.mockRejectedValue(new ProgramExpiredError('program1'));
 
-      const result = await programViewModel.renewProgram('program1', 20);
+      const result = await programViewModel.renewProgram('program1', nextPlan);
 
       expect(result).toBe(false);
       expect(programViewModel.error).toContain('expirado');
+    });
+
+    it('muestra el aviso si ya tiene un plan siguiente', async () => {
+      mockProgramModel.renewProgram.mockRejectedValue(new NextProgramAlreadyExistsError('client1', 'Ana'));
+
+      const result = await programViewModel.renewProgram('program1', nextPlan);
+
+      expect(result).toBe(false);
+      expect(programViewModel.error).toContain('ya tiene registrado su siguiente plan');
+    });
+  });
+
+  describe('terminar un plan antes de tiempo (hito 3)', () => {
+    const active: Program = {
+      id: 'program1',
+      name: 'Mensual · 12 sesiones',
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      startDate: new Date(2026, 11, 1),
+      endDate: new Date(2026, 11, 31),
+      totalSessions: 12,
+      usedSessions: 6,
+      status: 'active'
+    };
+
+    it('reemplaza el plan en la lista por el terminado', async () => {
+      const ended: Program = { ...active, status: 'expired', endDate: new Date(2026, 11, 12), endedEarlyOn: new Date(2026, 11, 12) };
+      runInAction(() => {
+        programViewModel.programs = [active];
+        programViewModel.activeProgram = active;
+      });
+      mockProgramModel.endProgramEarly.mockResolvedValue(ended);
+
+      const result = await programViewModel.endProgramEarly('program1');
+
+      expect(result).toBe(true);
+      expect(programViewModel.programs).toEqual([ended]);
+      expect(programViewModel.activeProgram).toBeNull();
+      expect(programViewModel.error).toBeNull();
+    });
+
+    it('si falla, muestra el motivo', async () => {
+      mockProgramModel.endProgramEarly.mockRejectedValue(
+        new ProgramValidationError('status', 'Solo se puede terminar un plan vigente o congelado')
+      );
+
+      const result = await programViewModel.endProgramEarly('program1');
+
+      expect(result).toBe(false);
+      expect(programViewModel.error).toBe('Solo se puede terminar un plan vigente o congelado');
+    });
+
+    it('cuenta las citas futuras del plan; si falla, cero', async () => {
+      mockProgramModel.countFutureBookings.mockResolvedValueOnce(3);
+      await expect(programViewModel.countFutureBookings('program1')).resolves.toBe(3);
+
+      mockProgramModel.countFutureBookings.mockRejectedValueOnce(new Error('sin red'));
+      await expect(programViewModel.countFutureBookings('program1')).resolves.toBe(0);
+    });
+
+    it('al cargar el plan del cliente también carga su siguiente plan', async () => {
+      const next: Program = { ...active, id: 'program2', status: 'pending', startDate: null, endDate: null, usedSessions: 0 };
+      mockProgramModel.getCurrentProgram.mockResolvedValue(active);
+      mockProgramModel.getNextProgram.mockResolvedValue(next);
+
+      await programViewModel.loadActiveProgram('client1');
+
+      expect(programViewModel.activeProgram).toEqual(active);
+      expect(programViewModel.nextProgram).toEqual(next);
+    });
+
+    it('sin plan siguiente, nextProgram queda vacío', async () => {
+      mockProgramModel.getCurrentProgram.mockResolvedValue(active);
+      mockProgramModel.getNextProgram.mockResolvedValue(null);
+
+      await programViewModel.loadActiveProgram('client1');
+
+      expect(programViewModel.nextProgram).toBeNull();
     });
   });
 

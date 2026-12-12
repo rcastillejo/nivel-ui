@@ -17,7 +17,7 @@ import { ProgramModel } from '@/core/models/ProgramModel';
 import { ProgramViewModel } from '@/core/view-models/ProgramViewModel';
 import { Program } from '@/core/types';
 import {
-  ActiveProgramAlreadyExistsError,
+  NextProgramAlreadyExistsError,
   ProgramExpiredError,
   ProgramNotFoundError,
   ProgramValidationError,
@@ -122,20 +122,20 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       expect(p1.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     });
 
-    it('lanza ActiveProgramAlreadyExistsError si el cliente ya tiene un plan pendiente', async () => {
+    it('lanza NextProgramAlreadyExistsError si el cliente ya tiene un plan pendiente', async () => {
       await model.createProgram(validPlanData());
 
       await expect(
         model.createProgram(validPlanData())
-      ).rejects.toThrow(ActiveProgramAlreadyExistsError);
+      ).rejects.toThrow(NextProgramAlreadyExistsError);
     });
 
-    it('lanza ActiveProgramAlreadyExistsError si el cliente ya tiene un plan vigente', async () => {
+    it('con un plan vigente registra el siguiente como pendiente (hito 3)', async () => {
       await seedActiveProgram();
 
-      await expect(
-        model.createProgram(validPlanData())
-      ).rejects.toThrow(ActiveProgramAlreadyExistsError);
+      const next = await model.createProgram(validPlanData());
+
+      expect(next).toMatchObject({ status: 'pending', startDate: null, endDate: null });
     });
 
     it('permite registrar otro plan cuando el anterior venció', async () => {
@@ -197,36 +197,45 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
   });
 
   describe('renewProgram', () => {
-    it('crea un nuevo programa y expira el anterior', async () => {
+    it('registra el siguiente plan pendiente y el actual sigue vigente (hito 3)', async () => {
       const original = await seedActiveProgram();
 
-      const renewed = await model.renewProgram(original.id, 20);
+      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 20 });
 
-      // El programa renovado debe ser nuevo
       expect(renewed.id).not.toBe(original.id);
-      expect(renewed.totalSessions).toBe(20);
-      expect(renewed.usedSessions).toBe(0);
-      expect(renewed.status).toBe('active');
-      expect(renewed.previousProgramId).toBe(original.id);
-
-      // El original debe estar expirado en localStorage
-      const expiredOriginal = await dataService.programs.getById(original.id);
-      expect(expiredOriginal?.status).toBe('expired');
+      expect(renewed).toMatchObject({
+        totalSessions: 20,
+        usedSessions: 0,
+        status: 'pending',
+        startDate: null,
+        endDate: null,
+        previousProgramId: original.id
+      });
+      const current = await dataService.programs.getById(original.id);
+      expect(current?.status).toBe('active');
     });
 
-    it('el nuevo programa heredada el nombre y descripción del original', async () => {
+    it('el siguiente plan es para los mismos clientes y el mismo entrenador', async () => {
       const original = await seedActiveProgram();
-      const renewed = await model.renewProgram(original.id, 10);
+      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 });
 
-      expect(renewed.name).toBe(original.name);
-      expect(renewed.description).toBe(original.description);
+      expect(renewed.name).toBe('Mensual · 10 sesiones');
       expect(renewed.trainerId).toBe(original.trainerId);
       expect(renewed.clientIds).toEqual(original.clientIds);
     });
 
+    it('no registra un segundo plan siguiente', async () => {
+      const original = await seedActiveProgram();
+      await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 });
+
+      await expect(
+        model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 })
+      ).rejects.toThrow(NextProgramAlreadyExistsError);
+    });
+
     it('lanza ProgramNotFoundError si el programa no existe', async () => {
       await expect(
-        model.renewProgram('programa_inexistente', 10)
+        model.renewProgram('programa_inexistente', { planType: 'monthly', totalSessions: 10 })
       ).rejects.toThrow(ProgramNotFoundError);
     });
 
@@ -235,7 +244,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       await model.expireProgram(program.id);
 
       await expect(
-        model.renewProgram(program.id, 10)
+        model.renewProgram(program.id, { planType: 'monthly', totalSessions: 10 })
       ).rejects.toThrow(ProgramExpiredError);
     });
   });
@@ -387,22 +396,24 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       const full = await dataService.programs.getById(program.id);
       expect(full?.usedSessions).toBe(10);
 
-      // 3. Renovar programa (crea nuevo, expira el anterior)
-      const renewed = await model.renewProgram(program.id, 15);
+      // 3. Registrar el siguiente plan: queda pendiente, el actual sigue
+      const renewed = await model.renewProgram(program.id, { planType: 'monthly', totalSessions: 15 });
       expect(renewed.usedSessions).toBe(0);
       expect(renewed.totalSessions).toBe(15);
-      expect(renewed.status).toBe('active');
+      expect(renewed.status).toBe('pending');
       expect(renewed.previousProgramId).toBe(program.id);
+      await expect(model.getNextProgram('client1')).resolves.toMatchObject({ id: renewed.id });
 
-      // 4. El programa original está expirado
-      const original = await dataService.programs.getById(program.id);
-      expect(original?.status).toBe('expired');
+      // 4. El entrenador termina el actual antes de tiempo
+      const ended = await model.endProgramEarly(program.id);
+      expect(ended.status).toBe('expired');
 
-      // 5. El cliente ahora tiene 2 programas en su historial
+      // 5. El cliente tiene el terminado en su historial y el siguiente en curso
       const history = await model.getProgramsByClient('client1');
       expect(history).toHaveLength(2);
-      expect(history.filter(p => p.status === 'active')).toHaveLength(1);
+      expect(history.filter(p => p.status === 'pending')).toHaveLength(1);
       expect(history.filter(p => p.status === 'expired')).toHaveLength(1);
+      await expect(model.getCurrentProgram('client1')).resolves.toMatchObject({ id: renewed.id });
     });
   });
 });
@@ -465,23 +476,22 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     const original = await seedActiveProgram(({ clientIds: ['client1'] }));
     await viewModel.loadPrograms('trainer1');
 
-    const result = await viewModel.renewProgram(original.id, 20);
+    const result = await viewModel.renewProgram(original.id, { planType: 'monthly', totalSessions: 20 });
 
     expect(result).toBe(true);
 
-    // Estado observable: el programa original está expirado
-    const expiredInVM = viewModel.programs.find(p => p.id === original.id);
-    expect(expiredInVM?.status).toBe('expired');
+    // El actual sigue vigente
+    expect(viewModel.programs.find(p => p.id === original.id)?.status).toBe('active');
 
-    // El nuevo programa está en la lista
+    // El siguiente plan está en la lista, pendiente
     const renewed = viewModel.programs.find(p => p.previousProgramId === original.id);
     expect(renewed).toBeDefined();
     expect(renewed?.totalSessions).toBe(20);
-    expect(renewed?.status).toBe('active');
+    expect(renewed?.status).toBe('pending');
 
     // Verificar en localStorage
     const savedOriginal = await dataService.programs.getById(original.id);
-    expect(savedOriginal?.status).toBe('expired');
+    expect(savedOriginal?.status).toBe('active');
   });
 
   it('captura y expone errores de dominio en el ViewModel', async () => {

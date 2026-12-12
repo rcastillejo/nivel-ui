@@ -128,6 +128,17 @@ export class ProgramExpiredError extends Error {
   }
 }
 
+/** El cliente ya tiene registrado su plan siguiente (pendiente); como máximo uno. */
+export class NextProgramAlreadyExistsError extends Error {
+  constructor(
+    public clientId: string,
+    public clientName: string = clientId
+  ) {
+    super(`El cliente '${clientName}' ya tiene registrado su siguiente plan. Empezará cuando termine el actual`);
+    this.name = 'NextProgramAlreadyExistsError';
+  }
+}
+
 export class ActiveProgramAlreadyExistsError extends Error {
   constructor(
     public clientId: string,

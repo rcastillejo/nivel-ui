@@ -36,6 +36,22 @@ const baseDomain: Omit<Program, 'id'> = {
   status: 'active',
 }
 
+describe('ProgramMapper: término anticipado (hito 3)', () => {
+  it('lee el día en que se terminó el plan antes de tiempo', () => {
+    const program = ProgramMapper.toDomain({ ...baseRow, status: 'expired', ended_early_on: '2026-06-10' })
+    expect(program.endedEarlyOn).toEqual(new Date(2026, 5, 10))
+  })
+
+  it('un plan no terminado antes de tiempo no tiene ese día', () => {
+    expect(ProgramMapper.toDomain({ ...baseRow, ended_early_on: null }).endedEarlyOn).toBeUndefined()
+  })
+
+  it('escribe el día en que se terminó', () => {
+    const row = ProgramMapper.toInsert({ ...baseDomain, status: 'expired', endedEarlyOn: new Date(2026, 5, 10) })
+    expect(row.ended_early_on).toBe('2026-06-10')
+  })
+})
+
 describe('ProgramMapper: planes por catálogo', () => {
   const monthlyPending: ProgramRow = {
     ...baseRow,

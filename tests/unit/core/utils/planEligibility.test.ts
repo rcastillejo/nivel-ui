@@ -135,6 +135,19 @@ describe('pickPlanForBooking', () => {
     expect(pickPlanForBooking([p], [], 'c1', '2027-01-15', TODAY, false)).toBe('p1');
   });
 
+  it('sin bloqueo, si el vigente no sirve para la fecha usa el siguiente (hito 3)', () => {
+    const current = fixed('2026-12-12', '2026-12-20');
+    const next = plan({ id: 'p2' });
+    expect(pickPlanForBooking([current, next], [], 'c1', '2026-12-15', TODAY, false)).toBe('p1');
+    expect(pickPlanForBooking([current, next], [], 'c1', '2027-01-15', TODAY, false)).toBe('p2');
+  });
+
+  it('sin bloqueo, un vigente sin sesiones pasa al siguiente (hito 3)', () => {
+    const current = fixed('2026-12-12', '2026-12-20', { totalSessions: 1, usedSessions: 1 });
+    const next = plan({ id: 'p2' });
+    expect(pickPlanForBooking([current, next], [booking('2026-12-14')], 'c1', '2026-12-15', TODAY, false)).toBe('p2');
+  });
+
   it('sin bloqueo y sin sesiones reserva sin plan', () => {
     const p = fixed('2026-12-12', '2026-12-20', { totalSessions: 1, usedSessions: 1 });
     expect(pickPlanForBooking([p], [booking('2026-12-14')], 'c1', '2026-12-15', TODAY, false)).toBeNull();

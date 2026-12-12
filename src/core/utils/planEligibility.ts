@@ -137,8 +137,10 @@ export function pickPlanForBooking(
   ];
 
   if (!requirePlan) {
-    const chosen = candidates[0];
-    return chosen && chosen.usedSessions < chosen.totalSessions ? chosen.id : null;
+    // El primero usable; si ninguno lo es, el primero con sesiones (como en el hito 1)
+    const usable = candidates.find(p => checkPlanForDate(p, bookings, date, today).ok);
+    const fallback = candidates.find(p => p.usedSessions < p.totalSessions);
+    return (usable ?? fallback)?.id ?? null;
   }
 
   let failure: Exclude<PlanCheck, { ok: true }> | null = null;

@@ -415,8 +415,9 @@ class LocalStorageBookingRepository implements IBookingRepository {
       if (programIndex >= 0) {
         const program = programs[programIndex];
         const today = planToday();
-        // Vencido por agotar sesiones y aún dentro de fechas: recupera la sesión y vuelve a vigente
-        const revive = isExpiredBySessions(program, today) && !programs.some(
+        // Vencido por agotar sesiones y aún dentro de fechas: recupera la sesión y vuelve a vigente.
+        // Un plan que el entrenador terminó antes de tiempo no vuelve.
+        const revive = !program.endedEarlyOn && isExpiredBySessions(program, today) && !programs.some(
           p => p.id !== program.id && p.status === 'active' && p.clientIds.includes(clientId)
         );
         programs[programIndex] = {
@@ -596,19 +597,21 @@ class LocalStorageProgramRepository implements IProgramRepository {
 const PROGRAMS_KEY = 'nivel-programs';
 const BOOKINGS_KEY = 'nivel-bookings';
 
-type StoredProgram = Omit<Program, 'startDate' | 'endDate' | 'purchasedAt'> & {
+type StoredProgram = Omit<Program, 'startDate' | 'endDate' | 'purchasedAt' | 'endedEarlyOn'> & {
   startDate: string | null;
   endDate: string | null;
   purchasedAt?: string;
+  endedEarlyOn?: string;
 };
 
 function parseStoredPrograms(data: string): Program[] {
   const parsed = JSON.parse(data) as StoredProgram[];
-  return parsed.map(({ purchasedAt, ...p }) => ({
+  return parsed.map(({ purchasedAt, endedEarlyOn, ...p }) => ({
     ...p,
     startDate: p.startDate ? new Date(p.startDate) : null,
     endDate: p.endDate ? new Date(p.endDate) : null,
     ...(purchasedAt !== undefined && { purchasedAt: new Date(purchasedAt) }),
+    ...(endedEarlyOn !== undefined && { endedEarlyOn: new Date(endedEarlyOn) }),
   }));
 }
 
