@@ -109,6 +109,17 @@ git commit --no-verify -m "fix urgente"
 npm install --save-dev husky
 npx husky init
 chmod +x .husky/pre-commit .husky/pre-push
+## Ambientes: staging y producción
+
+Hay dos ambientes de Supabase: **staging** (`supabase-staging.yml`, rama `staging`) y **producción**
+(`supabase-migrate.yml` y `supabase-functions.yml`, rama `main`). Un cambio de base o de la función va primero
+a `staging`, se revisa en la preview de esa rama y después pasa a `main`. El orden **migración → función →
+pantalla** de las secciones siguientes se aplica igual en staging.
+
+Staging está apagado hasta que la variable de repositorio `STAGING_ENABLED` vale `true`. Cómo crear la cuenta de
+Nivel, activar staging y mover producción: [docs/ambientes.md](docs/ambientes.md) y
+[ADR-003](docs/adr/ADR-003-ambientes-staging-produccion.md).
+
 ## Edge Function `bookings` (reservar y cancelar citas)
 
 Las reglas de negocio de reservar y cancelar (anticipación mínima de 1 h en gym / 24 h en
