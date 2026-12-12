@@ -8,6 +8,9 @@
 -- Fechas en hora de Lima, relativas a hoy.
 -- ============================================================
 
+-- Las funciones las llama el backend (service role), como la Edge Function
+SET request.jwt.claims TO '{"role": "service_role"}';
+
 CREATE EXTENSION IF NOT EXISTS dblink;
 CREATE SCHEMA IF NOT EXISTS th;
 
@@ -61,7 +64,7 @@ $$;
 
 -- Fila de reserva como la arma BookingMapper.toInsert, a las 10:00 de Lima
 CREATE OR REPLACE FUNCTION th.booking(p_client UUID, p_date DATE, p_slot TEXT DEFAULT '10:00')
-RETURNS JSONB LANGUAGE sql STABLE AS $$
+RETURNS JSONB LANGUAGE sql VOLATILE AS $$
   SELECT jsonb_build_object(
     'client_id',        p_client,
     'trainer_id',       th.trainer(),
@@ -81,7 +84,7 @@ RETURNS public.bookings LANGUAGE sql AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION th.program(p_id UUID) RETURNS public.programs
-LANGUAGE sql STABLE AS $$ SELECT * FROM public.programs WHERE id = p_id $$;
+LANGUAGE sql VOLATILE AS $$ SELECT * FROM public.programs WHERE id = p_id $$;
 
 CREATE OR REPLACE FUNCTION th.eq(p_actual ANYELEMENT, p_expected ANYELEMENT, p_what TEXT)
 RETURNS VOID LANGUAGE plpgsql AS $$
@@ -108,6 +111,25 @@ END $$;
 
 -- ------------------------------------------------------------
 -- Esquema del catálogo
+-- ------------------------------------------------------------
+
+DO $$
+DECLARE
+  a public.programs := th.program('0b0b0b0b-0000-0000-0000-0000000000b1');
+  b public.programs := th.program('0b0b0b0b-0000-0000-0000-0000000000b2');
+BEGIN
+  -- Backfill de los programas existentes (supabase/tests/before/)
+  PERFORM th.eq(a.plan_type, 'custom', 'backfill: tipo');
+  PERFORM th.eq(a.auto_dates, false, 'backfill: fechas fijas');
+  PERFORM th.eq(a.duration_days, 30, 'backfill: días del vigente (fin inclusivo)');
+  PERFORM th.eq(a.purchased_at, '2026-10-28'::date, 'backfill: compra = creación');
+  PERFORM th.eq(a.used_sessions, 5, 'backfill: sesiones intactas');
+  PERFORM th.eq(a.start_date, '2026-11-01'::date, 'backfill: inicio intacto');
+  PERFORM th.eq(b.duration_days, 31, 'backfill: días del vencido');
+  PERFORM th.eq(b.status, 'expired', 'backfill: estado intacto');
+  RAISE NOTICE 'ok: backfill de programas existentes';
+END $$;
+
 -- ------------------------------------------------------------
 
 BEGIN;
@@ -459,36 +481,73 @@ BEGIN
 END $$;
 
 -- ------------------------------------------------------------
--- Concurrencia: dos reservas a la vez descuentan dos sesiones
+-- Concurrencia: dos reservas del mismo cliente a la vez.
+-- A reserva y mantiene abierta su transacción; B intenta mientras tanto.
+-- Necesita datos confirmados, así que no va en una transacción.
 -- ------------------------------------------------------------
 
-CREATE TABLE th.concurrency (client_id UUID, plan_id UUID);
-INSERT INTO th.concurrency
-SELECT c, th.pending_plan(c) FROM (SELECT th.new_client() AS c) s;
+CREATE OR REPLACE FUNCTION th.race(p_client UUID) RETURNS VOID
+LANGUAGE plpgsql AS $$
+DECLARE
+  -- Conexión local al mismo servidor (socket y puerto del propio Postgres)
+  conn  TEXT := format('dbname=%s user=%s port=%s host=%s',
+                       current_database(), current_user, current_setting('port'),
+                       split_part(current_setting('unix_socket_directories'), ',', 1));
+  as_backend TEXT := $s$SET request.jwt.claims TO '{"role": "service_role"}'$s$;
+  n     INT;
+BEGIN
+  PERFORM dblink_connect('a', conn);
+  PERFORM dblink_connect('b', conn);
+  PERFORM dblink_exec('a', as_backend);
+  PERFORM dblink_exec('b', as_backend);
+
+  PERFORM dblink_exec('a', 'BEGIN');
+  PERFORM * FROM dblink('a', format('SELECT (th.book(%L, %L, %L)).id', p_client, th.today() + 3, '09:00')) AS t(id UUID);
+  PERFORM dblink_send_query('b', format('SELECT (th.book(%L, %L, %L)).id', p_client, th.today() + 3, '11:00'));
+  PERFORM pg_sleep(0.5);
+  PERFORM dblink_exec('a', 'COMMIT');
+  -- Si B falla, dblink_get_result lanza el error aquí
+  SELECT count(*) INTO n FROM dblink_get_result('b') AS t(id UUID);
+
+  PERFORM dblink_disconnect('a');
+  PERFORM dblink_disconnect('b');
+  PERFORM th.eq(n, 1, 'la reserva concurrente se crea');
+END $$;
+
+-- Datos confirmados para que los vean las otras conexiones
+CREATE TABLE th.race_fixture (name TEXT PRIMARY KEY, client_id UUID, plan_id UUID);
+INSERT INTO th.race_fixture
+SELECT 'twelve', c, th.pending_plan(c) FROM (SELECT th.new_client() AS c) s;
+INSERT INTO th.race_fixture
+SELECT 'one', c, th.pending_plan(c, 'monthly', 1) FROM (SELECT th.new_client() AS c) s;
 
 DO $$
 DECLARE
   c    UUID;
   plan UUID;
-  conn TEXT := format('dbname=%s', current_database());
   n    INT;
 BEGIN
-  SELECT client_id, plan_id INTO c, plan FROM th.concurrency;
-
-  PERFORM dblink_connect('a', conn);
-  PERFORM dblink_connect('b', conn);
-  -- A reserva y mantiene abierta su transacción; B intenta a la vez
-  PERFORM dblink_exec('a', 'BEGIN');
-  PERFORM dblink_exec('a', format('SELECT th.book(%L, %L, %L)', c, th.today() + 3, '09:00'));
-  PERFORM dblink_send_query('b', format('SELECT th.book(%L, %L, %L)', c, th.today() + 3, '11:00'));
-  PERFORM pg_sleep(0.5);
-  PERFORM dblink_exec('a', 'COMMIT');
-  SELECT count(*) INTO n FROM dblink_get_result('b') AS t(r TEXT);
-  PERFORM dblink_disconnect('a');
-  PERFORM dblink_disconnect('b');
-
+  SELECT client_id, plan_id INTO c, plan FROM th.race_fixture WHERE name = 'twelve';
+  PERFORM th.race(c);
   PERFORM th.eq((th.program(plan)).used_sessions, 2, 'dos reservas simultáneas descuentan dos');
   SELECT count(*) INTO n FROM public.bookings WHERE program_id = plan;
   PERFORM th.eq(n, 2, 'ambas reservas guardan el plan');
-  RAISE NOTICE 'ok: concurrencia';
+  RAISE NOTICE 'ok: concurrencia, dos sesiones';
+END $$;
+
+DO $$
+DECLARE
+  c    UUID;
+  plan UUID;
+  n    INT;
+BEGIN
+  -- Con una sola sesión, solo una de las dos reservas la consume
+  SELECT client_id, plan_id INTO c, plan FROM th.race_fixture WHERE name = 'one';
+  PERFORM th.race(c);
+  PERFORM th.eq((th.program(plan)).used_sessions, 1, 'la última sesión se consume una sola vez');
+  SELECT count(*) INTO n FROM public.bookings WHERE program_id = plan;
+  PERFORM th.eq(n, 1, 'solo una reserva guarda el plan');
+  SELECT count(*) INTO n FROM public.bookings WHERE client_id = c AND program_id IS NULL;
+  PERFORM th.eq(n, 1, 'la otra queda sin plan, como hoy');
+  RAISE NOTICE 'ok: concurrencia, última sesión';
 END $$;

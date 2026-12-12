@@ -5,7 +5,7 @@
 #   TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:db
 #
 # Crea una base temporal, aplica supabase/tests/bootstrap.sql, todas las
-# migraciones en orden y luego cada supabase/tests/*.test.sql. Un test falla
+# migraciones en orden (cada una en su transacción, como `supabase db push`) y luego cada supabase/tests/*.test.sql. Un test falla
 # lanzando una excepción (ASSERT o RAISE), lo que detiene psql con error.
 # Al terminar borra la base temporal. Nunca apuntar a producción.
 set -euo pipefail
@@ -30,8 +30,14 @@ PY
 
 "${PSQL[@]}" "$TARGET" -f "$ROOT/supabase/tests/bootstrap.sql"
 
+# supabase/tests/before/<migración>.sql, si existe, carga datos previos a esa
+# migración (p. ej. filas como las de producción para probar un backfill).
 for f in "$ROOT"/supabase/migrations/*.sql; do
-  "${PSQL[@]}" "$TARGET" -f "$f"
+  before="$ROOT/supabase/tests/before/$(basename "$f")"
+  if [ -f "$before" ]; then
+    "${PSQL[@]}" "$TARGET" -f "$before"
+  fi
+  "${PSQL[@]}" "$TARGET" --single-transaction -f "$f"
 done
 echo "Migraciones aplicadas"
 
