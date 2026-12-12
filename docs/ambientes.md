@@ -95,21 +95,27 @@ producción). Guarda la clave de la base en tu gestor de contraseñas.
 
 ### 2.2 Configuración que no viaja en las migraciones
 
-Copia de producción a staging, en el panel de cada proyecto:
+Las URLs de Auth y el inicio de sesión con Google de staging **viven en el repo**: el bloque
+`[remotes.staging]` de `supabase/config.toml`, que **Supabase Staging Deploy** aplica en cada despliegue (ver
+[Configuración por código](#configuración-por-código)). No los copies en el panel: lo que cambies ahí a mano se
+pierde en el siguiente despliegue.
 
-- **Authentication → URL Configuration**
-  - Site URL: la URL de la preview de la rama `staging` en Vercel.
-  - Redirect URLs: `https://nivel-ui-*-ricardocastillejo-2326s-projects.vercel.app/**` y
-    `http://localhost:3000/**`. La app vuelve a `/auth/callback` del mismo origen.
-- **Authentication → Sign In / Providers → Google:** en Google Cloud agrega la URL de callback de
-  staging (`https://<ref-staging>.supabase.co/auth/v1/callback`) al cliente OAuth, o crea uno nuevo, y
-  pega su Client ID y Client Secret en staging.
-- **Authentication → Emails / SMTP:** mismas opciones de confirmación que producción.
+Lo que sí haces tú:
+
+- **Google Cloud → Credentials:** crea un cliente OAuth para staging (o agrega a uno existente) con la URL de
+  callback `https://<ref-staging>.supabase.co/auth/v1/callback`. Su Client ID y Client Secret van como secretos
+  de GitHub en 2.4, no en el repo ni en el panel.
+- **Authentication → Emails / SMTP:** staging usa el correo integrado de Supabase; no hace falta SMTP propio.
 - **Edge Functions → Secrets:** mismo valor de `BOOKINGS_REQUIRE_PLAN` que producción:
 
   ```bash
   supabase secrets set BOOKINGS_REQUIRE_PLAN=<mismo valor que producción> --project-ref <ref-staging>
   ```
+
+El despliegue también aplica a staging la base de `config.toml` (la que usa el entorno local): contraseña de 6
+caracteres como mínimo, registro abierto, sin confirmación de correo y sesión de 1 hora. Si producción usa otros
+valores, compáralos con [Producción: traer y comparar](#producción-traer-y-comparar) y decide si staging debe
+igualarlos.
 
 ### 2.3 Token para CI
 
@@ -124,6 +130,8 @@ pública), crea uno limitado a `nivel-staging`. Si no, uno clásico de la cuenta
    - `STAGING_SUPABASE_ACCESS_TOKEN` — el token de 2.3.
    - `STAGING_SUPABASE_PROJECT_ID` — el ref de `nivel-staging`.
    - `STAGING_SUPABASE_DB_PASSWORD` — la clave de la base de 2.1.
+   - `STAGING_GOOGLE_CLIENT_ID` — Client ID del cliente OAuth de 2.2.
+   - `STAGING_GOOGLE_CLIENT_SECRET` — Client Secret de ese cliente.
 3. Settings → Secrets and variables → Actions → **Variables** → New repository variable
    `PRODUCTION_SUPABASE_PROJECT_ID` = `bmnlxwgftqrbifycrrsz`. El guardia la usa para negarse a desplegar a
    producción desde staging. `SUPABASE_PROJECT_ID` (el secreto de producción) también se compara si es visible.
@@ -141,8 +149,9 @@ apagado** y no despliega nada. Es lo esperado.
 
 1. Settings → Secrets and variables → Actions → Variables → `STAGING_ENABLED` = `true`.
 2. Actions → **Supabase Staging Deploy** → Run workflow → rama `staging`.
-3. El workflow valida, corre el guardia, aplica las migraciones y despliega `bookings`, en ese orden. Si falta
-   un secreto o el ref es el de producción, falla con el nombre de lo que falta.
+3. El workflow valida, corre el guardia, aplica la configuración de `config.toml`, aplica las migraciones y
+   despliega `bookings`, en ese orden. Si falta un secreto (también los de Google) o el ref es el de producción,
+   falla con el nombre de lo que falta, antes de cambiar nada.
 
 Para apagarlo de nuevo, borra `STAGING_ENABLED` o ponla en `false`.
 
@@ -197,6 +206,39 @@ no se separen:
 ```bash
 git checkout staging && git pull && git merge origin/main && git push
 ```
+
+### Configuración por código
+
+`supabase/config.toml` declara los ajustes de Supabase (Auth, API, almacenamiento):
+
+- **La base** (arriba del archivo) es la del entorno local y las pruebas E2E.
+- **`[remotes.staging]`** cambia solo lo propio de staging: URL del sitio, URLs de retorno y Google. Su
+  `project_id` es un marcador; el workflow de staging pasa el ref real con `SUPABASE_REMOTES_STAGING_PROJECT_ID`.
+  Los secretos van como `env(STAGING_...)` y viven en el ambiente `staging` de GitHub.
+- **Producción no tiene bloque** y ningún workflow le aplica configuración.
+
+Para cambiar un ajuste de staging, edita `config.toml` y sigue el **cambio normal**. `supabase config push`
+aplica solo lo que el archivo declara; lo demás queda como está en el panel.
+
+Cualquier cambio en `config.toml` dispara también **Supabase Functions Deploy** en producción al integrar en
+`main`: vuelve a desplegar la misma función `bookings`, sin cambiar ajustes de producción. Revisa que esa corrida
+termine bien.
+
+### Producción: traer y comparar
+
+Solo en tu computadora, con la cuenta donde está producción (`supabase login`). Ninguno de estos comandos
+cambia producción:
+
+```bash
+# Diferencias entre config.toml y producción (solo lectura).
+supabase config diff --remote bmnlxwgftqrbifycrrsz
+
+# Lo que se escribiría en config.toml, sin escribirlo.
+supabase config pull --remote bmnlxwgftqrbifycrrsz --dry-run
+```
+
+No subas al repo lo que traigas de producción: el repo es público. Y nunca corras
+`supabase config push --remote bmnlxwgftqrbifycrrsz`: aplicaría a producción los valores locales de la base.
 
 ### Staging pausado
 

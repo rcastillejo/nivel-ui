@@ -1,7 +1,7 @@
 # Ambientes de staging y producción en una cuenta de Supabase para Nivel
 
 ## Problem
-Ricardo, el único que despliega Nivel, no tiene dónde probar cambios de base de datos ni de la función de reservas antes de que lleguen a los clientes: cada migración y cada cambio de la función se aplican directamente al proyecto de producción al integrar en `main`. La cuenta actual de Supabase ya tiene sus dos proyectos gratuitos activos y Ricardo no quiere pausar ninguno, así que hoy no puede crear un segundo proyecto. Si no se resuelve, cada cambio de datos sigue probándose por primera vez con los clientes reales (Diego, JP y sus alumnos).
+Ricardo, el único que despliega Nivel, no tiene dónde probar cambios de base de datos ni de la función de reservas antes de que lleguen a los clientes: cada migración y cada cambio de la función se aplican directamente al proyecto de producción al integrar en `main`. La cuenta actual de Supabase ya tiene sus dos proyectos gratuitos activos y Ricardo no quiere pausar ninguno, así que hoy no puede crear un segundo proyecto. Si no se resuelve, cada cambio de datos sigue probándose por primera vez con los clientes reales (Diego, JP y sus alumnos). Además, con dos proyectos la configuración que no está en las migraciones (inicio de sesión, direcciones de retorno, Google, correos) se copia a mano en el panel de cada uno y puede desalinearse sin que nadie lo note.
 
 ## Evidence
 - Los flujos de despliegue de migraciones y de la función de reservas apuntan solo al proyecto de producción y corren en cada integración a `main`.
@@ -10,6 +10,12 @@ Ricardo, el único que despliega Nivel, no tiene dónde probar cambios de base d
 - El ajuste del flag de planes obligatorios en producción sigue pendiente porque no hay dónde probarlo antes.
 - Pedido de Ricardo (2026-12-12): "Opto por la alternativa A pero sin pausar los proyectos existentes. Evalúa la creación de otra cuenta enfocada en Nivel y con ello contar con 2 proyectos: staging y production."
 - Revisión de arquitecto (2026-12-12): el despliegue de la función también se dispara al cambiar la configuración local de Supabase o el archivo de dependencias; sin variables de Supabase la app pasa sin aviso a modo local; los datos de prueba del repo crean usuarios con una contraseña conocida.
+- Pedido de Ricardo (2026-12-12): "Existe mecanismos para manejar los ambientes y configuraciones por codigo (IaaC)?"; tras la evaluación eligió "Agregar hito" para la configuración de Supabase por ambiente.
+- La configuración de Supabase del repo solo tiene valores locales (dirección del sitio en la máquina local, sin ajustes por ambiente); la guía de migración pide configurar a mano el inicio de sesión, Google y correos del proyecto de staging.
+- Supabase ofrece configuración como código nativa (comparar, traer y aplicar ajustes de un proyecto alojado desde la configuración del repo), sin costo ni estado externo; no maneja cómputo, dominios ni versión de la base.
+- El repositorio es público, por lo que los registros de GitHub Actions son visibles para cualquiera.
+- Prueba con la herramienta de Supabase 3.1.0, la versión fijada en CI (2026-12-12): un bloque por ambiente cuyo identificador no tiene el formato válido rompe la carga de la configuración en todos los comandos, también en los de producción y en el arranque local; un identificador escrito como referencia a variable pasa la validación pero no se usa para elegir el bloque, y la herramienta aplica entonces los valores generales; el bloque se elige bien cuando su identificador llega por la variable de entorno propia de ese bloque. Al aplicar, solo se envían los ajustes que el archivo declara, y la comparación no muestra secretos.
+- Revisión de arquitecto (2026-12-12, hito 5): los flujos de producción también cargan esta configuración, así que un bloque de producción cambiaría su despliegue; aplicar a staging con los valores generales lo dejaría con la dirección local; traer los ajustes de producción los escribiría en un archivo de un repo público.
 - Assumption — que las previews de Vercel usan hoy la base de producción; needs validation via revisión de variables del proyecto en Vercel (sin acceso de lectura).
 
 ## Users
@@ -27,6 +33,8 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 | Migraciones y despliegues de la función de reservas que pasan por staging antes de producción | 100% desde la activación | Historial de ejecuciones de staging frente a producción |
 | Pasos manuales de Ricardo documentados para la migración de cuenta | 100% con orden y verificación | Revisión de la guía de migración |
 | Datos y usuarios de producción conservados tras mover el proyecto | Sin pérdida | Conteo de usuarios y reservas antes y después |
+| Ajustes de inicio de sesión, retorno y correos de staging configurados a mano en el panel | 0 (los secretos se cargan aparte) | Ejecución del flujo de staging y guía |
+| Ajustes de producción cambiados por el hito de configuración como código | 0 | Comparación de ajustes de producción antes y después de integrar |
 
 ## Scope
 **MVP** — El repositorio queda listo para un ambiente de staging, con una guía paso a paso para que Ricardo cree la cuenta dedicada, active staging y, después, mueva producción con el mínimo cambio. Requisitos del MVP:
@@ -37,6 +45,12 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 - Staging replica la configuración que no está en las migraciones (inicio de sesión, direcciones de retorno, proveedor de Google, correos, secretos de la función como el flag de planes obligatorios) y se comprueba, solo leyendo, que el esquema de producción coincide con las migraciones.
 - Staging usa datos de prueba sin credenciales publicadas en el repo, y la carga de datos de prueba no puede apuntarse a producción.
 - La decisión queda registrada como decisión de arquitectura y en la guía de desarrollo, porque cambia el modelo vigente de "integrar en main despliega a producción".
+- La configuración de Supabase de staging vive en el repo y el despliegue de staging la aplica; los secretos aparecen solo como referencias, nunca como valores.
+- Para producción hay un camino documentado para traer sus ajustes actuales y compararlos en la máquina de Ricardo, sin integrarlos; este hito no aplica ajustes a producción, no agrega un bloque de producción y no publica sus valores en el repo ni en registros públicos.
+- Si el bloque de staging no se puede elegir para el proyecto de staging, o falta cualquier secreto que referencia, el despliegue de staging falla antes de aplicar nada.
+- El arranque local, las pruebas E2E y los despliegues de producción siguen funcionando sin variables nuevas.
+- Un chequeo sin credenciales en CI limita qué ajustes puede llevar un bloque por ambiente y exige que los secretos vayan solo como referencias.
+- Queda documentado que integrar un cambio en la configuración de Supabase vuelve a desplegar la función de reservas en producción, y que los cambios hechos a mano en el panel de staging se pierden en el siguiente despliegue.
 
 **Out of scope**
 - Crear la cuenta, la organización o los proyectos de Supabase, y ejecutar la transferencia — son pasos de Ricardo.
@@ -46,6 +60,11 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 - Pausar o mover expense-ingest u otros proyectos existentes — pedido explícito de Ricardo.
 - Pruebas E2E con Supabase local en CI — las lleva otro trabajo.
 - Cambios de funcionalidad de la app.
+- Aplicar ajustes a producción desde CI — queda para cuando Ricardo traiga y revise los ajustes actuales de producción.
+- Terraform u otra herramienta con estado externo para crear proyectos o manejar variables de Vercel y GitHub — son pocas, se configuran una vez y sumarían otra cuenta.
+- Ajustes que la configuración nativa de Supabase no maneja (tamaño de cómputo, dominios propios, versión de la base).
+- Secretos de la función de reservas (como el flag de planes obligatorios) y correo propio de staging — siguen como pasos de la guía; staging usa el correo integrado de Supabase.
+- Cambiar la versión de la herramienta de Supabase en CI — es un cambio a producción y no hace falta: la 3.1.0 ya compara y aplica ajustes.
 
 ## Delivery Milestones
 <!-- Status: pending | in-progress | complete -->
@@ -56,6 +75,7 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 | 2 | Guía de migración y decisión registrada | Ricardo tiene en el repo los pasos en orden, con verificación en cada uno, para crear la cuenta, activar staging y mover producción; la decisión de ambientes queda registrada | complete | [ambientes-staging-produccion-hito-2.plan.md](../plans/ambientes-staging-produccion-hito-2.plan.md) |
 | 3 | Staging activo en la cuenta de Nivel | Tras los pasos de Ricardo, staging vive en la cuenta nueva con producción aún donde está, y la primera migración se revisa en staging antes de producción | pending (depende de Ricardo) | — |
 | 4 | Producción en la cuenta de Nivel | Con las preguntas sobre la transferencia resueltas y un respaldo hecho, producción se mueve conservando dirección, llaves, datos e inicio de sesión con Google | pending (opcional, depende de Ricardo) | — |
+| 5 | Configuración de Supabase por ambiente en el repo | Los ajustes de staging viven en el repo y se aplican al desplegar staging; producción tiene un camino para traer y comparar sus ajustes sin que cambien | complete | [ambientes-staging-produccion-hito-5.plan.md](../plans/ambientes-staging-produccion-hito-5.plan.md) |
 
 ## Open Questions
 - [ ] ¿Supabase permite transferir un proyecto fuera de una organización administrada por Vercel Marketplace? TBD — needs validation via intento en el panel de Supabase o soporte.
@@ -65,6 +85,11 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 - [ ] ¿La cuenta actual de Ricardo entra a la nueva organización como Developer, para no sumar al límite gratuito? TBD — needs validation via Ricardo.
 - [ ] ¿El esquema de producción coincide hoy con las migraciones del repo? La decisión de arquitectura anterior indicaba crear el esquema desde el panel. TBD — needs validation via comparación de solo lectura.
 - [ ] Un proyecto gratuito se pausa tras 7 días sin actividad; ¿es aceptable para staging? Supuesto: sí, se reactiva al usarlo.
+- [x] ¿El identificador del bloque de staging admite una referencia a variable? No para elegir el bloque; sí llega por la variable de entorno propia del bloque (probado con 3.1.0).
+- [x] ¿Cómo se combinan los bloques con los valores generales? El bloque elegido se aplica encima de los generales (código fuente de la herramienta).
+- [x] ¿La 3.1.0 compara y aplica ajustes? Sí (probado).
+- [ ] ¿Qué envía la herramienta al aplicar si un secreto referenciado no está definido? TBD — needs validation via prueba contra un proyecto real; mitigado con el requisito de fallar antes si falta.
+- [ ] ¿Los ajustes de producción que hoy difieren de los valores generales (largo de contraseña, confirmación de correo, vencimiento de sesión) deben copiarse a staging? TBD — needs validation via comparación local de Ricardo.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -77,6 +102,11 @@ We'll know we're right when **la siguiente migración se aplica y revisa en stag
 | Staging da falsa confianza porque su configuración difiere de producción | Media | Medio | Requisito de paridad de configuración y comprobación del esquema |
 | Datos de prueba con credenciales conocidas quedan expuestos en un proyecto accesible desde internet | Alta | Alto | Requisito de datos de prueba sin credenciales publicadas |
 | La credencial de CI deja de tener permisos tras el cambio de cuenta | Media | Medio | Incluido en la guía de migración |
+| Aplicar la configuración del repo a producción reemplaza sus ajustes de inicio de sesión con valores locales | Media | Alto | El hito 5 no aplica nada a producción; traer y revisar sus ajustes antes de cualquier aplicación |
+| Cambiar la configuración de Supabase del repo vuelve a desplegar la función de reservas en producción | Alta | Bajo | Es la misma función sin cambios; verificar que el despliegue termina bien |
+| Ajustes de producción quedan visibles en registros públicos de CI | Media | Medio | No traer ni imprimir ajustes de producción desde CI; compararlos fuera de CI |
+| Un bloque por ambiente mal formado rompe los despliegues de producción y el arranque local | Media | Alto | Identificador siempre con formato válido y chequeo en CI antes de integrar |
+| Staging recibe los valores locales porque el bloque no se eligió | Media | Medio | El despliegue de staging falla si el bloque no corresponde al proyecto |
 
 ---
 *Status: DRAFT — requirements only. Implementation planning pending via /plan.*

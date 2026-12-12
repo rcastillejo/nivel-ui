@@ -12,6 +12,8 @@ name: Supabase Staging Deploy
 #   STAGING_SUPABASE_ACCESS_TOKEN  — token de la cuenta de Supabase de Nivel
 #   STAGING_SUPABASE_PROJECT_ID    — ref del proyecto de staging
 #   STAGING_SUPABASE_DB_PASSWORD   — clave de la base de staging
+#   STAGING_GOOGLE_CLIENT_ID       — cliente OAuth de Google para staging
+#   STAGING_GOOGLE_CLIENT_SECRET   — secreto de ese cliente
 # Variable de repositorio:
 #   PRODUCTION_SUPABASE_PROJECT_ID — ref de producción; el guardia
 #                                    (scripts/staging-guard.sh) se niega a desplegar ahí
@@ -58,18 +60,32 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Guardia de staging
-        run: bash scripts/staging-guard.sh --need-db-password
+        run: bash scripts/staging-guard.sh --need-db-password --check-config
         env:
           STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
           STAGING_SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           STAGING_SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_SUPABASE_DB_PASSWORD }}
           PRODUCTION_SUPABASE_PROJECT_ID: ${{ vars.PRODUCTION_SUPABASE_PROJECT_ID }}
           SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_REMOTES_STAGING_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
+          STAGING_GOOGLE_CLIENT_ID: ${{ secrets.STAGING_GOOGLE_CLIENT_ID }}
+          STAGING_GOOGLE_CLIENT_SECRET: ${{ secrets.STAGING_GOOGLE_CLIENT_SECRET }}
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: 3.1.0
+
+      # Aplica a staging los ajustes de supabase/config.toml: la base más el bloque
+      # [remotes.staging]. Lo que el archivo no declara queda como está en el panel.
+      # Producción no tiene este paso.
+      - name: Aplicar configuración de staging
+        run: supabase config push --remote ${{ secrets.STAGING_SUPABASE_PROJECT_ID }} --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_REMOTES_STAGING_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
+          STAGING_GOOGLE_CLIENT_ID: ${{ secrets.STAGING_GOOGLE_CLIENT_ID }}
+          STAGING_GOOGLE_CLIENT_SECRET: ${{ secrets.STAGING_GOOGLE_CLIENT_SECRET }}
 
       - name: Link project
         run: supabase link --project-ref ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}

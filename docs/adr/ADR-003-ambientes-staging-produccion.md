@@ -38,8 +38,9 @@ quiere pausar ninguno ni pagar un plan.
 
 ### Negativas / Trade-offs
 - Nada impide técnicamente integrar en `main` sin pasar por `staging`: depende de seguir el flujo.
-- La configuración que no está en migraciones (Auth, Google, SMTP, secretos de la función) se copia a mano
-  entre proyectos y puede desalinearse.
+- Los secretos de la función y el SMTP se configuran a mano en cada proyecto y pueden desalinearse. Los ajustes
+  de Auth de staging viven en `supabase/config.toml` (bloque `[remotes.staging]`); los de producción siguen en
+  su panel, comparables en local con `supabase config diff`.
 - Un proyecto gratuito se pausa tras 7 días sin uso; staging hay que reactivarlo a veces.
 - Dos cuentas de Supabase que administrar.
 
@@ -76,3 +77,6 @@ quiere pausar ninguno ni pagar un plan.
 
 - Guía paso a paso: [`docs/ambientes.md`](../ambientes.md).
 - Workflow: `.github/workflows/supabase-staging.yml`; guardia: `scripts/staging-guard.sh`.
+- Configuración por código: bloque `[remotes.staging]` de `supabase/config.toml`, aplicado con
+  `supabase config push` en el workflow de staging tras `staging-guard.sh --check-config`. Producción no tiene
+  bloque ni paso de configuración.
