@@ -381,3 +381,70 @@ describe('Freezing en modo local (hito 4)', () => {
     });
   });
 });
+
+describe('Plan dúo en modo local (hito 5)', () => {
+  const duo = () => createPlan({ name: 'Mensual dúo · 12 sesiones', isDuo: true, companionName: 'Ana' });
+
+  const strictCommands = () =>
+    new LocalBookingCommands(
+      new BookingCommandsModel(new BookingModel(service), new ProgramModel(service), { requirePlan: true }),
+      () => CLIENT
+    );
+
+  it('una reserva en el gym con el plan dúo queda marcada como dúo y descuenta una sola sesión', async () => {
+    const current = await duo();
+
+    const booking = await book(weekday(2));
+
+    expect(booking).toMatchObject({ programId: current.id, isDuo: true });
+    expect((await service.bookings.getById(booking.id))?.isDuo).toBe(true);
+    expect(await plan(current.id)).toMatchObject({ status: 'active', usedSessions: 1 });
+  });
+
+  it('una reserva con un plan personal no es dúo', async () => {
+    await createPlan();
+
+    const booking = await book(weekday(2));
+
+    expect(booking.isDuo).toBeUndefined();
+  });
+
+  it('con bloqueo, el plan dúo no sirve para el gabinete', async () => {
+    const current = await duo();
+
+    await expect(
+      strictCommands().create({ trainerId: 'trainer1', date: weekday(2), time: '09:00', zone: 'gabinete', timeZone })
+    ).rejects.toMatchObject({ name: 'BookingPlanRequiredError', reason: 'gym_only' });
+    expect(await plan(current.id)).toMatchObject({ status: 'pending', usedSessions: 0 });
+  });
+
+  it('sin bloqueo, la reserva en el gabinete queda sin plan', async () => {
+    const current = await duo();
+
+    const booking = await commands.create({ trainerId: 'trainer1', date: weekday(2), time: '09:00', zone: 'gabinete', timeZone });
+
+    expect(booking.programId).toBeNull();
+    expect(booking.isDuo).toBeUndefined();
+    expect(await plan(current.id)).toMatchObject({ usedSessions: 0 });
+  });
+
+  it('una cita dúo se reprograma dentro del gym, sigue siendo dúo, y no pasa al gabinete', async () => {
+    await duo();
+    const booking = await book(weekday(2));
+
+    const moved = await commands.reschedule({ bookingId: booking.id, trainerId: 'trainer1', date: weekday(3), time: '10:00', zone: 'gym', timeZone });
+    expect(moved.isDuo).toBe(true);
+
+    await expect(
+      commands.reschedule({ bookingId: booking.id, trainerId: 'trainer1', date: weekday(4), time: '10:00', zone: 'gabinete', timeZone })
+    ).rejects.toMatchObject({ name: 'BookingPlanRequiredError', reason: 'gym_only' });
+    expect((await service.bookings.getById(booking.id))?.zone).toBe('gym');
+  });
+
+  it('una reserva dúo ocupa 2 cupos del horario', async () => {
+    await duo();
+    const booking = await book(weekday(2));
+
+    expect(await new BookingModel(service).getZoneOccupancy('gym', booking.date, booking.time, 'trainer1')).toBe(2);
+  });
+});

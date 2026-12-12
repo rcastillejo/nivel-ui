@@ -13,12 +13,20 @@ import {
   BookingCapacityError,
   BookingDuplicateError,
   BookingNotFoundError,
+  BookingPlanRequiredError,
   BookingRescheduleNoticeError,
   BookingValidationError,
 } from '../types/errors';
 import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
+import { pickPlanForBooking, planToday, sessionDay } from '../utils/planEligibility';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
+
+/** Cupos que ocupa una reserva: una reserva dúo cubre a dos personas. */
+const seats = (booking: Pick<Booking, 'isDuo'>): number => (booking.isDuo ? 2 : 1);
+
+/** Cupos ocupados por un grupo de reservas. */
+const seatsTaken = (bookings: Booking[]): number => bookings.reduce((total, b) => total + seats(b), 0);
 
 export class BookingModel {
   constructor(private dataService: IDataService) {}
@@ -37,8 +45,8 @@ export class BookingModel {
     // Un cliente no puede tener dos reservas confirmadas en el mismo horario (con cualquier entrenador)
     await this.validateNoDuplicate(booking);
 
-    // Validar capacidad en tiempo real
-    await this.validateCapacity(booking);
+    // Validar capacidad en tiempo real; una reserva que cubre un plan dúo necesita 2 cupos
+    await this.validateCapacity(booking, () => this.isCoveredByDuoPlan(booking, now));
 
     // Una sola operación atómica: guarda la reserva y toma la sesión del plan del cliente
     // (con requirePlan, solo si tiene un plan usable para esa fecha)
@@ -194,10 +202,15 @@ export class BookingModel {
       throw new BookingValidationError('Elige un horario distinto al actual');
     }
 
+    // Una cita dúo solo se mueve dentro del gym (la base lo vuelve a validar al mover)
+    if (booking.isDuo && target.zone !== 'gym') {
+      throw new BookingPlanRequiredError('gym_only');
+    }
+
     // La cita que se mueve no cuenta contra sí misma en disponibilidad, duplicados ni aforo
     await this.checkAvailability(target.trainerId, target.date, target.time, bookingId);
     await this.validateNoDuplicate(destination, bookingId);
-    await this.validateCapacity(destination, bookingId);
+    await this.validateCapacity(destination, async () => booking.isDuo === true, bookingId);
 
     // Operación atómica que también recalcula las fechas del plan: si otra petición la canceló
     // antes, no se reactiva
@@ -240,7 +253,7 @@ export class BookingModel {
                b.time === slot && 
                b.status === 'confirmed'
         );
-        return bookingsForSlot.length < maxCapacity;
+        return seatsTaken(bookingsForSlot) < maxCapacity;
       });
     }
 
@@ -271,7 +284,7 @@ export class BookingModel {
              b.time === slot && 
              b.status === 'confirmed'
       );
-      return bookingsForSlot.length < maxCapacity; // Disponible si hay menos de 10 reservas
+      return seatsTaken(bookingsForSlot) < maxCapacity; // Disponible si quedan cupos (una reserva dúo ocupa 2)
     });
   }
 
@@ -355,7 +368,15 @@ export class BookingModel {
     return ignoreBookingId ? bookings.filter(b => b.id !== ignoreBookingId) : bookings;
   }
 
-  private async validateCapacity(booking: Omit<Booking, 'id'>, ignoreBookingId?: string): Promise<void> {
+  /**
+   * Hay cupo si quedan libres los que necesita la reserva: 1, o 2 si es dúo. `isDuo` solo se
+   * consulta cuando queda un único cupo, para no leer el plan del cliente en cada reserva.
+   */
+  private async validateCapacity(
+    booking: Omit<Booking, 'id'>,
+    isDuo: () => Promise<boolean>,
+    ignoreBookingId?: string
+  ): Promise<void> {
     const existingBookings = await this.getBookingsExcluding(booking.date, ignoreBookingId);
     
     // Filtrar reservas para la misma zona y horario
@@ -368,12 +389,38 @@ export class BookingModel {
     
     // Obtener la capacidad máxima de la zona
     const maxCapacity = ZONE_CONFIG[booking.zone].maxCapacity;
-    const currentOccupancy = sameZoneBookings.length;
+    const currentOccupancy = seatsTaken(sameZoneBookings);
     
     // Si la reserva excede la capacidad, lanzar error específico
     if (currentOccupancy >= maxCapacity) {
       throw new BookingCapacityError(booking.zone, currentOccupancy, maxCapacity);
     }
+    if (maxCapacity - currentOccupancy === 1 && (await isDuo())) {
+      throw new BookingCapacityError(booking.zone, currentOccupancy, maxCapacity);
+    }
+  }
+
+  /**
+   * Si la reserva nueva saldría de un plan dúo, con la misma regla que la base (sin bloqueo:
+   * solo para saber cuántos cupos ocupa). Si el plan no sirve, la reserva cuenta como personal
+   * y la base da el motivo al reservar; un plan dúo nunca cubre el gabinete.
+   */
+  private async isCoveredByDuoPlan(booking: Omit<Booking, 'id'>, now: Date): Promise<boolean> {
+    if (booking.zone !== 'gym') {
+      return false;
+    }
+    const [programs, bookings] = await Promise.all([
+      this.dataService.programs.getByClient(booking.clientId),
+      this.dataService.bookings.getByClient(booking.clientId),
+    ]);
+    let programId: string | null;
+    try {
+      programId = pickPlanForBooking(programs, bookings, booking.clientId, sessionDay(booking), planToday(now), false, booking.zone);
+    } catch {
+      // p. ej. un día congelado: la reserva no se hará y la base dará ese mismo motivo
+      return false;
+    }
+    return programs.some(p => p.id === programId && p.isDuo === true);
   }
 
   async getZoneOccupancy(zone: ZoneType, date: Date, time: string, trainerId?: string): Promise<number> {
@@ -389,7 +436,7 @@ export class BookingModel {
              // Filtrar por trainer SOLO si se especifica
              (!trainerId || b.trainerId === trainerId)
       );
-      return gymBookings.length;
+      return seatsTaken(gymBookings);
     }
 
     // Para GABINETE: capacidad global por horario (ignora trainerId)
@@ -399,7 +446,7 @@ export class BookingModel {
            b.zone === 'gabinete' &&
            b.status === 'confirmed'
     );
-    return gabineteBookings.length;
+    return seatsTaken(gabineteBookings);
   }
 
   async getAllZonesOccupancy(date: Date, time: string, trainerId?: string): Promise<Record<ZoneType, number>> {

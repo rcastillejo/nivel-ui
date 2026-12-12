@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { BookingModel } from '@/core/models/BookingModel'
 import { IDataService } from '@/core/repositories'
-import { Booking, RescheduleTarget, Trainer, ZoneType } from '@/core/types'
+import { Booking, Program, RescheduleTarget, Trainer, ZoneType } from '@/core/types'
 import {
   BookingPlanRequiredError,
   BookingAlreadyCancelledError,
@@ -1268,6 +1268,181 @@ describe('BookingModel', () => {
       await bookingModel.attachProgram('b1', 'program1')
 
       expect(mockBookingRepository.update).toHaveBeenCalledWith('b1', { programId: 'program1' })
+    })
+  })
+})
+
+describe('BookingModel: plan dúo ocupa 2 cupos en el gym (hito 5)', () => {
+  let bookingModel: BookingModel
+  const now = new Date(2026, 10, 10, 6, 0)
+  const day = new Date(2026, 10, 12)
+  const john: Trainer = { id: 'trainer1', userId: 'u1', name: 'John', availableSlots: ['09:00', '10:00'] }
+
+  const newBooking: Omit<Booking, 'id'> = {
+    clientId: 'client1',
+    trainerId: 'trainer1',
+    trainerName: 'Entrenador John',
+    date: day,
+    time: '09:00',
+    duration: 60,
+    zone: 'gym',
+    status: 'confirmed',
+  }
+
+  const taken = (id: string, overrides: Partial<Booking> = {}): Booking => ({
+    ...newBooking,
+    id,
+    clientId: `other-${id}`,
+    ...overrides,
+  })
+
+  // 8 reservas personales y 1 dúo: 10 cupos
+  const fullWithDuo = [...Array.from({ length: 8 }, (_, i) => taken(`b${i}`)), taken('duo', { isDuo: true })]
+  // 7 personales y 1 dúo: 9 cupos, queda 1
+  const oneSeatLeft = [...Array.from({ length: 7 }, (_, i) => taken(`b${i}`)), taken('duo', { isDuo: true })]
+
+  const duoPlan: Program = {
+    id: 'duo-plan',
+    name: 'Mensual dúo · 12 sesiones',
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: null,
+    endDate: null,
+    totalSessions: 12,
+    usedSessions: 0,
+    status: 'pending',
+    planType: 'monthly',
+    durationMonths: 1,
+    durationDays: null,
+    autoDates: true,
+    isDuo: true,
+    companionName: 'Ana',
+  }
+  const personalPlan: Program = { ...duoPlan, id: 'personal-plan', name: 'Mensual · 12 sesiones', isDuo: undefined, companionName: undefined }
+
+  beforeEach(() => {
+    bookingModel = new BookingModel(mockDataService)
+    vi.clearAllMocks()
+    mockTrainerRepository.getById.mockResolvedValue(john)
+    mockTrainerRepository.getSchedule.mockResolvedValue(null)
+    mockBookingRepository.getByClient.mockResolvedValue([])
+    mockBookingRepository.createWithProgram.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new' }))
+    mockProgramRepository.getByClient.mockResolvedValue([])
+  })
+
+  it('una reserva dúo cuenta 2 en la ocupación del gym', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue([taken('a'), taken('duo', { isDuo: true })])
+
+    expect(await bookingModel.getZoneOccupancy('gym', day, '09:00')).toBe(3)
+    expect(await bookingModel.getZoneOccupancy('gym', day, '09:00', 'trainer1')).toBe(3)
+  })
+
+  it('el horario se llena con 10 cupos aunque haya solo 9 reservas', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue(fullWithDuo)
+
+    expect(await bookingModel.getAvailableSlots('trainer1', day)).toEqual(['10:00'])
+  })
+
+  it('no se reserva cuando las reservas guardadas ya ocupan los 10 cupos', async () => {
+    // Primera lectura (horarios libres) vacía; la del aforo ve el horario lleno por el dúo
+    mockBookingRepository.getByDate.mockResolvedValueOnce([]).mockResolvedValue(fullWithDuo)
+
+    await expect(bookingModel.createBooking(newBooking, now)).rejects.toThrow(BookingCapacityError)
+    expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
+  })
+
+  it('con un solo cupo libre, una reserva dúo no entra', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue(oneSeatLeft)
+    mockProgramRepository.getByClient.mockResolvedValue([duoPlan])
+
+    const error = await bookingModel.createBooking(newBooking, now).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(BookingCapacityError)
+    expect((error as BookingCapacityError).current).toBe(9)
+    expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
+  })
+
+  it('con un solo cupo libre, una reserva personal sí entra', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue(oneSeatLeft)
+    mockProgramRepository.getByClient.mockResolvedValue([personalPlan])
+
+    await bookingModel.createBooking(newBooking, now)
+
+    expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(newBooking, { requirePlan: false })
+  })
+
+  it('con un solo cupo libre en el gabinete el plan dúo no cuenta (no cubre esa zona)', async () => {
+    const gabinete = { ...newBooking, zone: 'gabinete' as ZoneType }
+    mockBookingRepository.getByDate.mockResolvedValue([])
+    mockProgramRepository.getByClient.mockResolvedValue([duoPlan])
+
+    await bookingModel.createBooking(gabinete, now)
+
+    expect(mockBookingRepository.createWithProgram).toHaveBeenCalledWith(gabinete, { requirePlan: false })
+  })
+
+  it('si el plan del cliente no se puede usar, el aforo cuenta 1 y la base da el motivo', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue(oneSeatLeft)
+    mockProgramRepository.getByClient.mockResolvedValue([{ ...duoPlan, usedSessions: 12 }])
+
+    await bookingModel.createBooking(newBooking, now)
+
+    expect(mockBookingRepository.createWithProgram).toHaveBeenCalled()
+  })
+
+  it('con cupo de sobra no consulta el plan del cliente', async () => {
+    mockBookingRepository.getByDate.mockResolvedValue([taken('a')])
+
+    await bookingModel.createBooking(newBooking, now)
+
+    expect(mockProgramRepository.getByClient).not.toHaveBeenCalled()
+  })
+
+  describe('reprogramar una cita dúo', () => {
+    const original: Booking = { ...newBooking, id: 'mine', date: new Date(2026, 10, 11), time: '10:00', isDuo: true, programId: 'duo-plan' }
+    const target: RescheduleTarget = {
+      trainerId: 'trainer1',
+      trainerName: 'Entrenador John',
+      date: day,
+      time: '09:00',
+      zone: 'gym',
+      startsAt: new Date(2026, 10, 12, 9, 0),
+      clientTimezone: 'America/Lima',
+    }
+
+    beforeEach(() => {
+      mockBookingRepository.getById.mockResolvedValue(original)
+      mockBookingRepository.getByClient.mockResolvedValue([original])
+      mockBookingRepository.rescheduleWithProgram.mockImplementation(async (_id: string, _c: string, t: RescheduleTarget) => ({ ...original, ...t }))
+    })
+
+    it('necesita 2 cupos libres en el destino', async () => {
+      mockBookingRepository.getByDate.mockResolvedValue(oneSeatLeft)
+
+      await expect(bookingModel.rescheduleBooking('mine', 'client1', target, now)).rejects.toThrow(BookingCapacityError)
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
+    })
+
+    it('no se mueve al gabinete: el dúo es solo para el gym', async () => {
+      mockBookingRepository.getByDate.mockResolvedValue([])
+
+      const error = await bookingModel
+        .rescheduleBooking('mine', 'client1', { ...target, zone: 'gabinete' }, now)
+        .catch((e: unknown) => e)
+
+      expect(error).toBeInstanceOf(BookingPlanRequiredError)
+      expect((error as BookingPlanRequiredError).reason).toBe('gym_only')
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
+    })
+
+    it('con 2 cupos libres se mueve y sigue siendo dúo', async () => {
+      mockBookingRepository.getByDate.mockResolvedValue(oneSeatLeft.slice(1))
+
+      const moved = await bookingModel.rescheduleBooking('mine', 'client1', target, now)
+
+      expect(moved.isDuo).toBe(true)
+      expect(mockProgramRepository.getByClient).not.toHaveBeenCalled()
     })
   })
 })

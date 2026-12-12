@@ -1071,3 +1071,132 @@ describe('ProgramModel: freezing (hito 4)', () => {
     expect(model.currentOrNextFreeze(plan())).toBeNull();
   });
 });
+
+describe('ProgramModel: plan dúo (hito 5)', () => {
+  let model: ProgramModel;
+  const duoPlan = {
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    planType: 'monthly' as const,
+    totalSessions: 12,
+    isDuo: true,
+    companionName: '  Ana Pérez  '
+  };
+
+  beforeEach(() => {
+    model = new ProgramModel(mockDataService);
+    vi.clearAllMocks();
+    mockProgramRepository.getByClient.mockResolvedValue([]);
+    mockProgramRepository.create.mockImplementation(async (p: Omit<Program, 'id'>) => ({ ...p, id: 'new-plan' }));
+  });
+
+  it('registra un dúo mensual con el representante y el nombre del acompañante recortado', async () => {
+    await model.createProgram(duoPlan);
+
+    expect(mockProgramRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ clientIds: ['client1'], planType: 'monthly', isDuo: true, companionName: 'Ana Pérez' })
+    );
+  });
+
+  it('sin nombre usa "Mensual dúo · 12 sesiones"', async () => {
+    await model.createProgram(duoPlan);
+
+    expect(mockProgramRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Mensual dúo · 12 sesiones' })
+    );
+  });
+
+  it('el trimestral también puede ser dúo', async () => {
+    await model.createProgram({ ...duoPlan, planType: 'quarterly', totalSessions: 36 });
+
+    expect(mockProgramRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Trimestral dúo · 36 sesiones', isDuo: true })
+    );
+  });
+
+  it('el acompañante es opcional: vacío no se guarda', async () => {
+    await model.createProgram({ ...duoPlan, companionName: '   ' });
+
+    const created = mockProgramRepository.create.mock.calls[0][0];
+    expect(created.isDuo).toBe(true);
+    expect(created.companionName).toBeUndefined();
+  });
+
+  it('el bimestral y el "Otro" no pueden ser dúo', async () => {
+    await expect(model.createProgram({ ...duoPlan, planType: 'bimonthly' })).rejects.toThrow(
+      'El plan dúo solo puede ser mensual o trimestral'
+    );
+    await expect(model.createProgram({ ...duoPlan, planType: 'custom', durationDays: 30 })).rejects.toThrow(
+      ProgramValidationError
+    );
+    expect(mockProgramRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('un dúo es para un solo cliente registrado', async () => {
+    await expect(model.createProgram({ ...duoPlan, clientIds: ['client1', 'client2'] })).rejects.toThrow(
+      'El plan dúo es para un solo cliente; el acompañante va por nombre'
+    );
+  });
+
+  it('el nombre del acompañante tiene como máximo 80 caracteres', async () => {
+    await expect(model.createProgram({ ...duoPlan, companionName: 'a'.repeat(81) })).rejects.toThrow(
+      'El nombre del acompañante puede tener hasta 80 caracteres'
+    );
+  });
+
+  it('un plan personal ignora el nombre del acompañante', async () => {
+    await model.createProgram({ ...duoPlan, isDuo: false });
+
+    const created = mockProgramRepository.create.mock.calls[0][0];
+    expect(created.isDuo).toBeUndefined();
+    expect(created.companionName).toBeUndefined();
+    expect(created.name).toBe('Mensual · 12 sesiones');
+  });
+
+  describe('renovar un dúo', () => {
+    const current: Program = {
+      id: 'duo1',
+      name: 'Mensual dúo · 12 sesiones',
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      startDate: new Date(2026, 11, 1),
+      endDate: new Date(2026, 11, 31),
+      totalSessions: 12,
+      usedSessions: 10,
+      status: 'active',
+      planType: 'monthly',
+      isDuo: true,
+      companionName: 'Ana'
+    };
+
+    beforeEach(() => {
+      mockProgramRepository.getById.mockResolvedValue(current);
+      mockProgramRepository.getByClient.mockResolvedValue([current]);
+    });
+
+    it('el siguiente plan sigue siendo dúo con el mismo acompañante', async () => {
+      await model.renewProgram('duo1', { planType: 'quarterly', totalSessions: 36 });
+
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isDuo: true, companionName: 'Ana', previousProgramId: 'duo1', name: 'Trimestral dúo · 36 sesiones' })
+      );
+    });
+
+    it('al renovar se puede pasar a un plan personal', async () => {
+      await model.renewProgram('duo1', { planType: 'bimonthly', totalSessions: 16, isDuo: false });
+
+      const created = mockProgramRepository.create.mock.calls[0][0];
+      expect(created.isDuo).toBeUndefined();
+      expect(created.companionName).toBeUndefined();
+    });
+
+    it('al renovar se puede cambiar el nombre del acompañante', async () => {
+      await model.renewProgram('duo1', { planType: 'monthly', totalSessions: 12, companionName: 'Luis' });
+
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ isDuo: true, companionName: 'Luis' })
+      );
+    });
+  });
+});

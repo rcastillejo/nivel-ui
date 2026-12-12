@@ -80,7 +80,7 @@ export class BookingCapacityError extends Error {
 }
 
 /** Motivo por el que una reserva no tiene un plan usable (mismos códigos que la base). */
-export type PlanRequiredReason = 'no_plan' | 'no_sessions' | 'out_of_range' | 'frozen';
+export type PlanRequiredReason = 'no_plan' | 'no_sessions' | 'out_of_range' | 'frozen' | 'gym_only';
 
 /** Periodo del plan, con fechas 'yyyy-MM-dd' inclusivas. */
 export interface PlanWindow {
@@ -102,6 +102,8 @@ function planRequiredMessage(reason: PlanRequiredReason, window?: PlanWindow): s
       return window
         ? `Tu plan está congelado del ${formatPlanDay(window.start)} al ${formatPlanDay(window.end)}. Elige una fecha fuera de ese periodo.`
         : 'Tu plan está congelado en esa fecha. Elige una fecha fuera del congelamiento.';
+    case 'gym_only':
+      return 'Tu plan dúo es solo para entrenamientos en el gym.';
     default:
       return 'Necesitas un plan vigente para reservar. Consulta con tu entrenador.';
   }
