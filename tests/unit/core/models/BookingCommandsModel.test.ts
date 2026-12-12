@@ -66,6 +66,24 @@ describe('BookingCommandsModel', () => {
       expect(passedNow).toBe(now);
     });
 
+    it('does not require a plan by default', async () => {
+      await model.createBooking(input, now);
+
+      expect(mockBookingModel.createBooking.mock.calls[0][2]).toEqual({ requirePlan: false });
+    });
+
+    it('requires a usable plan when built with requirePlan', async () => {
+      const strict = new BookingCommandsModel(
+        mockBookingModel as unknown as BookingModel,
+        mockProgramModel as unknown as ProgramModel,
+        { requirePlan: true }
+      );
+
+      await strict.createBooking(input, now);
+
+      expect(mockBookingModel.createBooking.mock.calls[0][2]).toEqual({ requirePlan: true });
+    });
+
     it('takes the client id from the command input, never from elsewhere', async () => {
       await model.createBooking(input, now);
 
@@ -198,25 +216,28 @@ describe('BookingCommandsModel', () => {
       expect(mockBookingModel.attachProgram).not.toHaveBeenCalled();
     });
 
-    it('recomputes the dates of the plan the booking belongs to, since its first session may have moved', async () => {
-      await model.rescheduleBooking(input, now);
-
-      expect(mockProgramModel.recomputeDates).toHaveBeenCalledWith('program1');
-    });
-
-    it('does not recompute anything when the booking has no plan', async () => {
-      mockBookingModel.rescheduleBooking.mockResolvedValue({ ...moved, programId: null });
-
+    it('leaves the plan dates to the atomic operation: nothing is recomputed here', async () => {
       await model.rescheduleBooking(input, now);
 
       expect(mockProgramModel.recomputeDates).not.toHaveBeenCalled();
     });
 
-    it('does not recompute when the move is rejected', async () => {
-      mockBookingModel.rescheduleBooking.mockRejectedValue(new BookingRescheduleNoticeError('gym', 60));
+    it('does not require a plan by default', async () => {
+      await model.rescheduleBooking(input, now);
 
-      await expect(model.rescheduleBooking(input, now)).rejects.toThrow(BookingRescheduleNoticeError);
-      expect(mockProgramModel.recomputeDates).not.toHaveBeenCalled();
+      expect(mockBookingModel.rescheduleBooking.mock.calls[0][4]).toEqual({ requirePlan: false });
+    });
+
+    it('requires a usable plan when built with requirePlan', async () => {
+      const strict = new BookingCommandsModel(
+        mockBookingModel as unknown as BookingModel,
+        mockProgramModel as unknown as ProgramModel,
+        { requirePlan: true }
+      );
+
+      await strict.rescheduleBooking(input, now);
+
+      expect(mockBookingModel.rescheduleBooking.mock.calls[0][4]).toEqual({ requirePlan: true });
     });
 
     it('rejects an invalid time zone before touching the database', async () => {

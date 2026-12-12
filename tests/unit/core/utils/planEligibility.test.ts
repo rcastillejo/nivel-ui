@@ -1,0 +1,191 @@
+import { describe, it, expect } from 'vitest';
+import { parseISO } from 'date-fns';
+import { Booking, Program } from '@/core/types';
+import { BookingPlanRequiredError } from '@/core/types/errors';
+import { checkPlanForDate, effectiveStatus, pickPlanForBooking } from '@/core/utils/planEligibility';
+
+// Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
+const TODAY = '2026-12-12';
+
+function plan(overrides: Partial<Program> = {}): Program {
+  return {
+    id: 'p1',
+    name: 'Plan',
+    description: '',
+    trainerId: 't1',
+    clientIds: ['c1'],
+    startDate: null,
+    endDate: null,
+    totalSessions: 12,
+    usedSessions: 0,
+    status: 'pending',
+    planType: 'monthly',
+    durationMonths: 1,
+    durationDays: null,
+    autoDates: true,
+    ...overrides,
+  };
+}
+
+function fixed(start: string, end: string, overrides: Partial<Program> = {}): Program {
+  return plan({
+    status: 'active',
+    startDate: parseISO(start),
+    endDate: parseISO(end),
+    planType: 'custom',
+    durationMonths: null,
+    durationDays: null,
+    autoDates: false,
+    ...overrides,
+  });
+}
+
+function booking(day: string, overrides: Partial<Booking> = {}): Booking {
+  return {
+    id: `b-${day}`,
+    clientId: 'c1',
+    trainerId: 't1',
+    trainerName: 'Entrenador Test',
+    date: parseISO(day),
+    time: '10:00',
+    duration: 60,
+    zone: 'gym',
+    status: 'confirmed',
+    // 10:00 en Lima
+    startsAt: new Date(`${day}T15:00:00.000Z`),
+    clientTimezone: 'America/Lima',
+    programId: 'p1',
+    ...overrides,
+  };
+}
+
+describe('checkPlanForDate', () => {
+  it('con fechas fijas acepta del inicio al fin, ambos incluidos', () => {
+    const p = fixed('2026-12-12', '2027-01-10');
+    expect(checkPlanForDate(p, [], '2026-12-12', TODAY)).toEqual({ ok: true });
+    expect(checkPlanForDate(p, [], '2027-01-10', TODAY)).toEqual({ ok: true });
+  });
+
+  it('fuera del periodo fijo devuelve out_of_range con el periodo', () => {
+    const p = fixed('2026-12-12', '2027-01-10');
+    expect(checkPlanForDate(p, [], '2027-01-11', TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+      window: { start: '2026-12-12', end: '2027-01-10' },
+    });
+  });
+
+  it('sin sesiones libres devuelve no_sessions', () => {
+    const p = fixed('2026-12-12', '2027-01-10', { totalSessions: 4, usedSessions: 4 });
+    expect(checkPlanForDate(p, [], '2026-12-15', TODAY)).toEqual({ ok: false, reason: 'no_sessions' });
+  });
+
+  it('con inicio por ocurrir el periodo empieza en la cita más temprana y todas deben caber', () => {
+    const p = plan({ planType: 'custom', durationMonths: null, durationDays: 20, status: 'active',
+      startDate: parseISO('2026-12-17'), endDate: parseISO('2027-01-05'), usedSessions: 2 });
+    const bookings = [booking('2026-12-17'), booking('2027-01-01')];
+
+    expect(checkPlanForDate(p, bookings, '2026-12-13', TODAY)).toEqual({ ok: true });
+    expect(checkPlanForDate(p, bookings, '2026-12-12', TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+      window: { start: '2026-12-12', end: '2026-12-31' },
+    });
+  });
+
+  it('al reprogramar no cuenta la cita que se mueve', () => {
+    const p = plan({ status: 'active', startDate: parseISO('2026-12-14'), endDate: parseISO('2027-01-13'), usedSessions: 1 });
+    const moving = booking('2026-12-14');
+    expect(checkPlanForDate(p, [moving], '2027-02-01', TODAY, moving.id)).toEqual({ ok: true });
+  });
+
+  it('ignora citas canceladas o de otros planes', () => {
+    const p = plan({ planType: 'custom', durationMonths: null, durationDays: 10, status: 'active',
+      startDate: parseISO('2026-12-20'), endDate: parseISO('2026-12-29'), usedSessions: 1 });
+    const bookings = [
+      booking('2026-12-20'),
+      booking('2026-12-14', { id: 'x1', status: 'cancelled' }),
+      booking('2026-12-13', { id: 'x2', programId: 'other' }),
+    ];
+    expect(checkPlanForDate(p, bookings, '2026-12-22', TODAY)).toEqual({ ok: true });
+  });
+});
+
+describe('effectiveStatus', () => {
+  it('un plan activo vence al pasar su fin', () => {
+    expect(effectiveStatus(fixed('2026-11-01', '2026-12-11'), [], TODAY)).toBe('expired');
+    expect(effectiveStatus(fixed('2026-11-12', '2026-12-12'), [], TODAY)).toBe('active');
+  });
+
+  it('vence al agotar sesiones solo si no le quedan citas desde hoy', () => {
+    const p = fixed('2026-12-01', '2026-12-31', { totalSessions: 2, usedSessions: 2 });
+    expect(effectiveStatus(p, [booking('2026-12-12')], TODAY)).toBe('active');
+    expect(effectiveStatus(p, [booking('2026-12-11')], TODAY)).toBe('expired');
+  });
+
+  it('no cambia los planes que no están activos', () => {
+    expect(effectiveStatus(plan(), [], TODAY)).toBe('pending');
+    expect(effectiveStatus(fixed('2026-11-01', '2026-11-30', { status: 'frozen' }), [], TODAY)).toBe('frozen');
+  });
+});
+
+describe('pickPlanForBooking', () => {
+  it('sin bloqueo usa el plan vigente aunque la fecha quede fuera, como hasta hoy', () => {
+    const p = fixed('2026-12-12', '2026-12-20');
+    expect(pickPlanForBooking([p], [], 'c1', '2027-01-15', TODAY, false)).toBe('p1');
+  });
+
+  it('sin bloqueo y sin sesiones reserva sin plan', () => {
+    const p = fixed('2026-12-12', '2026-12-20', { totalSessions: 1, usedSessions: 1 });
+    expect(pickPlanForBooking([p], [booking('2026-12-14')], 'c1', '2026-12-15', TODAY, false)).toBeNull();
+  });
+
+  it('sin bloqueo un plan vencido no descuenta', () => {
+    const p = fixed('2026-11-01', '2026-12-11');
+    expect(pickPlanForBooking([p], [], 'c1', '2026-12-15', TODAY, false)).toBeNull();
+  });
+
+  it('prefiere el vigente; si la fecha no le cabe usa el pendiente', () => {
+    const current = fixed('2026-12-12', '2026-12-20');
+    const next = plan({ id: 'p2' });
+    expect(pickPlanForBooking([next, current], [], 'c1', '2026-12-15', TODAY, true)).toBe('p1');
+    expect(pickPlanForBooking([next, current], [], 'c1', '2026-12-25', TODAY, true)).toBe('p2');
+  });
+
+  it('solo considera los planes del cliente', () => {
+    const other = fixed('2026-12-12', '2026-12-20', { clientIds: ['c9'] });
+    expect(() => pickPlanForBooking([other], [], 'c1', '2026-12-15', TODAY, true)).toThrow(BookingPlanRequiredError);
+  });
+
+  it('con bloqueo y sin plan falla con no_plan', () => {
+    const frozen = fixed('2026-12-01', '2026-12-31', { status: 'frozen' });
+    const error = catchError(() => pickPlanForBooking([frozen], [], 'c1', '2026-12-15', TODAY, true));
+    expect(error.reason).toBe('no_plan');
+    expect(error.message).toBe('Necesitas un plan vigente para reservar. Consulta con tu entrenador.');
+  });
+
+  it('con bloqueo y el plan agotado falla con no_sessions', () => {
+    const used = fixed('2026-12-01', '2026-12-31', { totalSessions: 2, usedSessions: 2 });
+    const error = catchError(() => pickPlanForBooking([used], [], 'c1', '2026-12-15', TODAY, true));
+    expect(error.reason).toBe('no_sessions');
+    expect(error.message).toBe('Ya usaste todas las sesiones de tu plan. Consulta con tu entrenador para renovarlo.');
+  });
+
+  it('con bloqueo y la fecha fuera del periodo falla con out_of_range y las fechas del plan', () => {
+    const p = fixed('2026-12-12', '2027-01-10');
+    const error = catchError(() => pickPlanForBooking([p], [], 'c1', '2027-01-11', TODAY, true));
+    expect(error.reason).toBe('out_of_range');
+    expect(error.window).toEqual({ start: '2026-12-12', end: '2027-01-10' });
+    expect(error.message).toBe('Tu plan está vigente del 12 dic 2026 al 10 ene 2027. Elige una fecha dentro de ese periodo.');
+  });
+});
+
+function catchError(fn: () => unknown): BookingPlanRequiredError {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof BookingPlanRequiredError) return error;
+    throw error;
+  }
+  throw new Error('no falló');
+}

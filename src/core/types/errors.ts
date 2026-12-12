@@ -1,3 +1,5 @@
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { ZoneType, ZONE_CONFIG } from './index';
 
 export class AuthenticationError extends Error {
@@ -74,6 +76,41 @@ export class BookingCapacityError extends Error {
   ) {
     super(`El ${ZONE_CONFIG[zone].name} está lleno (${current}/${max})`);
     this.name = 'BookingCapacityError';
+  }
+}
+
+/** Motivo por el que una reserva no tiene un plan usable (mismos códigos que la base). */
+export type PlanRequiredReason = 'no_plan' | 'no_sessions' | 'out_of_range';
+
+/** Periodo del plan, con fechas 'yyyy-MM-dd' inclusivas. */
+export interface PlanWindow {
+  start: string;
+  end: string;
+}
+
+const formatPlanDay = (day: string): string => format(parseISO(day), 'd MMM yyyy', { locale: es });
+
+function planRequiredMessage(reason: PlanRequiredReason, window?: PlanWindow): string {
+  switch (reason) {
+    case 'no_sessions':
+      return 'Ya usaste todas las sesiones de tu plan. Consulta con tu entrenador para renovarlo.';
+    case 'out_of_range':
+      return window
+        ? `Tu plan está vigente del ${formatPlanDay(window.start)} al ${formatPlanDay(window.end)}. Elige una fecha dentro de ese periodo.`
+        : 'La fecha queda fuera del periodo de tu plan. Elige una fecha dentro de ese periodo.';
+    default:
+      return 'Necesitas un plan vigente para reservar. Consulta con tu entrenador.';
+  }
+}
+
+/** Reservar o reprogramar exige un plan vigente o pendiente, con sesiones y dentro de su periodo. */
+export class BookingPlanRequiredError extends Error {
+  constructor(
+    public reason: PlanRequiredReason,
+    public window?: PlanWindow
+  ) {
+    super(planRequiredMessage(reason, window));
+    this.name = 'BookingPlanRequiredError';
   }
 }
 

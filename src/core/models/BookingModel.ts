@@ -16,14 +16,18 @@ import {
   BookingRescheduleNoticeError,
   BookingValidationError,
 } from '../types/errors';
-import { IDataService } from '../repositories';
+import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
 
 export class BookingModel {
   constructor(private dataService: IDataService) {}
 
-  async createBooking(booking: Omit<Booking, 'id'>, now: Date = new Date()): Promise<Booking> {
+  async createBooking(
+    booking: Omit<Booking, 'id'>,
+    now: Date = new Date(),
+    options: PlanRequirement = {}
+  ): Promise<Booking> {
     // Validaciones de negocio
     this.validateBooking(booking, now);
     
@@ -37,7 +41,8 @@ export class BookingModel {
     await this.validateCapacity(booking);
 
     // Una sola operación atómica: guarda la reserva y toma la sesión del plan del cliente
-    return this.dataService.bookings.createWithProgram(booking);
+    // (con requirePlan, solo si tiene un plan usable para esa fecha)
+    return this.dataService.bookings.createWithProgram(booking, { requirePlan: options.requirePlan ?? false });
   }
 
   async getTrainers(): Promise<Trainer[]> {
@@ -133,8 +138,15 @@ export class BookingModel {
    * Mueve una cita confirmada a otro entrenador, fecha, horario y/o zona en una sola operación.
    * La anticipación se mide contra la cita ORIGINAL; el destino solo debe ser futuro y tener cupo.
    * Se actualiza la misma reserva: conserva su id y su programa, y no consume ni devuelve sesiones.
+   * Con requirePlan la nueva fecha debe caber en el periodo de su plan.
    */
-  async rescheduleBooking(bookingId: string, clientId: string, target: RescheduleTarget, now: Date): Promise<Booking> {
+  async rescheduleBooking(
+    bookingId: string,
+    clientId: string,
+    target: RescheduleTarget,
+    now: Date,
+    options: PlanRequirement = {}
+  ): Promise<Booking> {
     if (!clientId.trim()) {
       throw new BookingValidationError('El cliente es requerido');
     }
@@ -187,22 +199,15 @@ export class BookingModel {
     await this.validateNoDuplicate(destination, bookingId);
     await this.validateCapacity(destination, bookingId);
 
-    // Operación atómica: si otra petición la canceló antes, no se reactiva
-    const changed = await this.dataService.bookings.rescheduleIfConfirmed(bookingId, target);
-    if (!changed) {
+    // Operación atómica que también recalcula las fechas del plan: si otra petición la canceló
+    // antes, no se reactiva
+    const moved = await this.dataService.bookings.rescheduleWithProgram(
+      bookingId, clientId, target, { requirePlan: options.requirePlan ?? false }
+    );
+    if (!moved) {
       throw new BookingAlreadyCancelledError(bookingId);
     }
-
-    return {
-      ...booking,
-      trainerId: target.trainerId,
-      trainerName: target.trainerName,
-      date: target.date,
-      time: target.time,
-      zone: target.zone,
-      startsAt: target.startsAt,
-      clientTimezone: target.clientTimezone,
-    };
+    return moved;
   }
 
   /**
