@@ -136,4 +136,20 @@ describe('TrainerAppointments: citas dúo (hito 5)', () => {
 
     expect(screen.getByText('3/10')).toBeInTheDocument();
   });
+
+  it('expone el aforo del gym de cada hora con un data-testid por fecha y hora', () => {
+    const day = new Date(2026, 11, 15, 12, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(day);
+    try {
+      const duo = makeBooking({ id: 'duo', isDuo: true, time: '10:00', date: day });
+      mockViewModels([duo], [duo]);
+
+      render(<TrainerAppointments />);
+
+      expect(screen.getByTestId('slot-gym-occupancy-2026-12-15-10:00')).toHaveTextContent('2/10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

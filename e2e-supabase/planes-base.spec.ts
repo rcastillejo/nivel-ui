@@ -4,6 +4,7 @@ import { signIn } from './support/auth';
 import { nextBookableLimaDate } from './support/limaDate';
 import { seedTrainerSlot } from './support/schedule';
 import { bookGymSlot } from './support/booking';
+import { createPlanAsTrainer } from './support/plans';
 
 const SLOT_TIME = '10:00';
 
@@ -32,14 +33,7 @@ test.describe('recorrido base de planes', () => {
     const trainerContext = await browser.newContext();
     const trainerPage = await trainerContext.newPage();
     await signIn(trainerPage, t);
-    await trainerPage.getByTestId('tab-programs').click();
-    await trainerPage.getByTestId('select-plan-type').selectOption('monthly');
-    await trainerPage.getByTestId('select-sessions').selectOption('8');
-    const clientBox = trainerPage.getByTestId(`client-checkbox-${c.userId}`);
-    await expect(clientBox, 'el cliente temporal no aparece en el formulario de planes').toBeVisible();
-    await clientBox.check();
-    await trainerPage.getByTestId('btn-submit-program').click();
-    await expect(trainerPage.getByTestId('create-program-success')).toBeVisible();
+    await createPlanAsTrainer(trainerPage, { clientId: c.userId, sessions: '8' });
     await trainerContext.close();
 
     // 2. El cliente ve el plan pendiente de inicio.

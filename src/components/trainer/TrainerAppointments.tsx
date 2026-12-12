@@ -211,7 +211,12 @@ const TrainerAppointments = observer(function TrainerAppointments() {
                         {/* Aforo dual - misma UX que cliente */}
                         <div className="text-center mt-1">
                           <div className="flex justify-center gap-1">
-                            <span className="text-xs">{timeSlot.gymOccupancy || 0}/{ZONE_CONFIG.gym.maxCapacity}</span>
+                            <span
+                              data-testid={`slot-gym-occupancy-${format(day, 'yyyy-MM-dd')}-${timeSlot.time}`}
+                              className="text-xs"
+                            >
+                              {timeSlot.gymOccupancy || 0}/{ZONE_CONFIG.gym.maxCapacity}
+                            </span>
                             <span className="text-xs">/</span>
                             <span className="text-xs">{timeSlot.gabineteOccupancy || 0}/{ZONE_CONFIG.gabinete.maxCapacity}</span>
                           </div>
