@@ -4,7 +4,7 @@ import { signIn } from './support/auth';
 import { nextBookableLimaDate, planTableDate } from './support/limaDate';
 import { seedTrainerSlot } from './support/schedule';
 import { bookGymSlot } from './support/booking';
-import { createPlanAsTrainer } from './support/plans';
+import { createPlanAsTrainer, expectSessionsProgress } from './support/plans';
 
 const SLOT_TIME = '10:00';
 
@@ -55,7 +55,7 @@ test.describe('recorrido de las vistas de Planes', () => {
     const clientPage = await clientContext.newPage();
     await signIn(clientPage, active);
     await bookGymSlot(clientPage, target, t.trainerId as string, SLOT_TIME);
-    await expect(clientPage.getByText('1 / 8', { exact: true })).toBeVisible();
+    await expectSessionsProgress(clientPage, '1 / 8');
     await clientContext.close();
 
     // 3. El entrenador recorre Planes → En curso.

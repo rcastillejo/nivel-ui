@@ -4,7 +4,7 @@ import { signIn } from './support/auth';
 import { limaWeeksAhead, nextBookableLimaDate } from './support/limaDate';
 import { seedTrainerSlot } from './support/schedule';
 import { bookGymSlot, bookSlot } from './support/booking';
-import { createPlanAsTrainer } from './support/plans';
+import { createPlanAsTrainer, expectSessionsProgress } from './support/plans';
 
 const GYM_TIME = '10:00';
 const GABINETE_TIME = '11:00';
@@ -52,12 +52,12 @@ test.describe('recorrido del plan dúo', () => {
     await signIn(page, c);
     await expect(page.getByTestId('client-program-pending')).toBeVisible();
     await bookGymSlot(page, target, trainerId, GYM_TIME);
-    await expect(page.getByText('1 / 8', { exact: true })).toBeVisible();
+    await expectSessionsProgress(page, '1 / 8');
 
     // 3. Reserva otra hora en el gabinete: el plan dúo no se usa allí, Mi Plan no cambia.
     await bookSlot(page, target, trainerId, GABINETE_TIME, 'gabinete');
     await page.reload();
-    await expect(page.getByText('1 / 8', { exact: true }), 'la cita del gabinete descontó una sesión del plan dúo').toBeVisible();
+    await expectSessionsProgress(page, '1 / 8', 'la cita del gabinete descontó una sesión del plan dúo');
     await clientContext.close();
 
     // 4. En Citas del entrenador la hora del gym muestra 2 cupos y la cita lleva la marca dúo.
