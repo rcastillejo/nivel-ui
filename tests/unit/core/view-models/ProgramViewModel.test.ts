@@ -1010,3 +1010,102 @@ describe('ProgramViewModel: plan dúo en el formulario (hito 5)', () => {
     expect(vm.formData.companionName).toBe('');
   });
 });
+
+describe('ProgramViewModel: vistas Plan → Sesiones → Clientes (hito 6)', () => {
+  let vm: ProgramViewModel;
+
+  const plan = (id: string, overrides: Partial<Program> = {}): Program => ({
+    id,
+    name: 'Plan',
+    description: '',
+    trainerId: 't1',
+    clientIds: [`c-${id}`],
+    startDate: null,
+    endDate: null,
+    totalSessions: 8,
+    usedSessions: 1,
+    status: 'active',
+    planType: 'monthly',
+    ...overrides
+  });
+
+  beforeEach(() => {
+    vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel);
+    vi.clearAllMocks();
+    runInAction(() => {
+      vm.programs = [
+        plan('a'),
+        plan('b', { totalSessions: 12 }),
+        plan('c'),
+        plan('d', { isDuo: true, companionName: 'Ana' })
+      ];
+    });
+  });
+
+  it('empieza en la lista de planes con los clientes de cada uno', () => {
+    expect(vm.browsePlan).toBeNull();
+    expect(vm.browseSessions).toBeNull();
+    expect(vm.planSummary.find(s => s.category === 'monthly')?.clientCount).toBe(3);
+    expect(vm.planSummary.find(s => s.category === 'duo-monthly')?.clientCount).toBe(1);
+  });
+
+  it('al abrir un plan muestra sus grupos de sesiones', () => {
+    vm.openPlan('monthly');
+
+    expect(vm.browsePlan).toBe('monthly');
+    expect(vm.browseSessionGroups).toEqual([
+      { totalSessions: 8, clientCount: 2 },
+      { totalSessions: 12, clientCount: 1 }
+    ]);
+  });
+
+  it('al abrir un grupo de sesiones muestra sus clientes', () => {
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+
+    expect(vm.browseSessions).toBe(8);
+    expect(vm.browseClientRows.map(r => r.programId)).toEqual(['a', 'c']);
+  });
+
+  it('volver a las sesiones deja el plan abierto', () => {
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+
+    vm.backToSessions();
+
+    expect(vm.browsePlan).toBe('monthly');
+    expect(vm.browseSessions).toBeNull();
+    expect(vm.browseClientRows).toEqual([]);
+  });
+
+  it('volver a los planes cierra el plan y las sesiones', () => {
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+
+    vm.backToPlans();
+
+    expect(vm.browsePlan).toBeNull();
+    expect(vm.browseSessions).toBeNull();
+    expect(vm.browseSessionGroups).toEqual([]);
+  });
+
+  it('abrir otro plan empieza en sus sesiones', () => {
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+
+    vm.openPlan('duo-monthly');
+
+    expect(vm.browseSessions).toBeNull();
+  });
+
+  it('al recargar los planes la navegación se mantiene y se recalcula', async () => {
+    vm.openPlan('monthly');
+    vm.openSessions(8);
+    mockProgramModel.getProgramsByTrainer.mockResolvedValue([plan('a'), plan('z')]);
+
+    await vm.loadPrograms('t1');
+
+    expect(vm.browsePlan).toBe('monthly');
+    expect(vm.browseClientRows.map(r => r.programId)).toEqual(['a', 'z']);
+  });
+});

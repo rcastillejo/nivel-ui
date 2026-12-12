@@ -2,6 +2,15 @@ import { makeAutoObservable, runInAction } from 'mobx';
 import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
 import { FreezePeriod, PlanType, Program } from '../types';
 import {
+  PlanCategory,
+  PlanClientRow,
+  PlanSummaryItem,
+  SessionGroup,
+  clientRows,
+  sessionGroups,
+  summarizePlans
+} from '../utils/planSummary';
+import {
   ProgramNotFoundError,
   ActiveProgramAlreadyExistsError,
   ProgramValidationError,
@@ -63,6 +72,10 @@ export class ProgramViewModel {
   // Estado de modales
   showSuccessModal = false;
   createdProgram: Program | null = null;
+
+  // Vistas Plan → Sesiones → Clientes: plan y grupo de sesiones abiertos (null = nivel anterior)
+  browsePlan: PlanCategory | null = null;
+  browseSessions: number | null = null;
 
   constructor(private model: ProgramModel) {
     // today depende del reloj, no de observables: no se cachea como computed
@@ -442,6 +455,26 @@ export class ProgramViewModel {
     this.createdProgram = null;
   }
 
+  /** Abre un plan del catálogo y muestra sus grupos de sesiones. */
+  openPlan(category: PlanCategory) {
+    this.browsePlan = category;
+    this.browseSessions = null;
+  }
+
+  /** Abre un grupo de sesiones del plan abierto y muestra sus clientes. */
+  openSessions(totalSessions: number) {
+    this.browseSessions = totalSessions;
+  }
+
+  backToSessions() {
+    this.browseSessions = null;
+  }
+
+  backToPlans() {
+    this.browsePlan = null;
+    this.browseSessions = null;
+  }
+
   resetForm() {
     this.formData = emptyForm();
   }
@@ -476,6 +509,22 @@ export class ProgramViewModel {
   get suggestedName(): string {
     const { planType, totalSessions, durationDays, isDuo } = this.formData;
     return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null, isDuo);
+  }
+
+  /** Los seis planes con sus clientes en curso. */
+  get planSummary(): PlanSummaryItem[] {
+    return summarizePlans(this.programs);
+  }
+
+  /** Grupos de sesiones del plan abierto (vacío si no hay plan abierto). */
+  get browseSessionGroups(): SessionGroup[] {
+    return this.browsePlan ? sessionGroups(this.programs, this.browsePlan) : [];
+  }
+
+  /** Clientes del grupo de sesiones abierto (vacío si no hay grupo abierto). */
+  get browseClientRows(): PlanClientRow[] {
+    if (!this.browsePlan || this.browseSessions === null) return [];
+    return clientRows(this.programs, this.browsePlan, this.browseSessions);
   }
 
   /** El plan elegido admite la modalidad dúo (Mensual o Trimestral). */
