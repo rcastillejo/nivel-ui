@@ -65,6 +65,7 @@ export interface ProgramRow {
   freeze_days_allowed: number;
   purchased_at: string;       // YYYY-MM-DD
   auto_dates: boolean;
+  ended_early_on?: string | null;  // YYYY-MM-DD; día en que el entrenador terminó el plan antes de tiempo
   created_at: string;
 }
 

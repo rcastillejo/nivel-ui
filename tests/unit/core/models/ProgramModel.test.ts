@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ProgramModel } from '@/core/models/ProgramModel';
 import { IDataService } from '@/core/repositories';
-import { Program } from '@/core/types';
+import { Booking, Program } from '@/core/types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
   ActiveProgramAlreadyExistsError,
+  NextProgramAlreadyExistsError,
   ProgramValidationError,
   InvalidSessionCountError
 } from '@/core/types/errors';
@@ -200,13 +201,23 @@ describe('ProgramModel', () => {
       );
     });
 
-    it.each(['pending', 'active', 'frozen'] as const)(
-      'rechaza si el cliente ya tiene un plan %s (un solo plan en curso)',
+    it('rechaza si el cliente ya tiene un plan pendiente (como máximo un plan siguiente)', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status: 'pending' })]);
+
+      await expect(programModel.createProgram(basePlan)).rejects.toThrow(NextProgramAlreadyExistsError);
+      expect(mockProgramRepository.create).not.toHaveBeenCalled();
+    });
+
+    it.each(['active', 'frozen'] as const)(
+      'con un plan %s en curso registra el siguiente como pendiente (hito 3)',
       async (status) => {
         mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status })]);
 
-        await expect(programModel.createProgram(basePlan)).rejects.toThrow(ActiveProgramAlreadyExistsError);
-        expect(mockProgramRepository.create).not.toHaveBeenCalled();
+        await programModel.createProgram(basePlan);
+
+        expect(mockProgramRepository.create).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'pending', startDate: null, endDate: null })
+        );
       }
     );
 
@@ -219,7 +230,7 @@ describe('ProgramModel', () => {
       await expect(programModel.createProgram(basePlan)).resolves.toMatchObject({ status: 'pending' });
     });
 
-    it('el aviso nombra al cliente (no su id) y dice que ya tiene un plan en curso', async () => {
+    it('el aviso nombra al cliente (no su id) y dice que ya tiene su siguiente plan', async () => {
       mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status: 'pending' })]);
       vi.mocked(mockDataService.clients.getById).mockResolvedValue({
         id: 'client1',
@@ -231,7 +242,7 @@ describe('ProgramModel', () => {
       });
 
       await expect(programModel.createProgram(basePlan)).rejects.toThrow(
-        "El cliente 'Juan Pérez' ya tiene un plan en curso"
+        "El cliente 'Juan Pérez' ya tiene registrado su siguiente plan"
       );
     });
   });
@@ -335,84 +346,84 @@ describe('ProgramModel', () => {
   describe('renewProgram', () => {
     const previousProgram: Program = {
       id: 'program1',
-      name: 'Old Program',
-      description: 'Program to renew',
+      name: 'Mensual · 12 sesiones',
+      description: 'Plan actual',
       trainerId: 'trainer1',
       clientIds: ['client1'],
-      startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), // 30 days ago
-      endDate: new Date(),
-      totalSessions: 10,
+      startDate: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
+      endDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+      totalSessions: 12,
       usedSessions: 8,
       status: 'active'
     };
+    const nextPlan = { planType: 'bimonthly' as const, totalSessions: 16 };
 
-    it('should renew a program successfully', async () => {
-      const renewedProgram: Program = {
-        ...previousProgram,
-        id: 'db-generated-uuid-2',
-        totalSessions: 15,
-        usedSessions: 0,
-        previousProgramId: 'program1'
-      };
+    it('registra el siguiente plan por catálogo, pendiente y enlazado, sin vencer el actual', async () => {
       mockProgramRepository.getById.mockResolvedValue(previousProgram);
       mockProgramRepository.getByClient.mockResolvedValue([previousProgram]);
-      mockProgramRepository.create.mockResolvedValue(renewedProgram);
-      mockProgramRepository.save.mockResolvedValue(undefined);
+      mockProgramRepository.create.mockImplementation(async (data: Omit<Program, 'id'>) => ({ ...data, id: 'program2' }));
 
-      const result = await programModel.renewProgram('program1', 15);
+      const result = await programModel.renewProgram('program1', nextPlan);
 
-      expect(result).toMatchObject({
-        name: previousProgram.name,
-        description: previousProgram.description,
-        trainerId: previousProgram.trainerId,
-        clientIds: previousProgram.clientIds,
-        totalSessions: 15,
-        usedSessions: 0,
-        status: 'active',
-        previousProgramId: 'program1'
-      });
-      expect(result.id).not.toBe('program1');
-      expect(mockProgramRepository.create).toHaveBeenCalledTimes(1); // New program
-      expect(mockProgramRepository.save).toHaveBeenCalledTimes(1); // Expire old one
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Bimestral · 16 sesiones',
+          trainerId: 'trainer1',
+          clientIds: ['client1'],
+          totalSessions: 16,
+          usedSessions: 0,
+          status: 'pending',
+          startDate: null,
+          endDate: null,
+          planType: 'bimonthly',
+          durationMonths: 2,
+          autoDates: true,
+          previousProgramId: 'program1'
+        })
+      );
+      expect(result.id).toBe('program2');
+      expect(mockProgramRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('un plan "Otro" siguiente guarda sus días', async () => {
+      mockProgramRepository.getById.mockResolvedValue(previousProgram);
+      mockProgramRepository.getByClient.mockResolvedValue([previousProgram]);
+      mockProgramRepository.create.mockImplementation(async (data: Omit<Program, 'id'>) => ({ ...data, id: 'program2' }));
+
+      await programModel.renewProgram('program1', { planType: 'custom', totalSessions: 10, durationDays: 45 });
+
+      expect(mockProgramRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ planType: 'custom', durationDays: 45, previousProgramId: 'program1' })
+      );
     });
 
     it('should throw ProgramNotFoundError when program does not exist', async () => {
       mockProgramRepository.getById.mockResolvedValue(null);
 
-      await expect(programModel.renewProgram('nonexistent', 15)).rejects.toThrow(ProgramNotFoundError);
+      await expect(programModel.renewProgram('nonexistent', nextPlan)).rejects.toThrow(ProgramNotFoundError);
     });
 
     it('should throw ProgramExpiredError when program is already expired', async () => {
-      const expiredProgram: Program = {
-        ...previousProgram,
-        status: 'expired'
-      };
+      mockProgramRepository.getById.mockResolvedValue({ ...previousProgram, status: 'expired' });
 
-      mockProgramRepository.getById.mockResolvedValue(expiredProgram);
-
-      await expect(programModel.renewProgram('program1', 15)).rejects.toThrow(ProgramExpiredError);
+      await expect(programModel.renewProgram('program1', nextPlan)).rejects.toThrow(ProgramExpiredError);
+      expect(mockProgramRepository.create).not.toHaveBeenCalled();
     });
 
-    it('should throw ActiveProgramAlreadyExistsError when another program is active for same client', async () => {
-      const anotherActiveProgram: Program = {
+    it('rechaza si el cliente ya tiene un plan siguiente registrado', async () => {
+      const alreadyNext: Program = {
+        ...previousProgram,
         id: 'program2',
-        name: 'Another Active',
-        description: 'Also active',
-        trainerId: 'trainer2',
-        clientIds: ['client1'],
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        totalSessions: 10,
+        startDate: null,
+        endDate: null,
         usedSessions: 0,
-        status: 'active'
+        status: 'pending'
       };
-
       mockProgramRepository.getById.mockResolvedValue(previousProgram);
-      mockProgramRepository.getByClient.mockResolvedValue([previousProgram, anotherActiveProgram]);
+      mockProgramRepository.getByClient.mockResolvedValue([previousProgram, alreadyNext]);
 
-      await expect(programModel.renewProgram('program1', 15)).rejects.toThrow(
-        ActiveProgramAlreadyExistsError
-      );
+      await expect(programModel.renewProgram('program1', nextPlan)).rejects.toThrow(NextProgramAlreadyExistsError);
+      expect(mockProgramRepository.create).not.toHaveBeenCalled();
     });
   });
 
@@ -801,5 +812,125 @@ describe('ProgramModel: estado a la fecha (hito 2)', () => {
     await expect(
       model.getClientIdsWithoutOngoingPlan(['ana', 'beto', 'caro', 'dani', 'eva', 'fer', 'gus'])
     ).resolves.toEqual(['eva', 'fer', 'gus']);
+  });
+});
+
+describe('ProgramModel: cambio de plan al terminar (hito 3)', () => {
+  // 15:00 UTC del 12 dic 2026 es el 12 dic en Lima
+  const NOW = new Date('2026-12-12T15:00:00Z');
+  let model: ProgramModel;
+
+  const plan = (id: string, overrides: Partial<Program> = {}): Program => ({
+    id,
+    name: id,
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: new Date(2026, 10, 20),
+    endDate: new Date(2026, 11, 19),
+    totalSessions: 12,
+    usedSessions: 4,
+    status: 'active',
+    ...overrides
+  });
+
+  const booking = (id: string, day: string, overrides: Partial<Booking> = {}): Booking => ({
+    id,
+    clientId: 'client1',
+    trainerId: 'trainer1',
+    trainerName: 'Entrenador',
+    date: parseISO(day),
+    time: '10:00',
+    duration: 60,
+    zone: 'gym',
+    status: 'confirmed',
+    programId: 'p1',
+    ...overrides
+  } as Booking);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    model = new ProgramModel(mockDataService, () => NOW);
+  });
+
+  it('terminar un plan vigente lo vence hoy y anota el día', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1'));
+
+    const ended = await model.endProgramEarly('p1');
+
+    const expected = expect.objectContaining({
+      id: 'p1',
+      status: 'expired',
+      endedEarlyOn: new Date(2026, 11, 12),
+      endDate: new Date(2026, 11, 12),
+      startDate: new Date(2026, 10, 20)
+    });
+    expect(mockProgramRepository.save).toHaveBeenCalledWith(expected);
+    expect(ended).toEqual(expected);
+  });
+
+  it('si el plan aún no empieza, el fin queda en su inicio', async () => {
+    mockProgramRepository.getById.mockResolvedValue(
+      plan('p1', { startDate: new Date(2026, 11, 15), endDate: new Date(2027, 0, 14) })
+    );
+
+    await model.endProgramEarly('p1');
+
+    expect(mockProgramRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ endDate: new Date(2026, 11, 15), endedEarlyOn: new Date(2026, 11, 12) })
+    );
+  });
+
+  it('también termina un plan congelado', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1', { status: 'frozen' }));
+
+    await model.endProgramEarly('p1');
+
+    expect(mockProgramRepository.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+  });
+
+  it.each(['pending', 'expired', 'inactive'] as const)('no termina un plan %s', async (status) => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1', { status }));
+
+    await expect(model.endProgramEarly('p1')).rejects.toThrow(ProgramValidationError);
+    expect(mockProgramRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('terminar un plan que no existe lanza ProgramNotFoundError', async () => {
+    mockProgramRepository.getById.mockResolvedValue(null);
+
+    await expect(model.endProgramEarly('p1')).rejects.toThrow(ProgramNotFoundError);
+  });
+
+  it('cuenta las citas confirmadas del plan desde hoy', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1', { clientIds: ['client1', 'client2'] }));
+    vi.mocked(mockDataService.bookings.getByClient).mockImplementation(async (clientId: string) =>
+      clientId === 'client1'
+        ? [
+            booking('b1', '2026-12-12'),
+            booking('b2', '2026-12-15'),
+            booking('b3', '2026-12-11'),
+            booking('b4', '2026-12-16', { status: 'cancelled' }),
+            booking('b5', '2026-12-17', { programId: 'otro' })
+          ]
+        : [booking('b2', '2026-12-15'), booking('b6', '2026-12-18', { clientId: 'client2' })]
+    );
+
+    await expect(model.countFutureBookings('p1')).resolves.toBe(3);
+  });
+
+  it('el plan siguiente es el pendiente de un cliente con un plan en curso', async () => {
+    const next = plan('p2', { status: 'pending', startDate: null, endDate: null, usedSessions: 0 });
+    mockProgramRepository.getByClient.mockResolvedValue([plan('p1'), next]);
+
+    await expect(model.getNextProgram('client1')).resolves.toEqual(next);
+  });
+
+  it('sin plan en curso, el pendiente es el actual y no hay siguiente', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([
+      plan('p2', { status: 'pending', startDate: null, endDate: null, usedSessions: 0 })
+    ]);
+
+    await expect(model.getNextProgram('client1')).resolves.toBeNull();
   });
 });

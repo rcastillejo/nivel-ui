@@ -296,3 +296,41 @@ describe('Reservar solo con plan vigente en modo local', () => {
     expect(await plan(fixed.id)).toMatchObject({ status: 'active', usedSessions: 0 });
   });
 });
+
+describe('Cambio de plan al terminar en modo local (hito 3)', () => {
+  it('sin el bloqueo, con el plan actual sin sesiones la reserva usa el siguiente', async () => {
+    const current = await createPlan({ ...fixedDates, totalSessions: 1 });
+    await book(weekday(1));
+    const next = await createPlan();
+
+    const booking = await book(weekday(2));
+
+    expect(booking.programId).toBe(next.id);
+    expect(await plan(next.id)).toMatchObject({ status: 'active', usedSessions: 1 });
+    expect(await plan(current.id)).toMatchObject({ usedSessions: 1 });
+  });
+
+  it('el plan siguiente registrado por el entrenador se usa al reservar después del fin del actual', async () => {
+    const model = new ProgramModel(service);
+    const current = await createPlan({ ...fixedDates, startDate: addDays(today(), -5), endDate: addDays(today(), 3) });
+    const next = await model.renewProgram(current.id, { planType: 'monthly', totalSessions: 8 });
+    expect(next).toMatchObject({ status: 'pending', previousProgramId: current.id });
+
+    const booking = await book(weekday(10));
+
+    expect(booking.programId).toBe(next.id);
+  });
+
+  it('cancelar una cita de un plan terminado antes de tiempo no lo revive', async () => {
+    const model = new ProgramModel(service);
+    const current = await createPlan({ ...fixedDates, totalSessions: 2 });
+    const first = await book(weekday(1));
+    await book(weekday(2));
+    await model.endProgramEarly(current.id);
+
+    await commands.cancel(first.id);
+
+    expect(await plan(current.id)).toMatchObject({ status: 'expired', usedSessions: 1 });
+    expect((await plan(current.id)).endedEarlyOn).toBeInstanceOf(Date);
+  });
+});

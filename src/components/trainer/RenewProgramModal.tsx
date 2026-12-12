@@ -23,7 +23,12 @@ const RenewProgramModal = observer(function RenewProgramModal({
   const clientNames = clientVM.getClientNames(program.clientIds);
 
   const handleRenew = async () => {
-    const success = await programVM.renewProgram(program.id, newSessions);
+    // Mismo tipo de plan con las sesiones indicadas; la pantalla con el catálogo completo llega después
+    const success = await programVM.renewProgram(program.id, {
+      planType: program.planType ?? 'monthly',
+      totalSessions: newSessions,
+      durationDays: program.durationDays ?? null
+    });
     if (success) {
       onSuccess();
     }

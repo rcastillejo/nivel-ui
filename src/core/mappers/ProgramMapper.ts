@@ -25,6 +25,7 @@ export class ProgramMapper {
       freezeDaysAllowed: row.freeze_days_allowed,
       purchasedAt: parseISO(row.purchased_at),
       autoDates: row.auto_dates,
+      ...(row.ended_early_on && { endedEarlyOn: parseISO(row.ended_early_on) }),
     };
   }
 
@@ -48,6 +49,7 @@ export class ProgramMapper {
       freeze_days_allowed: program.freezeDaysAllowed ?? 0,
       purchased_at: format(program.purchasedAt ?? new Date(), 'yyyy-MM-dd'),
       auto_dates: program.autoDates ?? false,
+      ...(program.endedEarlyOn && { ended_early_on: format(program.endedEarlyOn, 'yyyy-MM-dd') }),
     };
   }
 }

@@ -1,9 +1,8 @@
 import { makeAutoObservable, runInAction } from 'mobx';
-import { ProgramModel, defaultPlanName } from '../models/ProgramModel';
+import { NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
 import { PlanType, Program } from '../types';
 import {
   ProgramNotFoundError,
-  ProgramExpiredError,
   ActiveProgramAlreadyExistsError,
   ProgramValidationError,
   InvalidSessionCountError
@@ -45,6 +44,8 @@ export class ProgramViewModel {
   activeProgram: Program | null = null;
   /** Último plan vencido, solo cuando el cliente no tiene plan en curso. */
   expiredProgram: Program | null = null;
+  /** Plan siguiente (pendiente) del cliente, que empieza cuando termine el actual. */
+  nextProgram: Program | null = null;
   /** Clientes sin plan en curso (ids), para que el entrenador les registre uno. */
   clientsWithoutPlan: string[] = [];
   isLoading = false;
@@ -108,9 +109,11 @@ export class ProgramViewModel {
     try {
       const program = await this.model.getCurrentProgram(clientId);
       const expired = program ? null : await this.model.getLatestExpiredProgram(clientId);
+      const next = program ? await this.model.getNextProgram(clientId) : null;
       runInAction(() => {
         this.activeProgram = program;
         this.expiredProgram = expired;
+        this.nextProgram = next ?? null;
         this.error = null;
       });
     } catch (err) {
@@ -185,38 +188,63 @@ export class ProgramViewModel {
     }
   }
 
-  async renewProgram(programId: string, newTotalSessions: number): Promise<boolean> {
+  /** Registra el plan siguiente de los clientes de `programId`; el actual no cambia. */
+  async renewProgram(programId: string, next: NextPlanInput): Promise<boolean> {
     this.setLoading(true);
     try {
-      const renewedProgram = await this.model.renewProgram(programId, newTotalSessions);
+      const nextProgram = await this.model.renewProgram(programId, next);
 
       runInAction(() => {
         this.error = null;
-        // Actualizar el programa en la lista
-        const index = this.programs.findIndex(p => p.id === programId);
-        if (index !== -1) {
-          this.programs[index].status = 'expired';
-        }
-        this.programs.push(renewedProgram);
-        this.openSuccessModal(renewedProgram);
+        this.programs.push(nextProgram);
+        this.openSuccessModal(nextProgram);
       });
 
       return true;
     } catch (err) {
       runInAction(() => {
-        if (err instanceof ProgramNotFoundError) {
-          this.error = err.message;
-        } else if (err instanceof ProgramExpiredError) {
-          this.error = err.message;
-        } else if (err instanceof ActiveProgramAlreadyExistsError) {
-          this.error = err.message;
-        } else {
-          this.error = err instanceof Error ? err.message : 'Error renovando programa';
-        }
+        this.error = err instanceof Error ? err.message : 'Error registrando el siguiente plan';
       });
       return false;
     } finally {
       this.setLoading(false);
+    }
+  }
+
+  /** Termina un plan vigente o congelado antes de tiempo. */
+  async endProgramEarly(programId: string): Promise<boolean> {
+    this.setLoading(true);
+    try {
+      const ended = await this.model.endProgramEarly(programId);
+
+      runInAction(() => {
+        this.error = null;
+        const index = this.programs.findIndex(p => p.id === programId);
+        if (index !== -1) {
+          this.programs[index] = ended;
+        }
+        if (this.activeProgram?.id === programId) {
+          this.activeProgram = null;
+        }
+      });
+
+      return true;
+    } catch (err) {
+      runInAction(() => {
+        this.error = err instanceof Error ? err.message : 'Error terminando el plan';
+      });
+      return false;
+    } finally {
+      this.setLoading(false);
+    }
+  }
+
+  /** Citas confirmadas del plan desde hoy, para avisar antes de terminarlo; 0 si no se pudo contar. */
+  async countFutureBookings(programId: string): Promise<number> {
+    try {
+      return await this.model.countFutureBookings(programId);
+    } catch {
+      return 0;
     }
   }
 

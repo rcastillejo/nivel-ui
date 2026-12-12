@@ -3,13 +3,13 @@ import { PLAN_CATALOG, PlanType, Program, ProgramStatus } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
-  ActiveProgramAlreadyExistsError,
+  NextProgramAlreadyExistsError,
   ProgramValidationError,
   InvalidSessionCountError
 } from '../types/errors';
 import { IDataService } from '../repositories';
 import { programEndDate } from '../utils/planDates';
-import { planToday, statusOnDate } from '../utils/planEligibility';
+import { planToday, sessionDay, statusOnDate } from '../utils/planEligibility';
 
 /** Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva. */
 export interface CreatePlanInput {
@@ -24,10 +24,16 @@ export interface CreatePlanInput {
   description?: string;
 }
 
+/** El plan siguiente que registra "Renovar": los mismos desplegables, para los mismos clientes. */
+export type NextPlanInput = Omit<CreatePlanInput, 'trainerId' | 'clientIds'>;
+
 const PLAN_TYPES: PlanType[] = ['monthly', 'bimonthly', 'quarterly', 'custom'];
 
-/** Un cliente tiene como máximo un plan en estos estados; se elige en este orden. */
+/** Plan en curso del cliente, elegido en este orden. */
 const ONGOING_STATUSES: ProgramStatus[] = ['active', 'frozen', 'pending'];
+
+/** Estados en los que un plan ya empezó; a su lado puede haber un plan siguiente pendiente. */
+const STARTED_STATUSES: ProgramStatus[] = ['active', 'frozen'];
 
 /** Nombre sugerido según los desplegables: "Mensual · 12 sesiones" u "Otro (45 días) · 10 sesiones". */
 export function defaultPlanName(planType: PlanType, totalSessions: number, durationDays?: number | null): string {
@@ -58,11 +64,11 @@ export class ProgramModel {
    * Registra un plan del catálogo. Queda pendiente y sin fechas: la primera reserva confirmada
    * lo activa y fija inicio y fin (funciones book_with_program / recompute_program_dates).
    */
-  async createProgram(data: CreatePlanInput): Promise<Program> {
+  async createProgram(data: CreatePlanInput, previousProgramId?: string): Promise<Program> {
     this.validatePlanData(data);
 
-    // Un solo plan en curso (pendiente, vigente o congelado) por cliente
-    await this.validateNoOngoingProgram(data.clientIds);
+    // Como máximo un plan pendiente por cliente: el siguiente, que empieza cuando termine el actual
+    await this.validateNoPendingProgram(data.clientIds);
 
     const catalog = data.planType === 'custom' ? null : PLAN_CATALOG[data.planType];
     const durationDays = catalog ? null : data.durationDays!;
@@ -82,7 +88,8 @@ export class ProgramModel {
       durationDays,
       freezeDaysAllowed: catalog?.freezeDays ?? 0,
       purchasedAt: new Date(),
-      autoDates: true
+      autoDates: true,
+      ...(previousProgramId && { previousProgramId })
     });
   }
 
@@ -135,46 +142,71 @@ export class ProgramModel {
     return clientIds.filter(id => !withPlan.has(id));
   }
 
-  async renewProgram(programId: string, newTotalSessions: number): Promise<Program> {
-    // Obtener el programa anterior
+  /**
+   * Registra el plan siguiente de los clientes del plan `programId`. Queda pendiente y enlazado al
+   * actual, que sigue como está: el cliente lo empieza a usar cuando el actual termina.
+   */
+  async renewProgram(programId: string, next: NextPlanInput): Promise<Program> {
     const previousProgram = await this.dataService.programs.getById(programId);
     if (!previousProgram) {
       throw new ProgramNotFoundError(programId);
     }
-
     if (previousProgram.status === 'expired') {
       throw new ProgramExpiredError(programId);
     }
 
-    // Validar que no exista otro programa activo para los mismos clientes
-    // (necesitamos expirar el anterior primero)
-    for (const clientId of previousProgram.clientIds) {
-      const clientPrograms = await this.dataService.programs.getByClient(clientId);
-      const activePrograms = clientPrograms.filter(p => p.status === 'active');
-      // Si hay más de un programa activo, significa que hay otro además del que estamos renovando
-      if (activePrograms.length > 1) {
-        throw new ActiveProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
-      }
+    return this.createProgram(
+      { ...next, trainerId: previousProgram.trainerId, clientIds: previousProgram.clientIds },
+      programId
+    );
+  }
+
+  /**
+   * Termina un plan vigente o congelado antes de tiempo: vence hoy (día de Lima) y ya no vuelve a
+   * vigente al cancelar una cita. Sus citas futuras se mantienen. Si el plan aún no empezó, el fin
+   * queda en su inicio para respetar el orden de fechas.
+   */
+  async endProgramEarly(programId: string): Promise<Program> {
+    const program = await this.dataService.programs.getById(programId);
+    if (!program) {
+      throw new ProgramNotFoundError(programId);
+    }
+    if (!STARTED_STATUSES.includes(program.status)) {
+      throw new ProgramValidationError('status', 'Solo se puede terminar un plan vigente o congelado');
     }
 
-    // Crear el nuevo programa
-    const newProgram = await this.dataService.programs.create({
-      name: previousProgram.name,
-      description: previousProgram.description,
-      trainerId: previousProgram.trainerId,
-      clientIds: previousProgram.clientIds,
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 días por defecto
-      totalSessions: newTotalSessions,
-      usedSessions: 0,
-      status: 'active',
-      previousProgramId: programId
-    });
+    const today = parseISO(planToday(this.now()));
+    const endDate = program.startDate && program.startDate > today ? program.startDate : today;
+    const ended: Program = { ...program, status: 'expired', endDate, endedEarlyOn: today };
+    await this.dataService.programs.save(ended);
+    return ended;
+  }
 
-    // Expirar el programa anterior
-    await this.expireProgram(programId);
+  /** Citas confirmadas del plan desde hoy (día de Lima), de cualquiera de sus clientes. */
+  async countFutureBookings(programId: string): Promise<number> {
+    const program = await this.dataService.programs.getById(programId);
+    if (!program) {
+      throw new ProgramNotFoundError(programId);
+    }
+    const today = planToday(this.now());
+    const ids = new Set<string>();
+    for (const clientId of program.clientIds) {
+      for (const booking of await this.dataService.bookings.getByClient(clientId)) {
+        if (booking.programId === programId && booking.status === 'confirmed' && sessionDay(booking) >= today) {
+          ids.add(booking.id);
+        }
+      }
+    }
+    return ids.size;
+  }
 
-    return newProgram;
+  /** Plan siguiente del cliente: el pendiente, cuando a la vez tiene uno vigente o congelado. */
+  async getNextProgram(clientId: string): Promise<Program | null> {
+    const programs = await this.getProgramsByClient(clientId);
+    if (!programs.some(p => STARTED_STATUSES.includes(p.status))) {
+      return null;
+    }
+    return programs.find(p => p.status === 'pending') ?? null;
   }
 
   async expireProgram(programId: string): Promise<void> {
@@ -256,10 +288,11 @@ export class ProgramModel {
     return this.consumeSession(activeProgram.id);
   }
 
-  private async validateNoOngoingProgram(clientIds: string[]): Promise<void> {
+  private async validateNoPendingProgram(clientIds: string[]): Promise<void> {
     for (const clientId of clientIds) {
-      if (await this.getCurrentProgram(clientId)) {
-        throw new ActiveProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
+      const programs = await this.getProgramsByClient(clientId);
+      if (programs.some(p => p.status === 'pending')) {
+        throw new NextProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
       }
     }
   }

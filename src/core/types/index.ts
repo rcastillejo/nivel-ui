@@ -145,6 +145,8 @@ export interface Program {
   purchasedAt?: Date;
   /** true: el inicio es la primera sesión reservada y el fin se calcula con la duración. */
   autoDates?: boolean;
+  /** Día (Lima) en que el entrenador terminó el plan antes de tiempo. */
+  endedEarlyOn?: Date;
 }
 // Comandos de reserva ejecutados en el backend (Edge Function `bookings`)
 export interface CreateBookingCommand {
