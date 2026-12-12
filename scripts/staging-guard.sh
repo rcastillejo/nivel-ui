@@ -64,6 +64,13 @@ for production_ref in "${production_refs[@]}"; do
   fi
 done
 
+# Un ref de Supabase son 20 letras minúsculas. Así un valor con / ? # o .. no puede
+# pasar la comparación de arriba y aun así llevar las llamadas a producción.
+if [[ ${#STAGING_SUPABASE_PROJECT_ID} -ne 20 || "$STAGING_SUPABASE_PROJECT_ID" == *[!abcdefghijklmnopqrstuvwxyz]* ]]; then
+  echo "::error::STAGING_SUPABASE_PROJECT_ID no tiene la forma de un ref de Supabase (20 letras minúsculas)." >&2
+  exit 1
+fi
+
 if [[ "$check_config" == true ]]; then
   config_file="${STAGING_CONFIG_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/supabase/config.toml}"
   if [[ ! -f "$config_file" ]]; then

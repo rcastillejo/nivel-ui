@@ -98,7 +98,7 @@ describe('supabase-staging.yml', () => {
   it('aplica la configuración de staging antes de las migraciones, con el bloque seleccionado', () => {
     const block = job(config(file), 'migrate');
     const guard = block.indexOf('staging-guard.sh --need-db-password --check-config');
-    const push = block.search(/supabase config push --remote \$\{\{\s*secrets\.STAGING_SUPABASE_PROJECT_ID\s*\}\} --yes/);
+    const push = block.indexOf('supabase config push --remote "$STAGING_SUPABASE_PROJECT_ID" --yes');
     const link = block.indexOf('supabase link');
     expect(guard).toBeGreaterThan(-1);
     expect(push).toBeGreaterThan(guard);
@@ -117,6 +117,25 @@ describe('supabase-staging.yml', () => {
   it('despliega la función después de la migración', () => {
     const source = config(file);
     expect(job(source, 'deploy-function')).toMatch(/needs:\s*\[?[^\n]*\bmigrate\b/);
+  });
+
+  it('agrega el entrenador de prueba después de las migraciones, con su correo como secreto', () => {
+    const block = job(config(file), 'migrate');
+    const push = block.indexOf('supabase db push');
+    const trainer = block.indexOf('bash scripts/staging-entrenador.sh');
+    expect(push).toBeGreaterThan(-1);
+    expect(trainer).toBeGreaterThan(push);
+    const step = block.slice(trainer);
+    expect(step).toMatch(/STAGING_TRAINER_EMAIL:\s*\$\{\{\s*secrets\.STAGING_TRAINER_EMAIL\s*\}\}/);
+    expect(step).toMatch(/PRODUCTION_SUPABASE_PROJECT_ID:\s*\$\{\{\s*vars\.PRODUCTION_SUPABASE_PROJECT_ID\s*\}\}/);
+    expect(step).toContain('secrets.STAGING_SUPABASE_ACCESS_TOKEN');
+  });
+
+  it('no pone secretos dentro de los comandos: van por env', () => {
+    const source = read('supabase-staging.yml');
+    for (const line of source.split('\n').filter((l) => /^\s*run:/.test(l))) {
+      expect(line).not.toContain('secrets.');
+    }
   });
 
   it('nunca carga datos de prueba ni reinicia la base', () => {
@@ -143,6 +162,13 @@ describe('flujos de producción sin cambios de comportamiento', () => {
       const source = config(name);
       expect(source, name).not.toMatch(/supabase config (push|pull|diff)/);
       expect(source, name).not.toContain('SUPABASE_REMOTES_');
+    }
+  });
+
+  it('ningún flujo de producción usa los scripts de preparación o del entrenador de staging', () => {
+    for (const name of ['supabase-migrate.yml', 'supabase-functions.yml', 'e2e.yml', 'ci.yml', 'deploy.yml']) {
+      const source = config(name);
+      expect(source, name).not.toMatch(/staging-(preparar|revisar|entrenador)\.sh/);
     }
   });
 

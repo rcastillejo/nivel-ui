@@ -14,6 +14,8 @@ name: Supabase Staging Deploy
 #   STAGING_SUPABASE_DB_PASSWORD   — clave de la base de staging
 #   STAGING_GOOGLE_CLIENT_ID       — cliente OAuth de Google para staging
 #   STAGING_GOOGLE_CLIENT_SECRET   — secreto de ese cliente
+#   STAGING_TRAINER_EMAIL          — correo del entrenador de prueba (opcional;
+#                                    scripts/staging-entrenador.sh le da el rol)
 # Variable de repositorio:
 #   PRODUCTION_SUPABASE_PROJECT_ID — ref de producción; el guardia
 #                                    (scripts/staging-guard.sh) se niega a desplegar ahí
@@ -80,16 +82,18 @@ jobs:
       # [remotes.staging]. Lo que el archivo no declara queda como está en el panel.
       # Producción no tiene este paso.
       - name: Aplicar configuración de staging
-        run: supabase config push --remote ${{ secrets.STAGING_SUPABASE_PROJECT_ID }} --yes
+        run: supabase config push --remote "$STAGING_SUPABASE_PROJECT_ID" --yes
         env:
+          STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_REMOTES_STAGING_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
           STAGING_GOOGLE_CLIENT_ID: ${{ secrets.STAGING_GOOGLE_CLIENT_ID }}
           STAGING_GOOGLE_CLIENT_SECRET: ${{ secrets.STAGING_GOOGLE_CLIENT_SECRET }}
 
       - name: Link project
-        run: supabase link --project-ref ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
+        run: supabase link --project-ref "$STAGING_SUPABASE_PROJECT_ID"
         env:
+          STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_SUPABASE_DB_PASSWORD }}
 
@@ -98,6 +102,15 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_SUPABASE_DB_PASSWORD }}
+
+      - name: Entrenador de prueba
+        run: bash scripts/staging-entrenador.sh
+        env:
+          STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
+          STAGING_SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+          STAGING_TRAINER_EMAIL: ${{ secrets.STAGING_TRAINER_EMAIL }}
+          PRODUCTION_SUPABASE_PROJECT_ID: ${{ vars.PRODUCTION_SUPABASE_PROJECT_ID }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
 
   deploy-function:
     name: Deploy bookings function (staging)
@@ -135,6 +148,7 @@ jobs:
           version: 3.1.0
 
       - name: Deploy bookings
-        run: supabase functions deploy bookings --project-ref ${{ secrets.STAGING_SUPABASE_PROJECT_ID }} --yes
+        run: supabase functions deploy bookings --project-ref "$STAGING_SUPABASE_PROJECT_ID" --yes
         env:
+          STAGING_SUPABASE_PROJECT_ID: ${{ secrets.STAGING_SUPABASE_PROJECT_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}

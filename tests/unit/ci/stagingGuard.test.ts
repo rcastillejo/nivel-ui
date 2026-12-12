@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const GUARD = path.resolve(__dirname, '../../../scripts/staging-guard.sh');
 
-const STAGING_REF = 'stagingref000000000000';
+const STAGING_REF = 'stagingrefaaaaaaaaaa';
 const PROD_REF = 'prodref00000000000000000';
 const TOKEN = 'sbp_token_de_prueba_no_real';
 const DB_PASSWORD = 'clave-de-prueba-no-real';
@@ -82,6 +82,14 @@ describe('staging-guard.sh', () => {
       SUPABASE_PROJECT_ID: STAGING_REF,
     });
     expect(result.status).not.toBe(0);
+  });
+
+  it('falla si el ref de staging no tiene la forma de un ref de Supabase', () => {
+    for (const ref of ['x/../bmnlxwgftqrbifycrrsz', 'STAGINGREFAAAAAAAAAA', 'corto']) {
+      const result = runGuard({ ...validEnv, STAGING_SUPABASE_PROJECT_ID: ref });
+      expect(result.status, ref).not.toBe(0);
+      expect(result.output, ref).toContain('STAGING_SUPABASE_PROJECT_ID');
+    }
   });
 
   it('falla si no conoce el ref de producción, para no desplegar a ciegas', () => {

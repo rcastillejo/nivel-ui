@@ -80,3 +80,9 @@ quiere pausar ninguno ni pagar un plan.
 - Configuración por código: bloque `[remotes.staging]` de `supabase/config.toml`, aplicado con
   `supabase config push` en el workflow de staging tras `staging-guard.sh --check-config`. Producción no tiene
   bloque ni paso de configuración.
+- Preparación por código (hito 6): `scripts/staging-preparar.sh` crea el proyecto, el ambiente y los secretos de
+  GitHub, las variables de Preview de Vercel y la rama `staging`, y enciende `STAGING_ENABLED` al final; lo corre
+  Ricardo en su computadora, nunca CI. `scripts/staging-revisar.sh` es la revisión de solo lectura de la fase 0.
+  `scripts/staging-entrenador.sh` da el rol al entrenador de prueba en el workflow de staging. Siguen manuales la
+  cuenta, el token, el cliente OAuth de Google (sin API pública) y la transferencia de producción. Se descartó
+  Terraform por ahora: un solo ambiente que se prepara una vez no justifica su estado ni sus credenciales.
