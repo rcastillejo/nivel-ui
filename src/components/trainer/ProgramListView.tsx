@@ -31,6 +31,10 @@ function SessionsBar({ used, total }: { used: number; total: number }) {
 }
 
 const ONGOING_STATUSES: Program['status'][] = ['pending', 'active', 'frozen'];
+// Planes que ya empezaron: a su lado puede haber un plan siguiente pendiente
+const STARTED_STATUSES: Program['status'][] = ['active', 'frozen'];
+
+const sharesClient = (a: Program, b: Program) => a.clientIds.some(id => b.clientIds.includes(id));
 
 // Un plan pendiente aún no tiene fechas: empieza con la primera sesión reservada
 function formatPlanDate(date: Date | null, pattern: string): string {
@@ -65,6 +69,7 @@ const ProgramListView = observer(function ProgramListView() {
   // AuthGuard + the mount-time loadCurrentTrainer call guarantee it's populated.
   const trainerId = trainerVM.selectedTrainerId!;
   const [renewTarget, setRenewTarget] = useState<Program | null>(null);
+  const [endTarget, setEndTarget] = useState<{ program: Program; futureBookings: number } | null>(null);
 
   useEffect(() => {
     trainerVM.loadCurrentTrainer(authUserId);
@@ -99,6 +104,20 @@ const ProgramListView = observer(function ProgramListView() {
     await programVM.loadPrograms(trainerId);
   };
 
+  const handleEndClick = async (program: Program) => {
+    const futureBookings = await programVM.countFutureBookings(program.id);
+    setEndTarget({ program, futureBookings });
+  };
+
+  const handleEndConfirm = async () => {
+    if (!endTarget) return;
+    const ended = await programVM.endProgramEarly(endTarget.program.id);
+    setEndTarget(null);
+    if (ended) {
+      await programVM.loadPrograms(trainerId);
+    }
+  };
+
   if (programVM.isLoading) {
     return (
       <div data-testid="program-list-loading" className="flex items-center justify-center h-64">
@@ -111,6 +130,12 @@ const ProgramListView = observer(function ProgramListView() {
   const isOngoing = (p: Program) => ONGOING_STATUSES.includes(p.status);
   const activePrograms = programVM.programs.filter(isOngoing);
   const otherPrograms = programVM.programs.filter(p => !isOngoing(p));
+  // Siguiente plan: pendiente de un cliente que ya tiene un plan vigente o congelado
+  const isNextPlan = (p: Program) =>
+    p.status === 'pending' &&
+    programVM.programs.some(q => q.id !== p.id && STARTED_STATUSES.includes(q.status) && sharesClient(p, q));
+  const hasNextPlan = (p: Program) =>
+    programVM.programs.some(q => q.id !== p.id && q.status === 'pending' && sharesClient(p, q));
 
   return (
     <div data-testid="program-list-view" className="space-y-6">
@@ -160,8 +185,18 @@ const ProgramListView = observer(function ProgramListView() {
                       {getClientNames(program.clientIds)}
                     </p>
                   </div>
-                  <span data-testid={`status-badge-${program.id}`}>
-                    <StatusBadge status={program.status} />
+                  <span className="flex flex-col items-end gap-1">
+                    <span data-testid={`status-badge-${program.id}`}>
+                      <StatusBadge status={program.status} />
+                    </span>
+                    {isNextPlan(program) && (
+                      <span
+                        data-testid={`next-plan-label-${program.id}`}
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 text-indigo-800 border-indigo-200"
+                      >
+                        Siguiente
+                      </span>
+                    )}
                   </span>
                 </div>
 
@@ -180,14 +215,25 @@ const ProgramListView = observer(function ProgramListView() {
                   </div>
                 </div>
 
-                {program.status === 'active' && (
-                  <button
-                    data-testid={`renew-program-btn-${program.id}`}
-                    onClick={() => setRenewTarget(program)}
-                    className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
-                  >
-                    Renovar Programa
-                  </button>
+                {STARTED_STATUSES.includes(program.status) && (
+                  <div className="space-y-2">
+                    {!hasNextPlan(program) && (
+                      <button
+                        data-testid={`renew-program-btn-${program.id}`}
+                        onClick={() => setRenewTarget(program)}
+                        className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+                      >
+                        Registrar siguiente plan
+                      </button>
+                    )}
+                    <button
+                      data-testid={`end-program-btn-${program.id}`}
+                      onClick={() => handleEndClick(program)}
+                      className="w-full px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                    >
+                      Terminar plan
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -231,6 +277,40 @@ const ProgramListView = observer(function ProgramListView() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {endTarget && (
+        <div data-testid="end-program-confirm" className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Terminar plan</h3>
+            <p className="text-sm text-gray-700 mb-2">
+              {endTarget.program.name} ({getClientNames(endTarget.program.clientIds)}) vence hoy. Si tiene un siguiente plan, empieza con la próxima sesión que se reserve.
+            </p>
+            {endTarget.futureBookings > 0 && (
+              <p data-testid="end-program-future-bookings" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-2">
+                {endTarget.futureBookings === 1
+                  ? 'Este plan tiene 1 cita futura; se mantiene confirmada.'
+                  : `Este plan tiene ${endTarget.futureBookings} citas futuras; se mantienen confirmadas.`}
+              </p>
+            )}
+            <div className="flex space-x-3 mt-4">
+              <button
+                data-testid="end-program-confirm-cancel"
+                onClick={() => setEndTarget(null)}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                data-testid="end-program-confirm-submit"
+                onClick={handleEndConfirm}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
+              >
+                Terminar plan
+              </button>
+            </div>
           </div>
         </div>
       )}

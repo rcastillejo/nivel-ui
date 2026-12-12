@@ -71,6 +71,6 @@ npm run build:functions
 | El cambio en la elección con el bloqueo apagado mueve reservas a otro plan en producción | Low | Solo afecta a clientes con plan siguiente registrado, que hoy no existen porque el modelo no lo permite |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

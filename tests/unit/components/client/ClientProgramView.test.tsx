@@ -122,3 +122,36 @@ describe('ClientProgramView: plan vencido (hito 2)', () => {
     expect(screen.queryByTestId('client-program-expired')).not.toBeInTheDocument();
   });
 });
+
+describe('ClientProgramView: siguiente plan (hito 3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  function withNext(next: Program | null) {
+    const vm = mockProgramVM(
+      makeProgram({ status: 'active', usedSessions: 4, startDate: new Date(2027, 0, 15), endDate: new Date(2027, 1, 14) })
+    );
+    (vm as unknown as { nextProgram: Program | null }).nextProgram = next;
+  }
+
+  it('con un plan siguiente registrado lo muestra bajo el plan actual', () => {
+    withNext(makeProgram({ id: 'next', name: 'Bimestral · 16 sesiones' }));
+
+    render(<ClientProgramView />);
+
+    expect(screen.getByTestId('client-next-program')).toHaveTextContent('Siguiente plan: Bimestral · 16 sesiones');
+    expect(screen.getByTestId('client-next-program')).toHaveTextContent('empieza cuando termine el actual');
+  });
+
+  it('sin plan siguiente no muestra la línea', () => {
+    withNext(null);
+
+    render(<ClientProgramView />);
+
+    expect(screen.queryByTestId('client-next-program')).not.toBeInTheDocument();
+  });
+});

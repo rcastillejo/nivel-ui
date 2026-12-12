@@ -72,6 +72,12 @@ const ClientProgramView = observer(() => {
         )
       )}
 
+      {vm.nextProgram && (
+        <p data-testid="client-next-program" className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mb-4">
+          <span className="font-semibold">Siguiente plan: {vm.nextProgram.name}.</span> Ya está registrado y empieza cuando termine el actual.
+        </p>
+      )}
+
       {program.description && (
         <p className="text-sm text-gray-600 mb-4">{program.description}</p>
       )}

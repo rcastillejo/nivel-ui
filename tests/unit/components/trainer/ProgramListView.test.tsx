@@ -270,3 +270,144 @@ describe('ProgramListView: vencidos y clientes sin plan (hito 2)', () => {
     expect(screen.queryByTestId('clients-without-plan')).not.toBeInTheDocument();
   });
 });
+
+describe('ProgramListView: siguiente plan y terminar un plan (hito 3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockClientVM();
+  });
+
+  it('un plan vigente sin siguiente ofrece "Registrar siguiente plan"', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'act' })] });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('renew-program-btn-act')).toHaveTextContent('Registrar siguiente plan');
+  });
+
+  it('un plan congelado también ofrece registrar el siguiente y terminarlo', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'frz', status: 'frozen' })] });
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('renew-program-btn-frz')).toBeInTheDocument();
+    expect(screen.getByTestId('end-program-btn-frz')).toHaveTextContent('Terminar plan');
+  });
+
+  it('si el cliente ya tiene su siguiente plan, no ofrece registrar otro y etiqueta el pendiente como "Siguiente"', () => {
+    mockProgramVM({
+      programs: [
+        makeProgram({ id: 'act', clientIds: ['client1'] }),
+        makeProgram({ id: 'nxt', status: 'pending', startDate: null, endDate: null, usedSessions: 0, clientIds: ['client1'] }),
+      ],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('renew-program-btn-act')).toBeNull();
+    expect(screen.getByTestId('next-plan-label-nxt')).toHaveTextContent('Siguiente');
+  });
+
+  it('un plan pendiente de un cliente sin plan en curso no lleva la etiqueta "Siguiente"', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null, usedSessions: 0 })],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('next-plan-label-pend')).toBeNull();
+  });
+
+  it('un plan pendiente no se puede terminar', () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'pend', status: 'pending', startDate: null, endDate: null, usedSessions: 0 })],
+    });
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('end-program-btn-pend')).toBeNull();
+  });
+
+  it('terminar un plan con citas futuras avisa cuántas hay y que se mantienen', async () => {
+    const programVM = mockProgramVM({
+      programs: [makeProgram({ id: 'act' })],
+      countFutureBookings: vi.fn().mockResolvedValue(2),
+      endProgramEarly: vi.fn().mockResolvedValue(true),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('end-program-btn-act'));
+
+    const dialog = await screen.findByTestId('end-program-confirm');
+    expect(programVM.countFutureBookings).toHaveBeenCalledWith('act');
+    expect(dialog).toHaveTextContent('Este plan tiene 2 citas futuras; se mantienen confirmadas.');
+  });
+
+  it('sin citas futuras la confirmación no menciona citas', async () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act' })],
+      countFutureBookings: vi.fn().mockResolvedValue(0),
+      endProgramEarly: vi.fn().mockResolvedValue(true),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('end-program-btn-act'));
+
+    const dialog = await screen.findByTestId('end-program-confirm');
+    expect(dialog).toHaveTextContent('vence hoy');
+    expect(dialog).not.toHaveTextContent('citas futuras');
+  });
+
+  it('con una sola cita futura lo dice en singular', async () => {
+    mockProgramVM({
+      programs: [makeProgram({ id: 'act' })],
+      countFutureBookings: vi.fn().mockResolvedValue(1),
+      endProgramEarly: vi.fn().mockResolvedValue(true),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('end-program-btn-act'));
+
+    expect(await screen.findByTestId('end-program-confirm')).toHaveTextContent(
+      'Este plan tiene 1 cita futura; se mantiene confirmada.'
+    );
+  });
+
+  it('al confirmar termina el plan y recarga la lista', async () => {
+    const programVM = mockProgramVM({
+      programs: [makeProgram({ id: 'act' })],
+      countFutureBookings: vi.fn().mockResolvedValue(1),
+      endProgramEarly: vi.fn().mockResolvedValue(true),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('end-program-btn-act'));
+    await user.click(await screen.findByTestId('end-program-confirm-submit'));
+
+    expect(programVM.endProgramEarly).toHaveBeenCalledWith('act');
+    await waitFor(() => expect(programVM.loadPrograms).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('end-program-confirm')).toBeNull();
+  });
+
+  it('cancelar no termina el plan', async () => {
+    const programVM = mockProgramVM({
+      programs: [makeProgram({ id: 'act' })],
+      countFutureBookings: vi.fn().mockResolvedValue(0),
+      endProgramEarly: vi.fn().mockResolvedValue(true),
+    });
+    const user = userEvent.setup();
+
+    render(<ProgramListView />);
+    await user.click(screen.getByTestId('end-program-btn-act'));
+    await user.click(await screen.findByTestId('end-program-confirm-cancel'));
+
+    expect(programVM.endProgramEarly).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('end-program-confirm')).toBeNull();
+  });
+});
