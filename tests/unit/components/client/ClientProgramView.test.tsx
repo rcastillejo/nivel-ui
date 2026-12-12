@@ -71,7 +71,7 @@ describe('ClientProgramView', () => {
     mockProgramVM(makeProgram());
     render(<ClientProgramView />);
 
-    expect(screen.getByText('Mi Programa')).toBeInTheDocument();
+    expect(screen.getByText('Mi Plan')).toBeInTheDocument();
     expect(screen.getByTestId('client-program-pending')).toHaveTextContent(
       'Pendiente de inicio: tu plan empieza con tu primera sesión reservada'
     );
@@ -192,5 +192,54 @@ describe('ClientProgramView: plan congelado (hito 4)', () => {
     render(<ClientProgramView />);
 
     expect(screen.queryByTestId('client-program-frozen')).toBeNull();
+  });
+});
+
+describe('ClientProgramView: "Plan" en lugar de "Programa" (hito 7)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  it('el encabezado dice "Mi Plan"', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 3 }));
+    render(<ClientProgramView />);
+
+    expect(screen.getByText('Mi Plan')).toBeInTheDocument();
+    expect(screen.queryByText('Mi Programa')).toBeNull();
+  });
+
+  it('con pocas sesiones pide renovar el plan y no dice "programa"', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 10 }));
+    const { container } = render(<ClientProgramView />);
+
+    expect(container).toHaveTextContent('Habla con tu entrenador para renovar el plan.');
+    expect(container.textContent).not.toMatch(/programa/i);
+  });
+
+  it('con todas las sesiones tomadas dice "¡Plan completado!" y no dice "programa"', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 12 }));
+    const { container } = render(<ClientProgramView />);
+
+    expect(container).toHaveTextContent('¡Plan completado!');
+    expect(container.textContent).not.toMatch(/programa/i);
+  });
+
+  it('no muestra el recuadro de sesiones recomendadas', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 2 }));
+    const { container } = render(<ClientProgramView />);
+
+    expect(container).not.toHaveTextContent('Sesiones recomendadas');
+    expect(container).not.toHaveTextContent('resultados visibles');
+  });
+
+  it('tampoco lo muestra al pasar las 12 sesiones', () => {
+    mockProgramVM(makeProgram({ status: 'active', totalSessions: 16, usedSessions: 13 }));
+    const { container } = render(<ClientProgramView />);
+
+    expect(container).not.toHaveTextContent('¡Ya ves resultados!');
+    expect(container).not.toHaveTextContent('sesiones mínimas recomendadas');
   });
 });

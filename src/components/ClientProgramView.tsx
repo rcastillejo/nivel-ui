@@ -7,8 +7,6 @@ import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 
-const MINIMUM_SESSIONS_FOR_RESULTS = 12;
-
 const ClientProgramView = observer(() => {
   const vm = useProgramViewModel();
   const authVM = useAuthViewModel();
@@ -43,7 +41,6 @@ const ClientProgramView = observer(() => {
   const progress = vm.activeProgramProgress!;
   const hasLowSessions = vm.hasLowSessions;
   const isCompleted = pendingSessions === 0;
-  const reachedMinimum = program.usedSessions >= MINIMUM_SESSIONS_FOR_RESULTS;
   const isPending = program.status === 'pending';
   const freeze = vm.currentOrNextFreeze(program);
 
@@ -56,7 +53,7 @@ const ClientProgramView = observer(() => {
           </svg>
         </div>
         <div>
-          <h2 className="text-xl font-bold text-gray-900">Mi Programa</h2>
+          <h2 className="text-xl font-bold text-gray-900">Mi Plan</h2>
           <p className="text-sm text-gray-500">{program.name}</p>
         </div>
       </div>
@@ -147,54 +144,23 @@ const ClientProgramView = observer(() => {
           </svg>
           <p className="text-sm text-orange-800">
             <span className="font-semibold">¡Quedan pocas sesiones!</span> Te quedan {pendingSessions} sesión{pendingSessions !== 1 ? 'es' : ''}.
-            Habla con tu entrenador para renovar el programa.
+            Habla con tu entrenador para renovar el plan.
           </p>
         </div>
       )}
 
-      {/* Programa completado */}
+      {/* Plan completado */}
       {isCompleted && (
         <div className="flex items-start gap-2 p-3 bg-green-50 border border-green-200 rounded-lg mb-4">
           <svg className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <p className="text-sm text-green-800">
-            <span className="font-semibold">¡Programa completado!</span> Has terminado todas tus sesiones.
+            <span className="font-semibold">¡Plan completado!</span> Has terminado todas tus sesiones.
             Contacta con tu entrenador para renovar.
           </p>
         </div>
       )}
-
-      {/* Indicador de sesiones mínimas para resultados */}
-      <div className={`flex items-start gap-2 p-3 rounded-lg border ${
-        reachedMinimum
-          ? 'bg-green-50 border-green-200'
-          : 'bg-blue-50 border-blue-200'
-      }`}>
-        {reachedMinimum ? (
-          <svg className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-        ) : (
-          <svg className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        )}
-        <p className={`text-sm ${reachedMinimum ? 'text-green-800' : 'text-blue-800'}`}>
-          {reachedMinimum ? (
-            <>
-              <span className="font-semibold">¡Ya ves resultados!</span> Has superado las {MINIMUM_SESSIONS_FOR_RESULTS} sesiones
-              mínimas recomendadas para obtener resultados visibles.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold">Sesiones recomendadas:</span> Se necesitan al menos{' '}
-              <span className="font-semibold">{MINIMUM_SESSIONS_FOR_RESULTS} sesiones</span> para resultados visibles.
-              Te faltan {MINIMUM_SESSIONS_FOR_RESULTS - program.usedSessions} para alcanzar ese hito.
-            </>
-          )}
-        </p>
-      </div>
     </div>
   );
 });

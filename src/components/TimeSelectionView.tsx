@@ -28,11 +28,11 @@ const ProgramSessionInfo = observer(() => {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
         </svg>
         <p className={isLow ? 'text-orange-800' : 'text-indigo-800'}>
-          <span className="font-semibold">Mi Programa:</span>{' '}
+          <span className="font-semibold">Mi Plan:</span>{' '}
           {pendingSessions === 0
             ? 'No tienes sesiones pendientes. Habla con tu entrenador para renovar.'
             : pendingAfterBooking <= 0
-            ? 'Esta será tu última sesión del programa.'
+            ? 'Esta será tu última sesión del plan.'
             : (
               <>
                 Después de esta reserva te quedarán{' '}
