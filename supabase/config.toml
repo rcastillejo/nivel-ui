@@ -47,3 +47,21 @@ enabled = true
 verify_jwt = true
 # Se genera con `npm run build:functions` (esbuild empaqueta src/core + dependencias)
 entrypoint = "./functions/bookings/index.js"
+
+# Ajustes por ambiente (ver docs/ambientes.md, "Configuración por código").
+# Solo existe el bloque de staging: producción no se configura desde el repo.
+# El ref real de staging lo entrega el flujo supabase-staging.yml con
+# SUPABASE_REMOTES_STAGING_PROJECT_ID; este project_id es un marcador con formato
+# válido para que local, E2E y producción sigan usando la base de arriba.
+# Los secretos van como env() y viven en el ambiente staging de GitHub.
+[remotes.staging]
+project_id = "zzzzzzzzzzzzzzzzzzzz"
+
+[remotes.staging.auth]
+site_url = "https://nivel-ui-git-staging-ricardocastillejo-2326s-projects.vercel.app"
+additional_redirect_urls = ["https://nivel-ui-*-ricardocastillejo-2326s-projects.vercel.app/**", "http://localhost:3000/**"]
+
+[remotes.staging.auth.external.google]
+enabled = true
+client_id = "env(STAGING_GOOGLE_CLIENT_ID)"
+secret = "env(STAGING_GOOGLE_CLIENT_SECRET)"

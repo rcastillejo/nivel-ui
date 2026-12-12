@@ -95,6 +95,25 @@ describe('supabase-staging.yml', () => {
     expect(job(source, 'migrate')).toContain('staging-guard.sh --need-db-password');
   });
 
+  it('aplica la configuración de staging antes de las migraciones, con el bloque seleccionado', () => {
+    const block = job(config(file), 'migrate');
+    const guard = block.indexOf('staging-guard.sh --need-db-password --check-config');
+    const push = block.search(/supabase config push --remote \$\{\{\s*secrets\.STAGING_SUPABASE_PROJECT_ID\s*\}\} --yes/);
+    const link = block.indexOf('supabase link');
+    expect(guard).toBeGreaterThan(-1);
+    expect(push).toBeGreaterThan(guard);
+    expect(link).toBeGreaterThan(push);
+    expect(block).toMatch(/SUPABASE_REMOTES_STAGING_PROJECT_ID:\s*\$\{\{\s*secrets\.STAGING_SUPABASE_PROJECT_ID\s*\}\}/);
+    expect(block).toContain('secrets.STAGING_GOOGLE_CLIENT_ID');
+    expect(block).toContain('secrets.STAGING_GOOGLE_CLIENT_SECRET');
+  });
+
+  it('nunca trae ajustes con config pull ni los imprime en el log', () => {
+    const source = config(file);
+    expect(source).not.toContain('config pull');
+    expect(source).not.toContain('config diff');
+  });
+
   it('despliega la función después de la migración', () => {
     const source = config(file);
     expect(job(source, 'deploy-function')).toMatch(/needs:\s*\[?[^\n]*\bmigrate\b/);
@@ -118,6 +137,14 @@ describe('flujos de producción sin cambios de comportamiento', () => {
       expect(source).not.toMatch(/branches:\s*\[[^\]]*\bstaging\b/);
     });
   }
+
+  it('ningún flujo de producción ni de E2E lee o aplica configuración de Supabase', () => {
+    for (const name of ['supabase-migrate.yml', 'supabase-functions.yml', 'e2e.yml', 'ci.yml']) {
+      const source = config(name);
+      expect(source, name).not.toMatch(/supabase config (push|pull|diff)/);
+      expect(source, name).not.toContain('SUPABASE_REMOTES_');
+    }
+  });
 
   it('ci.yml valida también los PR hacia staging', () => {
     const source = config('ci.yml');

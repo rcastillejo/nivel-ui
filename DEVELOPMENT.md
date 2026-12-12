@@ -143,6 +143,10 @@ Hay dos ambientes de Supabase: **staging** (`supabase-staging.yml`, rama `stagin
 a `staging`, se revisa en la preview de esa rama y después pasa a `main`. El orden **migración → función →
 pantalla** de las secciones siguientes se aplica igual en staging.
 
+Los ajustes de Auth de staging viven en el bloque `[remotes.staging]` de `supabase/config.toml` y se aplican al
+desplegar staging; producción no se configura desde el repo. Un cambio en `config.toml` vuelve a desplegar la
+función `bookings` en producción al integrar en `main`.
+
 Staging está apagado hasta que la variable de repositorio `STAGING_ENABLED` vale `true`. Cómo crear la cuenta de
 Nivel, activar staging y mover producción: [docs/ambientes.md](docs/ambientes.md) y
 [ADR-003](docs/adr/ADR-003-ambientes-staging-produccion.md).
