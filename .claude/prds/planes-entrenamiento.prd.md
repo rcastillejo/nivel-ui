@@ -55,7 +55,7 @@ Reglas de negocio del MVP:
 | 2 | Reservar solo con plan vigente | Un cliente sin plan, sin sesiones o fuera de las fechas del plan no puede reservar ni reprogramar; el plan vence al agotar sesiones o al llegar la fecha de fin | complete | `.claude/plans/planes-entrenamiento-hito-2.plan.md` |
 | 3 | Cambio de plan al terminar | Renovar ya no corta el plan actual ni fija 30 días; el entrenador puede terminar un plan antes de tiempo y el cliente pasa al siguiente solo cuando el actual termina | complete | `.claude/plans/planes-entrenamiento-hito-3.plan.md` |
 | 4 | Freezing | El entrenador congela un plan vigente 7, 10 o 14 días según su duración; el fin se extiende y las citas afectadas se cancelan devolviendo la sesión | complete | `.claude/plans/planes-entrenamiento-hito-4.plan.md` |
-| 5 | Plan dúo | El catálogo ofrece dúo; dos clientes comparten un plan y solo reservan en el gym | pending | — |
+| 5 | Plan dúo | El catálogo ofrece dúo; dos clientes comparten un plan y solo reservan en el gym | in-progress | `.claude/plans/planes-entrenamiento-hito-5.plan.md` |
 
 ## Open Questions
 - [ ] ¿Qué pasa con las sesiones no usadas al vencer el plan?
