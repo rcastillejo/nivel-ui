@@ -22,6 +22,8 @@ const mockProgramModel = {
   getProgramsByClient: vi.fn(),
   getPendingSessions: vi.fn(),
   getCurrentProgram: vi.fn(),
+  getLatestExpiredProgram: vi.fn(),
+  getClientIdsWithoutOngoingPlan: vi.fn(),
   computeEndDate: vi.fn()
 };
 
@@ -689,5 +691,56 @@ describe('ProgramViewModel', () => {
 
       expect(programViewModel.isLoading).toBe(false);
     });
+  });
+});
+
+describe('ProgramViewModel: plan vencido y clientes sin plan (hito 2)', () => {
+  let vm: ProgramViewModel;
+  const expired = {
+    id: 'old', name: 'Mensual · 12 sesiones', description: '', trainerId: 't1', clientIds: ['c1'],
+    startDate: new Date(2026, 10, 1), endDate: new Date(2026, 11, 1), totalSessions: 12, usedSessions: 12,
+    status: 'expired' as const
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel);
+  });
+
+  it('sin plan en curso carga el último plan vencido', async () => {
+    mockProgramModel.getCurrentProgram.mockResolvedValue(null);
+    mockProgramModel.getLatestExpiredProgram.mockResolvedValue(expired);
+
+    await vm.loadActiveProgram('c1');
+
+    expect(vm.activeProgram).toBeNull();
+    expect(vm.expiredProgram).toEqual(expired);
+  });
+
+  it('con plan en curso no muestra ningún plan vencido', async () => {
+    mockProgramModel.getCurrentProgram.mockResolvedValue({ ...expired, id: 'new', status: 'pending' });
+
+    await vm.loadActiveProgram('c1');
+
+    expect(vm.expiredProgram).toBeNull();
+    expect(mockProgramModel.getLatestExpiredProgram).not.toHaveBeenCalled();
+  });
+
+  it('carga los clientes sin plan en curso', async () => {
+    mockProgramModel.getClientIdsWithoutOngoingPlan.mockResolvedValue(['c2']);
+
+    await vm.loadClientsWithoutPlan(['c1', 'c2']);
+
+    expect(mockProgramModel.getClientIdsWithoutOngoingPlan).toHaveBeenCalledWith(['c1', 'c2']);
+    expect(vm.clientsWithoutPlan).toEqual(['c2']);
+  });
+
+  it('si falla la carga de clientes sin plan, deja la lista vacía y muestra el error', async () => {
+    mockProgramModel.getClientIdsWithoutOngoingPlan.mockRejectedValue(new Error('sin conexión'));
+
+    await vm.loadClientsWithoutPlan(['c1']);
+
+    expect(vm.clientsWithoutPlan).toEqual([]);
+    expect(vm.error).toBe('sin conexión');
   });
 });

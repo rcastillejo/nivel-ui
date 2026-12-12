@@ -1,15 +1,14 @@
 import { format, parseISO } from 'date-fns';
 import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget } from '../types';
 import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService, PlanRequirement } from './index';
-import { formatDateInTimeZone } from '../utils/timezone';
 import { programEndDate } from '../utils/planDates';
 import {
   checkPlanWindow,
   effectiveStatus,
   isExpiredBySessions,
   pickPlanForBooking,
-  PLAN_TIME_ZONE,
   sessionDay,
+  planToday,
 } from '../utils/planEligibility';
 import { BookingPlanRequiredError } from '../types/errors';
 
@@ -337,7 +336,7 @@ class LocalStorageBookingRepository implements IBookingRepository {
   async createWithProgram(booking: Omit<Booking, 'id'>, options: PlanRequirement = {}): Promise<Booking> {
     const bookings = await this.getAll();
     const programs = readStoredPrograms();
-    const today = limaToday();
+    const today = planToday();
 
     let programId: string | null = null;
     if ((booking.status ?? 'confirmed') === 'confirmed') {
@@ -415,7 +414,7 @@ class LocalStorageBookingRepository implements IBookingRepository {
       const programIndex = programs.findIndex(p => p.id === cancelled.programId);
       if (programIndex >= 0) {
         const program = programs[programIndex];
-        const today = limaToday();
+        const today = planToday();
         // Vencido por agotar sesiones y aún dentro de fechas: recupera la sesión y vuelve a vigente
         const revive = isExpiredBySessions(program, today) && !programs.some(
           p => p.id !== program.id && p.status === 'active' && p.clientIds.includes(clientId)
@@ -446,7 +445,7 @@ class LocalStorageBookingRepository implements IBookingRepository {
     }
     const booking = bookings[index];
     const programs = readStoredPrograms();
-    const today = limaToday();
+    const today = planToday();
     const programIndex = programs.findIndex(p => p.id === booking.programId);
 
     if (options.requirePlan) {
@@ -637,7 +636,7 @@ function parseStoredBookings(data: string): Booking[] {
  */
 function recomputePlanDates(programs: Program[], bookings: Booking[], index: number): void {
   const plan = programs[index];
-  const today = formatDateInTimeZone(new Date(), PLAN_TIME_ZONE);
+  const today = planToday();
   const started = plan.startDate !== null && format(plan.startDate, 'yyyy-MM-dd') <= today;
   if (!plan.autoDates || (plan.status !== 'pending' && plan.status !== 'active') || started) {
     return;
@@ -663,8 +662,6 @@ function refreshPlan(programs: Program[], bookings: Booking[], index: number, to
   recomputePlanDates(programs, bookings, index);
   programs[index] = { ...programs[index], status: effectiveStatus(programs[index], bookings, today) };
 }
-
-const limaToday = (): string => formatDateInTimeZone(new Date(), PLAN_TIME_ZONE);
 
 export class LocalStorageDataService implements IDataService {
   clients: IClientRepository;

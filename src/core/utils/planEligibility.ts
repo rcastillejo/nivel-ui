@@ -88,6 +88,23 @@ export function effectiveStatus(plan: Program, bookings: Booking[], today: strin
   return 'active';
 }
 
+/** Día de hoy en Lima ('yyyy-MM-dd'), el que usan las reglas del plan. */
+export function planToday(now: Date = new Date()): string {
+  return formatDateInTimeZone(now, PLAN_TIME_ZONE);
+}
+
+/**
+ * Estado para mostrar sin mirar las citas: un plan vigente cuyo fin ya pasó está vencido aunque
+ * la base de datos aún no lo haya marcado (lo marca en la siguiente reserva del cliente). El
+ * vencimiento por sesiones agotadas lo decide la base de datos, porque depende de las citas.
+ */
+export function statusOnDate(plan: Program, today: string): ProgramStatus {
+  if (plan.status === 'active' && plan.endDate && ymd(plan.endDate) < today) {
+    return 'expired';
+  }
+  return plan.status;
+}
+
 /** Un plan que venció por agotar sesiones pero sigue dentro de fechas. */
 export function isExpiredBySessions(plan: Program, today: string): boolean {
   return (

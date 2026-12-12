@@ -43,6 +43,10 @@ export class ProgramViewModel {
   // Estado observable
   programs: Program[] = [];
   activeProgram: Program | null = null;
+  /** Último plan vencido, solo cuando el cliente no tiene plan en curso. */
+  expiredProgram: Program | null = null;
+  /** Clientes sin plan en curso (ids), para que el entrenador les registre uno. */
+  clientsWithoutPlan: string[] = [];
   isLoading = false;
   error: string | null = null;
 
@@ -103,8 +107,10 @@ export class ProgramViewModel {
     this.setLoading(true);
     try {
       const program = await this.model.getCurrentProgram(clientId);
+      const expired = program ? null : await this.model.getLatestExpiredProgram(clientId);
       runInAction(() => {
         this.activeProgram = program;
+        this.expiredProgram = expired;
         this.error = null;
       });
     } catch (err) {
@@ -113,6 +119,21 @@ export class ProgramViewModel {
       });
     } finally {
       this.setLoading(false);
+    }
+  }
+
+  /** Carga cuáles de estos clientes no tienen plan en curso. */
+  async loadClientsWithoutPlan(clientIds: string[]) {
+    try {
+      const ids = await this.model.getClientIdsWithoutOngoingPlan(clientIds);
+      runInAction(() => {
+        this.clientsWithoutPlan = ids;
+      });
+    } catch (err) {
+      runInAction(() => {
+        this.clientsWithoutPlan = [];
+        this.error = err instanceof Error ? err.message : 'Error cargando clientes sin plan';
+      });
     }
   }
 

@@ -9,6 +9,7 @@ import {
 } from '../types/errors';
 import { IDataService } from '../repositories';
 import { programEndDate } from '../utils/planDates';
+import { planToday, statusOnDate } from '../utils/planEligibility';
 
 /** Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva. */
 export interface CreatePlanInput {
@@ -38,7 +39,20 @@ export function defaultPlanName(planType: PlanType, totalSessions: number, durat
 }
 
 export class ProgramModel {
-  constructor(private dataService: IDataService) {}
+  constructor(
+    private dataService: IDataService,
+    // Reloj inyectable para las pruebas; "hoy" es el día de Lima
+    private now: () => Date = () => new Date()
+  ) {}
+
+  /** Planes con el estado a la fecha: un vigente cuyo fin ya pasó se trata como vencido. */
+  private withStatusOnDate(programs: Program[]): Program[] {
+    const today = planToday(this.now());
+    return programs.map(p => {
+      const status = statusOnDate(p, today);
+      return status === p.status ? p : { ...p, status };
+    });
+  }
 
   /**
    * Registra un plan del catálogo. Queda pendiente y sin fechas: la primera reserva confirmada
@@ -87,7 +101,7 @@ export class ProgramModel {
 
   /** Plan en curso del cliente: el vigente, si no el congelado, si no el pendiente. */
   async getCurrentProgram(clientId: string): Promise<Program | null> {
-    const programs = await this.dataService.programs.getByClient(clientId);
+    const programs = await this.getProgramsByClient(clientId);
     for (const status of ONGOING_STATUSES) {
       const program = programs.find(p => p.status === status);
       if (program) return program;
@@ -96,9 +110,29 @@ export class ProgramModel {
   }
 
   async getActiveProgram(clientId: string): Promise<Program | null> {
-    const programs = await this.dataService.programs.getByClient(clientId);
+    const programs = await this.getProgramsByClient(clientId);
     const activeProgram = programs.find(p => p.status === 'active');
     return activeProgram || null;
+  }
+
+  /** Último plan vencido del cliente (el de fin más reciente), para avisarle que venció. */
+  async getLatestExpiredProgram(clientId: string): Promise<Program | null> {
+    const expired = (await this.getProgramsByClient(clientId))
+      .filter(p => p.status === 'expired')
+      .sort((a, b) => (b.endDate?.getTime() ?? -Infinity) - (a.endDate?.getTime() ?? -Infinity));
+    return expired[0] ?? null;
+  }
+
+  /**
+   * De `clientIds`, los que no tienen plan en curso (pendiente, vigente o congelado) con ningún
+   * entrenador. Con el bloqueo activo esos clientes no podrán reservar.
+   */
+  async getClientIdsWithoutOngoingPlan(clientIds: string[]): Promise<string[]> {
+    const programs = this.withStatusOnDate(await this.dataService.programs.getAll());
+    const withPlan = new Set(
+      programs.filter(p => ONGOING_STATUSES.includes(p.status)).flatMap(p => p.clientIds)
+    );
+    return clientIds.filter(id => !withPlan.has(id));
   }
 
   async renewProgram(programId: string, newTotalSessions: number): Promise<Program> {
@@ -181,11 +215,11 @@ export class ProgramModel {
   }
 
   async getProgramsByTrainer(trainerId: string): Promise<Program[]> {
-    return this.dataService.programs.getByTrainer(trainerId);
+    return this.withStatusOnDate(await this.dataService.programs.getByTrainer(trainerId));
   }
 
   async getProgramsByClient(clientId: string): Promise<Program[]> {
-    return this.dataService.programs.getByClient(clientId);
+    return this.withStatusOnDate(await this.dataService.programs.getByClient(clientId));
   }
 
   async consumeSession(programId: string): Promise<Program | null> {
