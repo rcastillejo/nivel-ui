@@ -38,3 +38,22 @@ export function nextBookableLimaDate(now: Date = new Date()): LimaDate {
   const isoDate = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   return { isoDate, year, monthIndex, day };
 }
+
+/** Lunes (fecha civil, en UTC) de la semana de una fecha YYYY-MM-DD. */
+function mondayOf(isoDate: string): number {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const sinceMonday = (date.getUTCDay() + 6) % 7;
+  return Date.UTC(y, m - 1, d - sinceMonday);
+}
+
+/**
+ * Cuántas semanas (de lunes a domingo) hay entre hoy en Lima y la fecha objetivo.
+ * Sirve para pulsar "Semana siguiente" en Citas del entrenador.
+ */
+export function limaWeeksAhead(targetIsoDate: string, now: Date = new Date()): number {
+  const today = limaParts(now);
+  const todayIso = `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
+  const weekMs = 7 * 24 * 60 * 60 * 1000;
+  return Math.round((mondayOf(targetIsoDate) - mondayOf(todayIso)) / weekMs);
+}

@@ -56,7 +56,7 @@ We'll know we're right when **cada PR a main corre los recorridos de planes y la
 |---|---|---|---|---|
 | 1 | Inicio de sesión real en CI | Cada PR levanta un Supabase local, crea un entrenador y un cliente temporales, y ambos entran a su pantalla; se conoce la duración del job (2 min 31 s en la corrida verde del PR #249) | complete | [e2e-planes-supabase-local-hito-1.plan.md](../plans/e2e-planes-supabase-local-hito-1.plan.md) |
 | 2 | Recorrido base de planes | Cada PR comprueba en pantalla que el entrenador da de alta un plan, que la primera reserva del cliente lo activa y descuenta una sesión, y que el cliente lo ve en Mi Plan | complete | [e2e-planes-supabase-local-hito-2.plan.md](../plans/e2e-planes-supabase-local-hito-2.plan.md) |
-| 3 | Recorrido del plan dúo | Cada PR comprueba en pantalla que una cita dúo ocupa 2 cupos, descuenta una sesión y solo se ofrece en el gym | pending | — |
+| 3 | Recorrido del plan dúo | Cada PR comprueba en pantalla que una cita dúo ocupa 2 cupos, descuenta una sesión y solo se ofrece en el gym | complete | [e2e-planes-supabase-local-hito-3.plan.md](../plans/e2e-planes-supabase-local-hito-3.plan.md) |
 | 4 | Recorrido de las vistas de Planes | Cada PR comprueba en pantalla que el entrenador navega las vistas de Planes del hito 8 (Plan → Sesiones → Clientes) y ve a sus clientes con las sesiones tomadas | pending | — |
 
 ## Open Questions
