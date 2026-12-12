@@ -175,7 +175,7 @@ const TrainerAppointments = observer(function TrainerAppointments() {
         {/* Days header */}
         <div className="grid grid-cols-7 bg-white border-b">
           {weekDays.map((day, index) => (
-            <div key={index} className="p-4 text-center">
+            <div key={index} data-testid={`week-day-header-${format(day, 'yyyy-MM-dd')}`} className="p-4 text-center">
               <div className="text-sm font-medium text-gray-700">
                 {format(day, 'EEEE', { locale: es })}
               </div>
