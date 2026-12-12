@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+
+const WORKFLOWS = path.resolve(__dirname, '../../../.github/workflows');
+
+function read(name: string): string {
+  return readFileSync(path.join(WORKFLOWS, name), 'utf8');
+}
+
+/** Quita los comentarios de YAML para que las aserciones miren solo configuración. */
+function config(name: string): string {
+  return read(name)
+    .split('\n')
+    .map((line) => line.replace(/(^|\s)#.*$/, ''))
+    .join('\n');
+}
+
+/** Devuelve el bloque de un job (desde `  <job>:` hasta el siguiente job de 2 espacios). */
+function job(source: string, name: string): string {
+  const lines = source.split('\n');
+  const start = lines.findIndex((line) => line === `  ${name}:`);
+  if (start === -1) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:\s*$/.test(line) || /^\S/.test(line));
+  return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join('\n');
+}
+
+const PRODUCTION_TRIGGER_PATHS = [
+  'supabase/migrations/**',
+  'src/core/**',
+  'src/server/**',
+  'scripts/build-edge-functions.mjs',
+  'supabase/config.toml',
+  'package-lock.json',
+];
+
+describe('supabase-staging.yml', () => {
+  const file = 'supabase-staging.yml';
+
+  it('existe', () => {
+    expect(existsSync(path.join(WORKFLOWS, file))).toBe(true);
+  });
+
+  it('dispara solo con push a la rama staging o a mano', () => {
+    const source = config(file);
+    expect(source).toMatch(/push:\s*\n\s+branches:\s*\[staging\]/);
+    expect(source).toContain('workflow_dispatch:');
+    expect(source).not.toMatch(/branches:\s*\[[^\]]*\b(main|master)\b/);
+    expect(source).not.toContain('pull_request');
+  });
+
+  it('cubre los mismos archivos que disparan producción', () => {
+    const source = config(file);
+    for (const triggerPath of PRODUCTION_TRIGGER_PATHS) {
+      expect(source).toContain(`'${triggerPath}'`);
+    }
+  });
+
+  it('solo despliega con el interruptor STAGING_ENABLED encendido', () => {
+    const source = config(file);
+    for (const name of ['migrate', 'deploy-function']) {
+      expect(job(source, name)).toContain("if: vars.STAGING_ENABLED == 'true'");
+    }
+    expect(job(source, 'validate')).toContain("if: vars.STAGING_ENABLED == 'true'");
+  });
+
+  it('usa el ambiente staging y nunca production', () => {
+    const source = config(file);
+    expect(job(source, 'migrate')).toContain('environment: staging');
+    expect(job(source, 'deploy-function')).toContain('environment: staging');
+    expect(source).not.toContain('environment: production');
+  });
+
+  it('entrega al CLI solo credenciales STAGING_*', () => {
+    const source = config(file);
+    expect(source).not.toMatch(/SUPABASE_ACCESS_TOKEN:\s*\$\{\{\s*secrets\.SUPABASE_ACCESS_TOKEN/);
+    expect(source).not.toContain('secrets.SUPABASE_DB_PASSWORD');
+    expect(source).not.toMatch(/--project-ref \$\{\{\s*secrets\.SUPABASE_PROJECT_ID/);
+    expect(source).toContain('secrets.STAGING_SUPABASE_ACCESS_TOKEN');
+    expect(source).toContain('secrets.STAGING_SUPABASE_PROJECT_ID');
+    expect(source).toContain('secrets.STAGING_SUPABASE_DB_PASSWORD');
+  });
+
+  it('corre el guardia antes del CLI en cada despliegue', () => {
+    const source = config(file);
+    for (const name of ['migrate', 'deploy-function']) {
+      const block = job(source, name);
+      const guard = block.indexOf('scripts/staging-guard.sh');
+      const cli = block.search(/supabase (link|functions deploy)/);
+      expect(guard).toBeGreaterThan(-1);
+      expect(cli).toBeGreaterThan(guard);
+    }
+    expect(job(source, 'migrate')).toContain('staging-guard.sh --need-db-password');
+  });
+
+  it('despliega la función después de la migración', () => {
+    const source = config(file);
+    expect(job(source, 'deploy-function')).toMatch(/needs:\s*\[?[^\n]*\bmigrate\b/);
+  });
+
+  it('nunca carga datos de prueba ni reinicia la base', () => {
+    const source = config(file);
+    expect(source).not.toContain('--include-seed');
+    expect(source).not.toContain('db reset');
+    expect(source).not.toContain('seed.sql');
+  });
+});
+
+describe('flujos de producción sin cambios de comportamiento', () => {
+  for (const file of ['supabase-migrate.yml', 'supabase-functions.yml']) {
+    it(`${file} sigue disparando solo en main/master con el ambiente production`, () => {
+      const source = config(file);
+      expect(source).toMatch(/push:\s*\n\s+branches:\s*\[main, master\]/);
+      expect(source).toContain('environment: production');
+      expect(source).not.toContain('STAGING');
+      expect(source).not.toMatch(/branches:\s*\[[^\]]*\bstaging\b/);
+    });
+  }
+
+  it('ci.yml valida también los PR hacia staging', () => {
+    const source = config('ci.yml');
+    expect(source).toMatch(/pull_request:\s*\n\s+branches:\s*\[\s*main, master, staging\s*\]/);
+  });
+});
