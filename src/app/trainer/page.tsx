@@ -73,7 +73,7 @@ export default function TrainerDashboard() {
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
-                Programas
+                Planes
               </button>
             </nav>
           </div>
@@ -85,13 +85,13 @@ export default function TrainerDashboard() {
               <div className="space-y-8">
                 <div data-testid="section-program-list">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                    Programas de Clientes
+                    Planes de clientes
                   </h3>
                   <ProgramListView />
                 </div>
                 <div data-testid="section-create-program" className="border-t border-gray-200 pt-8">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                    Crear Nuevo Programa
+                    Registrar nuevo plan
                   </h3>
                   <CreateProgramForm />
                 </div>
