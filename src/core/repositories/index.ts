@@ -106,7 +106,19 @@ export interface IProgramRepository {
    * Devuelve el plan, o null si no existe.
    */
   recomputeDates(id: string): Promise<Program | null>;
+  /**
+   * Congela el plan desde `start` ('yyyy-MM-dd') por `days` días en una sola operación: extiende
+   * el fin, cancela las citas confirmadas del plan en el periodo y devuelve sus sesiones.
+   * Lanza ProgramFreezeError si no se puede (mismas reglas que freeze_program).
+   */
+  freeze(id: string, start: string, days: number): Promise<FreezeResult>;
   delete(id: string): Promise<void>;
+}
+
+/** Plan congelado y cuántas citas se cancelaron. */
+export interface FreezeResult {
+  program: Program;
+  cancelled: number;
 }
 
 export interface IDataService {

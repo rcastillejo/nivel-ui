@@ -239,6 +239,51 @@ export class ProgramViewModel {
     }
   }
 
+  /**
+   * Congela el plan desde `start` por `days` días. Devuelve cuántas citas se cancelaron, o null si
+   * no se pudo (el motivo queda en `error`).
+   */
+  async freezeProgram(programId: string, start: string, days: number): Promise<number | null> {
+    this.setLoading(true);
+    try {
+      const { program, cancelled } = await this.model.freezeProgram(programId, start, days);
+
+      runInAction(() => {
+        this.error = null;
+        const index = this.programs.findIndex(p => p.id === programId);
+        if (index !== -1) {
+          this.programs[index] = program;
+        }
+        if (this.activeProgram?.id === programId) {
+          this.activeProgram = program;
+        }
+      });
+
+      return cancelled;
+    } catch (err) {
+      runInAction(() => {
+        this.error = err instanceof Error ? err.message : 'Error congelando el plan';
+      });
+      return null;
+    } finally {
+      this.setLoading(false);
+    }
+  }
+
+  /** Días de congelamiento que le quedan al plan. */
+  freezeDaysLeft(program: Program): number {
+    return this.model.freezeDaysLeft(program);
+  }
+
+  /** Citas confirmadas del plan en el periodo a congelar, para avisar; 0 si no se pudo contar. */
+  async countBookingsInRange(programId: string, start: string, days: number): Promise<number> {
+    try {
+      return await this.model.countBookingsInRange(programId, start, days);
+    } catch {
+      return 0;
+    }
+  }
+
   /** Citas confirmadas del plan desde hoy, para avisar antes de terminarlo; 0 si no se pudo contar. */
   async countFutureBookings(programId: string): Promise<number> {
     try {

@@ -26,6 +26,7 @@ export class ProgramMapper {
       purchasedAt: parseISO(row.purchased_at),
       autoDates: row.auto_dates,
       ...(row.ended_early_on && { endedEarlyOn: parseISO(row.ended_early_on) }),
+      ...(row.freezes && row.freezes.length > 0 && { freezes: row.freezes }),
     };
   }
 
@@ -50,6 +51,7 @@ export class ProgramMapper {
       purchased_at: format(program.purchasedAt ?? new Date(), 'yyyy-MM-dd'),
       auto_dates: program.autoDates ?? false,
       ...(program.endedEarlyOn && { ended_early_on: format(program.endedEarlyOn, 'yyyy-MM-dd') }),
+      ...(program.freezes && { freezes: program.freezes }),
     };
   }
 }

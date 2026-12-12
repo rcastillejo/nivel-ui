@@ -334,3 +334,50 @@ describe('Cambio de plan al terminar en modo local (hito 3)', () => {
     expect((await plan(current.id)).endedEarlyOn).toBeInstanceOf(Date);
   });
 });
+
+describe('Freezing en modo local (hito 4)', () => {
+  // Plan que ya empezó (el inicio quedó en el pasado) y aún no vence
+  const started = () =>
+    createPlan({ ...fixedDates, freezeDaysAllowed: 7, startDate: addDays(today(), -5), endDate: addDays(today(), 25) });
+
+  it('congelar extiende el fin, cancela las citas del periodo y devuelve sus sesiones', async () => {
+    const model = new ProgramModel(service);
+    const current = await started();
+    const inside = await book(weekday(4));
+    const outside = await book(weekday(12));
+    const before = await plan(current.id);
+
+    const { program, cancelled } = await model.freezeProgram(current.id, weekday(3), 5);
+
+    expect(cancelled).toBe(1);
+    expect(program).toMatchObject({ usedSessions: 1, freezes: [{ start: weekday(3), end: format(addDays(new Date(`${weekday(3)}T12:00:00`), 4), 'yyyy-MM-dd') }] });
+    expect(ymd(program.endDate)).toBe(format(addDays(before.endDate!, 5), 'yyyy-MM-dd'));
+    expect(await plan(current.id)).toEqual(program);
+    expect((await service.bookings.getById(inside.id))?.status).toBe('cancelled');
+    expect((await service.bookings.getById(outside.id))?.status).toBe('confirmed');
+  });
+
+  it('no se reserva en un día congelado; después del periodo sí, con el mismo plan', async () => {
+    const model = new ProgramModel(service);
+    const current = await started();
+    await model.freezeProgram(current.id, weekday(3), 3);
+    const next = await createPlan();
+
+    await expect(book(weekday(3))).rejects.toMatchObject({ name: 'BookingPlanRequiredError', reason: 'frozen' });
+    expect(await plan(next.id)).toMatchObject({ status: 'pending' });
+
+    const after = await book(weekday(8));
+    expect(after.programId).toBe(current.id);
+  });
+
+  it('las reglas del local son las de la base: no se solapan periodos', async () => {
+    const model = new ProgramModel(service);
+    const current = await started();
+    await model.freezeProgram(current.id, weekday(3), 2);
+
+    await expect(service.programs.freeze(current.id, weekday(3), 1)).rejects.toMatchObject({
+      name: 'ProgramFreezeError',
+      reason: 'overlap',
+    });
+  });
+});

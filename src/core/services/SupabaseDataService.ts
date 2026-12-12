@@ -5,6 +5,7 @@ import {
   IBookingRepository,
   PlanRequirement,
   IClientRepository,
+  FreezeResult,
   IDataService,
   IProgramRepository,
   ITrainerRepository,
@@ -16,14 +17,22 @@ import {
   TrainerMapper,
   TrainerScheduleMapper,
 } from '../mappers';
-import { BookingDuplicateError, BookingPlanRequiredError, PlanRequiredReason } from '../types/errors';
+import {
+  BookingDuplicateError,
+  BookingPlanRequiredError,
+  FREEZE_ERROR_REASONS,
+  FreezeErrorReason,
+  PlanRequiredReason,
+  ProgramFreezeError,
+} from '../types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '../types/supabase';
 
 // Number of rolling calendar weeks written on each saveSchedule() call
 const SCHEDULE_WEEKS = 4;
 
 const PLAN_REQUIRED_PREFIX = 'plan_required:';
-const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range'];
+const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range', 'frozen'];
+const FREEZE_PREFIX = 'freeze:';
 
 /**
  * Traduce los errores de las funciones de reservas a errores de dominio:
@@ -433,6 +442,23 @@ export class SupabaseProgramRepository implements IProgramRepository {
 
   async recomputeDates(id: string): Promise<Program | null> {
     return this.callSessionFunction('recompute_program_dates', id);
+  }
+
+  async freeze(id: string, start: string, days: number): Promise<FreezeResult> {
+    const { data, error } = await this.client.rpc('freeze_program', {
+      p_program_id: id,
+      p_start: start,
+      p_days: days,
+    });
+    if (error) {
+      const reason = error.message.slice(FREEZE_PREFIX.length) as FreezeErrorReason;
+      if (error.code === 'P0001' && error.message.startsWith(FREEZE_PREFIX) && FREEZE_ERROR_REASONS.includes(reason)) {
+        throw new ProgramFreezeError(reason);
+      }
+      throw new Error(error.message);
+    }
+    const result = data as { program: ProgramRow; cancelled: number };
+    return { program: ProgramMapper.toDomain(result.program), cancelled: result.cancelled };
   }
 
   // Las funciones SQL hacen el UPDATE condicional en una sola sentencia, de modo que

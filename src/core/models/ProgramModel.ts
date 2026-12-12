@@ -5,11 +5,19 @@ import {
   ProgramExpiredError,
   NextProgramAlreadyExistsError,
   ProgramValidationError,
-  InvalidSessionCountError
+  InvalidSessionCountError,
+  ProgramFreezeError
 } from '../types/errors';
-import { IDataService } from '../repositories';
+import { FreezeResult, IDataService } from '../repositories';
 import { programEndDate } from '../utils/planDates';
-import { planToday, sessionDay, statusOnDate } from '../utils/planEligibility';
+import {
+  freezeDaysLeft,
+  freezeEnd,
+  freezeError,
+  planToday,
+  sessionDay,
+  statusOnDate
+} from '../utils/planEligibility';
 
 /** Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva. */
 export interface CreatePlanInput {
@@ -193,6 +201,46 @@ export class ProgramModel {
     for (const clientId of program.clientIds) {
       for (const booking of await this.dataService.bookings.getByClient(clientId)) {
         if (booking.programId === programId && booking.status === 'confirmed' && sessionDay(booking) >= today) {
+          ids.add(booking.id);
+        }
+      }
+    }
+    return ids.size;
+  }
+
+  /** Días de congelamiento que le quedan al plan (los incluidos menos los ya congelados). */
+  freezeDaysLeft(program: Program): number {
+    return freezeDaysLeft(program);
+  }
+
+  /**
+   * Congela el plan desde `start` ('yyyy-MM-dd', Lima) por `days` días. Valida con las mismas
+   * reglas que la base para dar el motivo sin ir a ella; la base vuelve a validar al congelar.
+   */
+  async freezeProgram(programId: string, start: string, days: number): Promise<FreezeResult> {
+    const program = await this.dataService.programs.getById(programId);
+    if (!program) {
+      throw new ProgramNotFoundError(programId);
+    }
+    const reason = freezeError(program, start, days, planToday(this.now()));
+    if (reason) {
+      throw new ProgramFreezeError(reason);
+    }
+    return this.dataService.programs.freeze(programId, start, days);
+  }
+
+  /** Citas confirmadas del plan entre `start` y los `days` días siguientes, de cualquiera de sus clientes. */
+  async countBookingsInRange(programId: string, start: string, days: number): Promise<number> {
+    const program = await this.dataService.programs.getById(programId);
+    if (!program) {
+      throw new ProgramNotFoundError(programId);
+    }
+    const end = freezeEnd(start, days);
+    const ids = new Set<string>();
+    for (const clientId of program.clientIds) {
+      for (const booking of await this.dataService.bookings.getByClient(clientId)) {
+        const day = sessionDay(booking);
+        if (booking.programId === programId && booking.status === 'confirmed' && day >= start && day <= end) {
           ids.add(booking.id);
         }
       }

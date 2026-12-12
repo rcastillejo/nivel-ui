@@ -1,7 +1,7 @@
 // Row types that match exactly the Supabase PostgreSQL schema columns.
 // Used exclusively by mappers — domain code never imports these directly.
 
-import { PlanType, ProgramStatus, UserRole } from '.';
+import { FreezePeriod, PlanType, ProgramStatus, UserRole } from '.';
 
 export interface TrainerRow {
   id: string;               // UUID, PK
@@ -66,6 +66,7 @@ export interface ProgramRow {
   purchased_at: string;       // YYYY-MM-DD
   auto_dates: boolean;
   ended_early_on?: string | null;  // YYYY-MM-DD; día en que el entrenador terminó el plan antes de tiempo
+  freezes?: FreezePeriod[] | null;  // periodos congelados {start, end} (YYYY-MM-DD, inclusivos)
   created_at: string;
 }
 

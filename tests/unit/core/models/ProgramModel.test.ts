@@ -9,7 +9,8 @@ import {
   ActiveProgramAlreadyExistsError,
   NextProgramAlreadyExistsError,
   ProgramValidationError,
-  InvalidSessionCountError
+  InvalidSessionCountError,
+  ProgramFreezeError
 } from '@/core/types/errors';
 
 // Mock del data service
@@ -23,6 +24,7 @@ const mockProgramRepository = {
   consumeSession: vi.fn(),
   restoreSession: vi.fn(),
   recomputeDates: vi.fn(),
+  freeze: vi.fn(),
   delete: vi.fn()
 };
 
@@ -281,7 +283,9 @@ describe('ProgramModel', () => {
       endDate: null,
       totalSessions: 12,
       usedSessions: 0,
-      status
+      status,
+      // Desde el hito 4 un plan congelado lo está por un periodo que incluye hoy
+      ...(status === 'frozen' && { freezes: [{ start: '2000-01-01', end: '2999-12-31' }] })
     });
 
     it('devuelve el plan pendiente cuando es el único en curso', async () => {
@@ -804,7 +808,11 @@ describe('ProgramModel: estado a la fecha (hito 2)', () => {
     mockProgramRepository.getAll.mockResolvedValue([
       plan('vigente', { clientIds: ['ana'], endDate: new Date(2026, 11, 31) }),
       plan('de-otro-entrenador', { clientIds: ['beto'], trainerId: 'trainer2', status: 'pending', endDate: null }),
-      plan('duo-congelado', { clientIds: ['caro', 'dani'], status: 'frozen' }),
+      plan('duo-congelado', {
+        clientIds: ['caro', 'dani'],
+        status: 'frozen',
+        freezes: [{ start: '2026-12-10', end: '2026-12-16' }]
+      }),
       plan('vencido-por-fecha', { clientIds: ['eva'] }),
       plan('vencido', { clientIds: ['fer'], status: 'expired' })
     ]);
@@ -932,5 +940,123 @@ describe('ProgramModel: cambio de plan al terminar (hito 3)', () => {
     ]);
 
     await expect(model.getNextProgram('client1')).resolves.toBeNull();
+  });
+});
+
+describe('ProgramModel: freezing (hito 4)', () => {
+  // 15:00 UTC del 12 dic 2026 es el 12 dic en Lima
+  const NOW = new Date('2026-12-12T15:00:00Z');
+  let model: ProgramModel;
+
+  const plan = (overrides: Partial<Program> = {}): Program => ({
+    id: 'p1',
+    name: 'Mensual · 12 sesiones',
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: new Date(2026, 11, 1),
+    endDate: new Date(2026, 11, 31),
+    totalSessions: 12,
+    usedSessions: 4,
+    status: 'active',
+    planType: 'monthly',
+    freezeDaysAllowed: 7,
+    autoDates: true,
+    ...overrides
+  });
+
+  const booking = (id: string, day: string, overrides: Partial<Booking> = {}): Booking => ({
+    id,
+    clientId: 'client1',
+    trainerId: 'trainer1',
+    trainerName: 'Entrenador',
+    date: parseISO(day),
+    time: '10:00',
+    duration: 60,
+    zone: 'gym',
+    status: 'confirmed',
+    programId: 'p1',
+    ...overrides
+  } as Booking);
+
+  const reasonOf = async (promise: Promise<unknown>): Promise<string> => {
+    const error = await promise.catch(e => e);
+    expect(error).toBeInstanceOf(ProgramFreezeError);
+    return (error as ProgramFreezeError).reason;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    model = new ProgramModel(mockDataService, () => NOW);
+  });
+
+  it('los días que quedan son los incluidos menos los ya congelados', () => {
+    expect(model.freezeDaysLeft(plan())).toBe(7);
+    expect(model.freezeDaysLeft(plan({ freezes: [{ start: '2026-12-02', end: '2026-12-04' }] }))).toBe(4);
+    expect(model.freezeDaysLeft(plan({ planType: 'custom', freezeDaysAllowed: 0 }))).toBe(0);
+  });
+
+  it('congela con el repositorio y devuelve el plan y las citas canceladas', async () => {
+    const frozen = plan({ status: 'frozen', endDate: new Date(2027, 0, 5), freezes: [{ start: '2026-12-12', end: '2026-12-16' }] });
+    mockProgramRepository.getById.mockResolvedValue(plan());
+    mockProgramRepository.freeze.mockResolvedValue({ program: frozen, cancelled: 2 });
+
+    const result = await model.freezeProgram('p1', '2026-12-12', 5);
+
+    expect(mockProgramRepository.freeze).toHaveBeenCalledWith('p1', '2026-12-12', 5);
+    expect(result).toEqual({ program: frozen, cancelled: 2 });
+  });
+
+  it('un plan que no existe lanza ProgramNotFoundError', async () => {
+    mockProgramRepository.getById.mockResolvedValue(null);
+    await expect(model.freezeProgram('p1', '2026-12-12', 3)).rejects.toThrow(ProgramNotFoundError);
+  });
+
+  it('valida antes de ir a la base, con los mismos motivos', async () => {
+    const cases: Array<[Partial<Program>, string, number, string]> = [
+      [{ status: 'pending', startDate: null, endDate: null }, '2026-12-12', 3, 'not_started'],
+      [{ startDate: new Date(2026, 11, 15) }, '2026-12-15', 3, 'not_started'],
+      [{ status: 'expired' }, '2026-12-12', 3, 'not_ongoing'],
+      [{ planType: 'custom', freezeDaysAllowed: 0 }, '2026-12-12', 3, 'no_freeze_days'],
+      [{}, '2026-12-12', 0, 'too_many_days'],
+      [{}, '2026-12-12', 8, 'too_many_days'],
+      [{ freezes: [{ start: '2026-12-02', end: '2026-12-06' }] }, '2026-12-12', 3, 'too_many_days'],
+      [{}, '2026-12-11', 2, 'start_in_past'],
+      [{}, '2027-01-01', 2, 'start_after_end'],
+      [{ freezes: [{ start: '2026-12-14', end: '2026-12-15' }] }, '2026-12-12', 3, 'overlap'],
+    ];
+    for (const [overrides, start, days, reason] of cases) {
+      mockProgramRepository.getById.mockResolvedValue(plan(overrides));
+      expect(await reasonOf(model.freezeProgram('p1', start, days))).toBe(reason);
+    }
+    expect(mockProgramRepository.freeze).not.toHaveBeenCalled();
+  });
+
+  it('también congela un plan que ya está congelado si le quedan días', async () => {
+    mockProgramRepository.getById.mockResolvedValue(
+      plan({ status: 'frozen', freezes: [{ start: '2026-12-12', end: '2026-12-13' }] })
+    );
+    mockProgramRepository.freeze.mockResolvedValue({ program: plan(), cancelled: 0 });
+
+    await model.freezeProgram('p1', '2026-12-20', 5);
+
+    expect(mockProgramRepository.freeze).toHaveBeenCalledWith('p1', '2026-12-20', 5);
+  });
+
+  it('cuenta las citas confirmadas del plan dentro del periodo', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan({ clientIds: ['client1', 'client2'] }));
+    vi.mocked(mockDataService.bookings.getByClient).mockImplementation(async (clientId: string) =>
+      clientId === 'client1'
+        ? [
+            booking('b1', '2026-12-14'),
+            booking('b2', '2026-12-16'),
+            booking('b3', '2026-12-17'),
+            booking('b4', '2026-12-15', { status: 'cancelled' }),
+            booking('b5', '2026-12-15', { programId: 'otro' })
+          ]
+        : [booking('b6', '2026-12-13', { clientId: 'client2' })]
+    );
+
+    await expect(model.countBookingsInRange('p1', '2026-12-13', 4)).resolves.toBe(3);
   });
 });
