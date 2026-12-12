@@ -43,7 +43,7 @@ function StatusBadge({ status }: { status: Program['status'] }) {
     active: { label: 'Activo', cls: 'bg-green-100 text-green-800 border-green-200' },
     frozen: { label: 'Congelado', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
     inactive: { label: 'Inactivo', cls: 'bg-gray-100 text-gray-700 border-gray-200' },
-    expired: { label: 'Expirado', cls: 'bg-red-100 text-red-700 border-red-200' }
+    expired: { label: 'Vencido', cls: 'bg-red-100 text-red-700 border-red-200' }
   };
   const { label, cls } = map[status];
   return (
@@ -76,6 +76,24 @@ const ProgramListView = observer(function ProgramListView() {
 
   const getClientNames = (clientIds: string[]) => clientVM.getClientNames(clientIds);
 
+  // Clientes sin plan en curso: con el bloqueo activo no podrán reservar. Se recalcula al
+  // cambiar los clientes o los planes (p. ej. tras registrar o renovar uno).
+  const clientIds = clientVM.clients.map(c => c.id);
+  const clientIdsKey = clientIds.join(',');
+  const programsKey = programVM.programs.map(p => `${p.id}:${p.status}`).join(',');
+
+  useEffect(() => {
+    if (clientIdsKey === '') {
+      clientVM.loadClients();
+    }
+  }, [clientVM, clientIdsKey]);
+
+  useEffect(() => {
+    if (clientIdsKey !== '') {
+      programVM.loadClientsWithoutPlan(clientIdsKey.split(','));
+    }
+  }, [programVM, clientIdsKey, programsKey]);
+
   const handleRenewSuccess = async () => {
     setRenewTarget(null);
     await programVM.loadPrograms(trainerId);
@@ -99,6 +117,22 @@ const ProgramListView = observer(function ProgramListView() {
       {programVM.error && (
         <div data-testid="program-list-error" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
           {programVM.error}
+        </div>
+      )}
+
+      {programVM.clientsWithoutPlan.length > 0 && (
+        <div data-testid="clients-without-plan" className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+          <h4 className="text-sm font-semibold text-amber-900 mb-1">
+            Clientes sin plan en curso ({programVM.clientsWithoutPlan.length})
+          </h4>
+          <p className="text-xs text-amber-800 mb-2">
+            Registra su plan para que puedan seguir reservando cuando se exija plan vigente.
+          </p>
+          <ul className="text-sm text-amber-900 list-disc list-inside">
+            {programVM.clientsWithoutPlan.map(id => (
+              <li key={id}>{clientVM.getClientName(id)}</li>
+            ))}
+          </ul>
         </div>
       )}
 

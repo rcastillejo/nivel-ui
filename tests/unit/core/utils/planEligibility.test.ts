@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { Booking, Program } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { checkPlanForDate, effectiveStatus, pickPlanForBooking } from '@/core/utils/planEligibility';
+import { checkPlanForDate, effectiveStatus, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
 
 // Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
 const TODAY = '2026-12-12';
@@ -189,3 +189,26 @@ function catchError(fn: () => unknown): BookingPlanRequiredError {
   }
   throw new Error('no falló');
 }
+
+describe('statusOnDate y planToday', () => {
+  const base = {
+    id: 'p', name: 'p', description: '', trainerId: 't', clientIds: ['c'],
+    startDate: new Date(2026, 10, 1), totalSessions: 12, usedSessions: 12,
+  };
+
+  it('un plan vigente vence el día después de su fin; agotar sesiones no lo vence aquí', () => {
+    expect(statusOnDate({ ...base, status: 'active', endDate: new Date(2026, 11, 11) }, '2026-12-12')).toBe('expired');
+    expect(statusOnDate({ ...base, status: 'active', endDate: new Date(2026, 11, 12) }, '2026-12-12')).toBe('active');
+  });
+
+  it('los demás estados no cambian', () => {
+    expect(statusOnDate({ ...base, status: 'pending', endDate: null }, '2026-12-12')).toBe('pending');
+    expect(statusOnDate({ ...base, status: 'frozen', endDate: new Date(2026, 0, 1) }, '2026-12-12')).toBe('frozen');
+    expect(statusOnDate({ ...base, status: 'active', endDate: null }, '2026-12-12')).toBe('active');
+  });
+
+  it('el día de hoy es el de Lima', () => {
+    expect(planToday(new Date('2026-12-13T02:00:00Z'))).toBe('2026-12-12');
+    expect(planToday(new Date('2026-12-13T05:00:00Z'))).toBe('2026-12-13');
+  });
+});

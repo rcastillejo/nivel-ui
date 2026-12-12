@@ -43,6 +43,8 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     isLoading: false,
     error: null,
     loadPrograms: vi.fn(),
+    clientsWithoutPlan: [],
+    loadClientsWithoutPlan: vi.fn(),
     renewProgram: vi.fn().mockResolvedValue(true),
     ...overrides,
   } as unknown as ReturnType<typeof useProgramViewModel>;
@@ -50,9 +52,11 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
   return vm;
 }
 
-function mockClientVM() {
+function mockClientVM(clients: { id: string; name: string }[] = []) {
   const vm = {
-    clients: [],
+    clients,
+    loadClients: vi.fn(),
+    getClientName: vi.fn((id: string) => clients.find(c => c.id === id)?.name ?? id),
     getClientNames: vi.fn((ids: string[]) => ids.join(', ')),
   } as unknown as ReturnType<typeof useClientViewModel>;
   vi.mocked(useClientViewModel).mockReturnValue(vm);
@@ -200,5 +204,69 @@ describe('ProgramListView', () => {
       expect(screen.getByTestId('historical-program-row-old')).toBeInTheDocument();
       expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (0)');
     });
+  });
+});
+
+describe('ProgramListView: vencidos y clientes sin plan (hito 2)', () => {
+  const clients = [
+    { id: 'c1', name: 'Ana' },
+    { id: 'c2', name: 'Beto' },
+    { id: 'c3', name: 'Caro' },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+  });
+
+  it('un plan vencido va al historial con la etiqueta "Vencido"', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'old', status: 'expired' })] });
+    mockClientVM(clients);
+
+    render(<ProgramListView />);
+
+    expect(screen.getByTestId('historical-program-row-old')).toHaveTextContent('Vencido');
+    expect(screen.getByTestId('active-programs-count')).toHaveTextContent('Planes en curso (0)');
+  });
+
+  it('carga los clientes sin plan en curso con todos los clientes del gimnasio', () => {
+    const programVM = mockProgramVM();
+    mockClientVM(clients);
+
+    render(<ProgramListView />);
+
+    expect(programVM.loadClientsWithoutPlan).toHaveBeenCalledWith(['c1', 'c2', 'c3']);
+  });
+
+  it('si aún no hay clientes cargados, los pide', () => {
+    mockProgramVM();
+    const clientVM = mockClientVM();
+
+    render(<ProgramListView />);
+
+    expect(clientVM.loadClients).toHaveBeenCalled();
+  });
+
+  it('muestra "Clientes sin plan en curso (n)" con sus nombres', () => {
+    mockProgramVM({ clientsWithoutPlan: ['c2', 'c3'] });
+    mockClientVM(clients);
+
+    render(<ProgramListView />);
+
+    const section = screen.getByTestId('clients-without-plan');
+    expect(section).toHaveTextContent('Clientes sin plan en curso (2)');
+    expect(section).toHaveTextContent('Beto');
+    expect(section).toHaveTextContent('Caro');
+    expect(section).not.toHaveTextContent('Ana');
+  });
+
+  it('si todos tienen plan en curso, no muestra la lista', () => {
+    mockProgramVM({ clientsWithoutPlan: [] });
+    mockClientVM(clients);
+
+    render(<ProgramListView />);
+
+    expect(screen.queryByTestId('clients-without-plan')).not.toBeInTheDocument();
   });
 });

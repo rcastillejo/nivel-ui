@@ -21,7 +21,21 @@ const ClientProgramView = observer(() => {
   }, [vm, authVM.currentUser]);
 
   if (!vm.hasCurrentProgram || !vm.activeProgram) {
-    return null;
+    const expired = vm.expiredProgram;
+    if (!expired) {
+      return null;
+    }
+    // Sin plan en curso: con el bloqueo activo no podrá reservar hasta que le registren uno
+    return (
+      <div data-testid="client-program-expired" className="bg-white rounded-xl shadow-lg p-6 mt-6">
+        <h2 className="text-xl font-bold text-gray-900 mb-2">Tu plan venció</h2>
+        <p className="text-sm text-gray-600">
+          {expired.name}
+          {expired.endDate && <> estuvo vigente hasta el {format(expired.endDate, 'd MMM yyyy', { locale: es })}</>}
+          . Consulta con tu entrenador para renovarlo.
+        </p>
+      </div>
+    );
   }
 
   const program = vm.activeProgram;

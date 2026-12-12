@@ -720,3 +720,86 @@ describe('ProgramModel', () => {
     });
   });
 });
+
+describe('ProgramModel: estado a la fecha (hito 2)', () => {
+  // 15:00 UTC del 12 dic 2026 es el 12 dic en Lima
+  const NOW = new Date('2026-12-12T15:00:00Z');
+  let model: ProgramModel;
+
+  const plan = (id: string, overrides: Partial<Program> = {}): Program => ({
+    id,
+    name: id,
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: new Date(2026, 10, 1),
+    endDate: new Date(2026, 11, 11),
+    totalSessions: 12,
+    usedSessions: 4,
+    status: 'active',
+    ...overrides
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    model = new ProgramModel(mockDataService, () => NOW);
+  });
+
+  it('un plan vigente cuyo fin ya pasó se lista como vencido', async () => {
+    mockProgramRepository.getByTrainer.mockResolvedValue([
+      plan('pasado'),
+      plan('hoy', { endDate: new Date(2026, 11, 12) })
+    ]);
+
+    const programs = await model.getProgramsByTrainer('trainer1');
+
+    expect(programs.map(p => [p.id, p.status])).toEqual([['pasado', 'expired'], ['hoy', 'active']]);
+  });
+
+  it('el plan vencido por fecha no cuenta como plan en curso ni vigente', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([plan('pasado')]);
+
+    await expect(model.getCurrentProgram('client1')).resolves.toBeNull();
+    await expect(model.getActiveProgram('client1')).resolves.toBeNull();
+    await expect(model.getProgramsByClient('client1')).resolves.toMatchObject([{ id: 'pasado', status: 'expired' }]);
+  });
+
+  it('se puede registrar un plan nuevo cuando el anterior ya pasó su fin', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([plan('pasado')]);
+    mockProgramRepository.create.mockImplementation(async (p: Omit<Program, 'id'>) => ({ ...p, id: 'nuevo' }));
+
+    await expect(
+      model.createProgram({ trainerId: 'trainer1', clientIds: ['client1'], planType: 'monthly', totalSessions: 12 })
+    ).resolves.toMatchObject({ id: 'nuevo', status: 'pending' });
+  });
+
+  it('el último plan vencido es el de fin más reciente', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([
+      plan('viejo', { status: 'expired', endDate: new Date(2026, 8, 30) }),
+      plan('reciente'),
+      plan('sin-fecha', { status: 'expired', endDate: null })
+    ]);
+
+    await expect(model.getLatestExpiredProgram('client1')).resolves.toMatchObject({ id: 'reciente', status: 'expired' });
+  });
+
+  it('sin planes vencidos no hay último plan vencido', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([plan('pendiente', { status: 'pending', endDate: null })]);
+
+    await expect(model.getLatestExpiredProgram('client1')).resolves.toBeNull();
+  });
+
+  it('lista los clientes sin plan en curso, mirando los planes de todos los entrenadores', async () => {
+    mockProgramRepository.getAll.mockResolvedValue([
+      plan('vigente', { clientIds: ['ana'], endDate: new Date(2026, 11, 31) }),
+      plan('de-otro-entrenador', { clientIds: ['beto'], trainerId: 'trainer2', status: 'pending', endDate: null }),
+      plan('duo-congelado', { clientIds: ['caro', 'dani'], status: 'frozen' }),
+      plan('vencido-por-fecha', { clientIds: ['eva'] }),
+      plan('vencido', { clientIds: ['fer'], status: 'expired' })
+    ]);
+
+    await expect(
+      model.getClientIdsWithoutOngoingPlan(['ana', 'beto', 'caro', 'dani', 'eva', 'fer', 'gus'])
+    ).resolves.toEqual(['eva', 'fer', 'gus']);
+  });
+});

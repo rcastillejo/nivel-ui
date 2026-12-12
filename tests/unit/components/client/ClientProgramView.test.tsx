@@ -30,7 +30,7 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
   };
 }
 
-function mockProgramVM(program: Program | null) {
+function mockProgramVM(program: Program | null, expiredProgram: Program | null = null) {
   const pending = program ? program.totalSessions - program.usedSessions : null;
   const vm = {
     activeProgram: program,
@@ -39,6 +39,7 @@ function mockProgramVM(program: Program | null) {
     activeProgramPendingSessions: pending,
     activeProgramProgress: program ? (program.usedSessions / program.totalSessions) * 100 : null,
     hasLowSessions: pending !== null && pending > 0 && pending < 3,
+    expiredProgram,
     loadActiveProgram: vi.fn(),
   } as unknown as ReturnType<typeof useProgramViewModel>;
   vi.mocked(useProgramViewModel).mockReturnValue(vm);
@@ -90,5 +91,34 @@ describe('ClientProgramView', () => {
 
     expect(screen.getByTestId('client-program-dates')).toHaveTextContent('Vigente hasta el 14 feb 2027');
     expect(screen.queryByTestId('client-program-pending')).toBeNull();
+  });
+});
+
+describe('ClientProgramView: plan vencido (hito 2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  it('sin plan en curso y con un plan vencido avisa que venció y a quién pedir la renovación', () => {
+    mockProgramVM(null, makeProgram({ status: 'expired', endDate: new Date(2026, 11, 1), usedSessions: 12 }));
+
+    render(<ClientProgramView />);
+
+    const notice = screen.getByTestId('client-program-expired');
+    expect(notice).toHaveTextContent('Tu plan venció');
+    expect(notice).toHaveTextContent('Mensual · 12 sesiones');
+    expect(notice).toHaveTextContent('1 dic 2026');
+    expect(notice).toHaveTextContent('Consulta con tu entrenador para renovarlo');
+  });
+
+  it('con un plan en curso no muestra el aviso de plan vencido', () => {
+    mockProgramVM(makeProgram(), makeProgram({ id: 'old', status: 'expired' }));
+
+    render(<ClientProgramView />);
+
+    expect(screen.queryByTestId('client-program-expired')).not.toBeInTheDocument();
   });
 });
