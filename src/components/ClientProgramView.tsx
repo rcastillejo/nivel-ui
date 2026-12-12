@@ -2,7 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
@@ -45,6 +45,7 @@ const ClientProgramView = observer(() => {
   const isCompleted = pendingSessions === 0;
   const reachedMinimum = program.usedSessions >= MINIMUM_SESSIONS_FOR_RESULTS;
   const isPending = program.status === 'pending';
+  const freeze = vm.currentOrNextFreeze(program);
 
   return (
     <div className="bg-white rounded-xl shadow-lg p-6 mt-6">
@@ -70,6 +71,14 @@ const ClientProgramView = observer(() => {
             Vigente hasta el {format(program.endDate, 'd MMM yyyy', { locale: es })}
           </p>
         )
+      )}
+
+      {freeze && (
+        <p data-testid="client-program-frozen" className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 mb-4">
+          Tu plan está congelado del {format(parseISO(freeze.start), 'd MMM yyyy', { locale: es })} al{' '}
+          {format(parseISO(freeze.end), 'd MMM yyyy', { locale: es })}. Las citas de esos días se cancelaron y las sesiones
+          volvieron a tu plan; reserva de nuevo para después.
+        </p>
       )}
 
       {vm.nextProgram && (

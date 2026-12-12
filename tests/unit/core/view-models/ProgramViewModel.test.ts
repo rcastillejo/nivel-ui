@@ -32,7 +32,9 @@ const mockProgramModel = {
   computeEndDate: vi.fn(),
   freezeProgram: vi.fn(),
   freezeDaysLeft: vi.fn(),
-  countBookingsInRange: vi.fn()
+  countBookingsInRange: vi.fn(),
+  today: vi.fn(),
+  currentOrNextFreeze: vi.fn()
 };
 
 const EMPTY_FORM = {
@@ -557,6 +559,16 @@ describe('ProgramViewModel', () => {
     it('los días que quedan vienen del modelo', () => {
       mockProgramModel.freezeDaysLeft.mockReturnValue(4);
       expect(programViewModel.freezeDaysLeft(active)).toBe(4);
+    });
+
+    it('hoy y el periodo a mostrar vienen del modelo', () => {
+      const period = { start: '2026-12-12', end: '2026-12-14' };
+      mockProgramModel.today.mockReturnValue('2026-12-12');
+      mockProgramModel.currentOrNextFreeze.mockReturnValue(period);
+
+      expect(programViewModel.today).toBe('2026-12-12');
+      expect(programViewModel.currentOrNextFreeze(active)).toEqual(period);
+      expect(mockProgramModel.currentOrNextFreeze).toHaveBeenCalledWith(active);
     });
   });
 

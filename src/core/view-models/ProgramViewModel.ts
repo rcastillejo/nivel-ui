@@ -1,6 +1,6 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
-import { PlanType, Program } from '../types';
+import { FreezePeriod, PlanType, Program } from '../types';
 import {
   ProgramNotFoundError,
   ActiveProgramAlreadyExistsError,
@@ -59,7 +59,8 @@ export class ProgramViewModel {
   createdProgram: Program | null = null;
 
   constructor(private model: ProgramModel) {
-    makeAutoObservable(this);
+    // today depende del reloj, no de observables: no se cachea como computed
+    makeAutoObservable(this, { today: false });
   }
 
   // Acciones
@@ -273,6 +274,16 @@ export class ProgramViewModel {
   /** Días de congelamiento que le quedan al plan. */
   freezeDaysLeft(program: Program): number {
     return this.model.freezeDaysLeft(program);
+  }
+
+  /** Fecha de hoy en Lima ('yyyy-MM-dd'), para el congelamiento. */
+  get today(): string {
+    return this.model.today();
+  }
+
+  /** Periodo congelado vigente o próximo, para los avisos. */
+  currentOrNextFreeze(program: Program): FreezePeriod | null {
+    return this.model.currentOrNextFreeze(program);
   }
 
   /** Citas confirmadas del plan en el periodo a congelar, para avisar; 0 si no se pudo contar. */

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Program } from '@/core/types';
 import RenewProgramModal from './RenewProgramModal';
+import FreezeProgramModal from './FreezeProgramModal';
 
 function SessionsBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;
@@ -70,6 +71,8 @@ const ProgramListView = observer(function ProgramListView() {
   const trainerId = trainerVM.selectedTrainerId!;
   const [renewTarget, setRenewTarget] = useState<Program | null>(null);
   const [endTarget, setEndTarget] = useState<{ program: Program; futureBookings: number } | null>(null);
+  const [freezeTarget, setFreezeTarget] = useState<Program | null>(null);
+  const [freezeNotice, setFreezeNotice] = useState<string | null>(null);
 
   useEffect(() => {
     trainerVM.loadCurrentTrainer(authUserId);
@@ -101,6 +104,18 @@ const ProgramListView = observer(function ProgramListView() {
 
   const handleRenewSuccess = async () => {
     setRenewTarget(null);
+    await programVM.loadPrograms(trainerId);
+  };
+
+  const handleFreezeSuccess = async (cancelled: number) => {
+    setFreezeTarget(null);
+    setFreezeNotice(
+      cancelled === 0
+        ? 'Plan congelado.'
+        : cancelled === 1
+          ? 'Plan congelado. Se canceló 1 cita y su sesión volvió al plan.'
+          : `Plan congelado. Se cancelaron ${cancelled} citas y sus sesiones volvieron al plan.`
+    );
     await programVM.loadPrograms(trainerId);
   };
 
@@ -142,6 +157,12 @@ const ProgramListView = observer(function ProgramListView() {
       {programVM.error && (
         <div data-testid="program-list-error" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
           {programVM.error}
+        </div>
+      )}
+
+      {freezeNotice && (
+        <div data-testid="freeze-program-notice" className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-sm text-sky-800">
+          {freezeNotice}
         </div>
       )}
 
@@ -215,6 +236,25 @@ const ProgramListView = observer(function ProgramListView() {
                   </div>
                 </div>
 
+                {(() => {
+                  const period = programVM.currentOrNextFreeze(program);
+                  return period ? (
+                    <p data-testid={`freeze-period-${program.id}`} className="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1 mb-2">
+                      Congelado del {formatPlanDate(parseISO(period.start), "d MMM yyyy")} al {formatPlanDate(parseISO(period.end), "d MMM yyyy")}
+                    </p>
+                  ) : null;
+                })()}
+
+                {(program.freezeDaysAllowed ?? 0) > 0 && program.status !== 'pending' && (
+                  <p data-testid={`freeze-days-left-${program.id}`} className="text-xs text-gray-500 mb-3">
+                    {(() => {
+                      const left = programVM.freezeDaysLeft(program);
+                      if (left === 0) return 'Congelamiento: sin días disponibles';
+                      return `Congelamiento: ${left} ${left === 1 ? 'día disponible' : 'días disponibles'}`;
+                    })()}
+                  </p>
+                )}
+
                 {STARTED_STATUSES.includes(program.status) && (
                   <div className="space-y-2">
                     {!hasNextPlan(program) && (
@@ -224,6 +264,18 @@ const ProgramListView = observer(function ProgramListView() {
                         className="w-full px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
                       >
                         Registrar siguiente plan
+                      </button>
+                    )}
+                    {programVM.freezeDaysLeft(program) > 0 && (
+                      <button
+                        data-testid={`freeze-program-btn-${program.id}`}
+                        onClick={() => {
+                          setFreezeNotice(null);
+                          setFreezeTarget(program);
+                        }}
+                        className="w-full px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-50 transition-colors"
+                      >
+                        Congelar plan
                       </button>
                     )}
                     <button
@@ -313,6 +365,14 @@ const ProgramListView = observer(function ProgramListView() {
             </div>
           </div>
         </div>
+      )}
+
+      {freezeTarget && (
+        <FreezeProgramModal
+          program={freezeTarget}
+          onClose={() => setFreezeTarget(null)}
+          onSuccess={handleFreezeSuccess}
+        />
       )}
 
       {renewTarget && (
