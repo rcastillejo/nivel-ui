@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { Booking, Program } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { checkPlanForDate, effectiveStatus, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
+import { checkPlanForDate, effectiveStatus, freezeAt, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
 
 // Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
 const TODAY = '2026-12-12';
@@ -125,7 +125,7 @@ describe('effectiveStatus', () => {
 
   it('no cambia los planes que no están activos', () => {
     expect(effectiveStatus(plan(), [], TODAY)).toBe('pending');
-    expect(effectiveStatus(fixed('2026-11-01', '2026-11-30', { status: 'frozen' }), [], TODAY)).toBe('frozen');
+    expect(effectiveStatus(fixed('2026-11-01', '2026-11-30', { status: 'inactive' }), [], TODAY)).toBe('inactive');
   });
 });
 
@@ -171,8 +171,8 @@ describe('pickPlanForBooking', () => {
   });
 
   it('con bloqueo y sin plan falla con no_plan', () => {
-    const frozen = fixed('2026-12-01', '2026-12-31', { status: 'frozen' });
-    const error = catchError(() => pickPlanForBooking([frozen], [], 'c1', '2026-12-15', TODAY, true));
+    const inactive = fixed('2026-12-01', '2026-12-31', { status: 'inactive' });
+    const error = catchError(() => pickPlanForBooking([inactive], [], 'c1', '2026-12-15', TODAY, true));
     expect(error.reason).toBe('no_plan');
     expect(error.message).toBe('Necesitas un plan vigente para reservar. Consulta con tu entrenador.');
   });
@@ -190,6 +190,64 @@ describe('pickPlanForBooking', () => {
     expect(error.reason).toBe('out_of_range');
     expect(error.window).toEqual({ start: '2026-12-12', end: '2027-01-10' });
     expect(error.message).toBe('Tu plan está vigente del 12 dic 2026 al 10 ene 2027. Elige una fecha dentro de ese periodo.');
+  });
+});
+
+describe('freezing (hito 4)', () => {
+  // Congelado del 12 al 14 de diciembre; el fin ya incluye los 3 días
+  const frozen = (overrides: Partial<Program> = {}): Program =>
+    fixed('2026-12-01', '2027-01-03', {
+      status: 'frozen',
+      freezeDaysAllowed: 7,
+      freezes: [{ start: '2026-12-12', end: '2026-12-14' }],
+      ...overrides,
+    });
+
+  it('freezeAt devuelve el periodo que contiene el día, o nada', () => {
+    expect(freezeAt(frozen(), '2026-12-14')).toEqual({ start: '2026-12-12', end: '2026-12-14' });
+    expect(freezeAt(frozen(), '2026-12-15')).toBeUndefined();
+    expect(freezeAt(fixed('2026-12-01', '2026-12-31'), '2026-12-12')).toBeUndefined();
+  });
+
+  it('un día congelado no es usable y devuelve el periodo', () => {
+    expect(checkPlanForDate(frozen(), [], '2026-12-13', TODAY)).toEqual({
+      ok: false,
+      reason: 'frozen',
+      window: { start: '2026-12-12', end: '2026-12-14' },
+    });
+  });
+
+  it('fuera del periodo el plan congelado se usa como vigente', () => {
+    expect(checkPlanForDate(frozen(), [], '2026-12-15', TODAY)).toEqual({ ok: true });
+  });
+
+  it('el estado sigue al periodo: congelado dentro, vigente fuera', () => {
+    expect(effectiveStatus(frozen({ status: 'active' }), [], TODAY)).toBe('frozen');
+    expect(effectiveStatus(frozen(), [], '2026-12-15')).toBe('active');
+    expect(statusOnDate(frozen({ status: 'active' }), TODAY)).toBe('frozen');
+    expect(statusOnDate(frozen(), '2026-12-15')).toBe('active');
+  });
+
+  it('no vence mientras está congelado aunque agotó sus sesiones', () => {
+    expect(effectiveStatus(frozen({ totalSessions: 2, usedSessions: 2 }), [], TODAY)).toBe('frozen');
+  });
+
+  it('reservar en un día congelado falla con o sin bloqueo y no pasa al plan siguiente', () => {
+    const next = plan({ id: 'p2' });
+    for (const requirePlan of [true, false]) {
+      const error = catchError(() => pickPlanForBooking([frozen(), next], [], 'c1', '2026-12-13', TODAY, requirePlan));
+      expect(error.reason).toBe('frozen');
+      expect(error.window).toEqual({ start: '2026-12-12', end: '2026-12-14' });
+      expect(error.message).toBe(
+        'Tu plan está congelado del 12 dic 2026 al 14 dic 2026. Elige una fecha fuera de ese periodo.'
+      );
+    }
+  });
+
+  it('fuera del periodo reserva con el plan congelado antes que con el pendiente', () => {
+    const next = plan({ id: 'p2' });
+    expect(pickPlanForBooking([next, frozen()], [], 'c1', '2026-12-16', TODAY, true)).toBe('p1');
+    expect(pickPlanForBooking([next, frozen()], [], 'c1', '2026-12-16', TODAY, false)).toBe('p1');
   });
 });
 
@@ -216,7 +274,7 @@ describe('statusOnDate y planToday', () => {
 
   it('los demás estados no cambian', () => {
     expect(statusOnDate({ ...base, status: 'pending', endDate: null }, '2026-12-12')).toBe('pending');
-    expect(statusOnDate({ ...base, status: 'frozen', endDate: new Date(2026, 0, 1) }, '2026-12-12')).toBe('frozen');
+    expect(statusOnDate({ ...base, status: 'inactive', endDate: new Date(2026, 0, 1) }, '2026-12-12')).toBe('inactive');
     expect(statusOnDate({ ...base, status: 'active', endDate: null }, '2026-12-12')).toBe('active');
   });
 

@@ -1,16 +1,19 @@
-import { format, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget } from '../types';
-import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService, PlanRequirement } from './index';
+import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService, PlanRequirement, FreezeResult } from './index';
 import { programEndDate } from '../utils/planDates';
 import {
   checkPlanWindow,
   effectiveStatus,
+  freezeAt,
+  freezeEnd,
+  freezeError,
   isExpiredBySessions,
   pickPlanForBooking,
   sessionDay,
   planToday,
 } from '../utils/planEligibility';
-import { BookingPlanRequiredError } from '../types/errors';
+import { BookingPlanRequiredError, ProgramFreezeError } from '../types/errors';
 
 // Horarios preestablecidos por día (Lunes a Sábado)
 const getDefaultScheduleForDay = (dayIndex: number) => {
@@ -351,7 +354,7 @@ class LocalStorageBookingRepository implements IBookingRepository {
 
     // Los planes del cliente que pasaron su fin o agotaron sesiones quedan vencidos
     programs.forEach((p, index) => {
-      if (p.clientIds.includes(booking.clientId) && p.status === 'active' && p.id !== programId) {
+      if (p.clientIds.includes(booking.clientId) && (p.status === 'active' || p.status === 'frozen') && p.id !== programId) {
         refreshPlan(programs, bookings, index, today);
       }
     });
@@ -449,9 +452,15 @@ class LocalStorageBookingRepository implements IBookingRepository {
     const today = planToday();
     const programIndex = programs.findIndex(p => p.id === booking.programId);
 
+    // Con o sin bloqueo, no se mueve una cita a un día congelado de su plan
+    const freeze = programIndex >= 0 ? freezeAt(programs[programIndex], sessionDay(target)) : undefined;
+    if (freeze) {
+      throw new BookingPlanRequiredError('frozen', freeze);
+    }
+
     if (options.requirePlan) {
       const plan = programIndex >= 0 ? programs[programIndex] : undefined;
-      if (!plan || (plan.status !== 'active' && plan.status !== 'pending')) {
+      if (!plan || !['active', 'frozen', 'pending'].includes(plan.status)) {
         throw new BookingPlanRequiredError('no_plan');
       }
       const check = checkPlanWindow(plan, bookings, sessionDay(target), today, booking.id);
@@ -558,6 +567,41 @@ class LocalStorageProgramRepository implements IProgramRepository {
     return programs[index];
   }
 
+  // Misma regla que la función SQL freeze_program; lectura y escritura sin `await` intermedio
+  async freeze(id: string, start: string, days: number): Promise<FreezeResult> {
+    const programs = readStoredPrograms();
+    const index = programs.findIndex(p => p.id === id);
+    if (index < 0) throw new ProgramFreezeError('not_found');
+    const plan = programs[index];
+    const today = planToday();
+    const reason = freezeError(plan, start, days, today);
+    if (reason) throw new ProgramFreezeError(reason);
+
+    const end = freezeEnd(start, days);
+    const bookingsData = localStorage.getItem(BOOKINGS_KEY);
+    const bookings = bookingsData ? parseStoredBookings(bookingsData) : [];
+    let cancelled = 0;
+    const updatedBookings = bookings.map(b => {
+      if (b.programId !== id || b.status !== 'confirmed') return b;
+      const day = sessionDay(b);
+      if (day < start || day > end) return b;
+      cancelled++;
+      return { ...b, status: 'cancelled' as const };
+    });
+    localStorage.setItem(BOOKINGS_KEY, JSON.stringify(updatedBookings));
+
+    const frozen: Program = {
+      ...plan,
+      endDate: addDays(plan.endDate!, days),
+      usedSessions: Math.max(0, plan.usedSessions - cancelled),
+      freezes: [...(plan.freezes ?? []), { start, end }],
+      status: start <= today ? 'frozen' : plan.status,
+    };
+    programs[index] = frozen;
+    writeStoredPrograms(programs);
+    return { program: frozen, cancelled };
+  }
+
   // Lectura y escritura sin `await` intermedio: en el navegador es atómico respecto a otras llamadas
   private adjustUsedSessions(
     id: string,
@@ -589,7 +633,7 @@ class LocalStorageProgramRepository implements IProgramRepository {
 
 // ---------------------------------------------------------------------------
 // Planes y reservas en modo local: la misma regla que las funciones SQL de la
-// migraciones 20261212100000 y 20261213000000 (book_with_program,
+// migraciones 20261212100000, 20261213000000 y 20261215000000 (book_with_program, freeze_program,
 // cancel_booking_with_program, reschedule_booking_with_program, recompute_program_dates y
 // refresh_program_status). Las fechas de un plan se cuentan en hora de Lima.
 // ---------------------------------------------------------------------------

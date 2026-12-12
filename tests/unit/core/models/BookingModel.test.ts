@@ -49,6 +49,7 @@ const mockProgramRepository = {
   consumeSession: vi.fn(),
   restoreSession: vi.fn(),
   recomputeDates: vi.fn(),
+  freeze: vi.fn(),
   delete: vi.fn()
 }
 

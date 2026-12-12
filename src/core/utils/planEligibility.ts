@@ -1,13 +1,14 @@
-import { format } from 'date-fns';
-import { Booking, Program, ProgramStatus } from '../types';
-import { BookingPlanRequiredError, PlanRequiredReason, PlanWindow } from '../types/errors';
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { Booking, FreezePeriod, Program, ProgramStatus } from '../types';
+import { BookingPlanRequiredError, FreezeErrorReason, PlanRequiredReason, PlanWindow } from '../types/errors';
 import { programEndDate } from './planDates';
 import { formatDateInTimeZone } from './timezone';
 
 /**
- * Reglas para reservar con plan, las mismas que las funciones SQL de la migración
+ * Reglas para reservar con plan, las mismas que las funciones SQL de las migraciones
  * 20261213000000_programs_require_plan (program_window_check, refresh_program_status y
- * pick_program_for_booking). Fechas como 'yyyy-MM-dd' en hora de Lima.
+ * pick_program_for_booking) y 20261215000000_programs_freeze (freeze_program y días
+ * congelados). Fechas como 'yyyy-MM-dd' en hora de Lima.
  */
 export const PLAN_TIME_ZONE = 'America/Lima';
 
@@ -21,6 +22,52 @@ const ymd = (date: Date): string => format(date, 'yyyy-MM-dd');
 export function sessionDay(booking: Pick<Booking, 'startsAt' | 'date'>): string {
   return booking.startsAt ? formatDateInTimeZone(booking.startsAt, PLAN_TIME_ZONE) : ymd(booking.date);
 }
+
+/** Periodo congelado del plan que contiene `date`, si lo hay (program_freeze_at). */
+export function freezeAt(plan: Pick<Program, 'freezes'>, date: string): FreezePeriod | undefined {
+  return plan.freezes?.find(f => date >= f.start && date <= f.end);
+}
+
+/** Días ya congelados del plan, sumando todos sus periodos. */
+export function frozenDaysUsed(plan: Pick<Program, 'freezes'>): number {
+  return (plan.freezes ?? []).reduce(
+    (total, f) => total + differenceInCalendarDays(parseISO(f.end), parseISO(f.start)) + 1,
+    0
+  );
+}
+
+/** Días de congelamiento que le quedan al plan. */
+export function freezeDaysLeft(plan: Pick<Program, 'freezes' | 'freezeDaysAllowed'>): number {
+  return Math.max(0, (plan.freezeDaysAllowed ?? 0) - frozenDaysUsed(plan));
+}
+
+/** Último día ('yyyy-MM-dd') de un congelamiento de `days` días desde `start`. */
+export function freezeEnd(start: string, days: number): string {
+  return ymd(addDays(parseISO(start), days - 1));
+}
+
+/**
+ * Motivo por el que no se puede congelar el plan desde `start` por `days` días, o null si se
+ * puede. Mismo orden de validaciones que freeze_program.
+ */
+export function freezeError(plan: Program, start: string, days: number, today: string): FreezeErrorReason | null {
+  const startDate = plan.startDate ? ymd(plan.startDate) : null;
+  if (plan.status === 'pending' || (STARTED.includes(plan.status) && (startDate === null || startDate > today))) {
+    return 'not_started';
+  }
+  if (!STARTED.includes(plan.status) || !plan.endDate) return 'not_ongoing';
+  if ((plan.freezeDaysAllowed ?? 0) <= 0) return 'no_freeze_days';
+  if (!Number.isInteger(days) || days < 1 || frozenDaysUsed(plan) + days > (plan.freezeDaysAllowed ?? 0)) {
+    return 'too_many_days';
+  }
+  if (start < today) return 'start_in_past';
+  if (start > ymd(plan.endDate)) return 'start_after_end';
+  const end = freezeEnd(start, days);
+  if ((plan.freezes ?? []).some(f => start <= f.end && end >= f.start)) return 'overlap';
+  return null;
+}
+
+const STARTED: ProgramStatus[] = ['active', 'frozen'];
 
 function planDays(plan: Program, bookings: Booking[], excludeBookingId?: string): string[] {
   return bookings
@@ -64,6 +111,10 @@ export function checkPlanForDate(
   today: string,
   excludeBookingId?: string
 ): PlanCheck {
+  const freeze = freezeAt(plan, date);
+  if (freeze) {
+    return { ok: false, reason: 'frozen', window: freeze };
+  }
   if (plan.usedSessions >= plan.totalSessions) {
     return { ok: false, reason: 'no_sessions' };
   }
@@ -71,13 +122,21 @@ export function checkPlanForDate(
   return ok ? { ok: true } : { ok: false, reason: 'out_of_range', window };
 }
 
+/** Vigente o congelado según si `today` cae en un periodo congelado; los demás estados no cambian. */
+function frozenOnDate(plan: Program, today: string): ProgramStatus {
+  if (!STARTED.includes(plan.status)) return plan.status;
+  return freezeAt(plan, today) ? 'frozen' : 'active';
+}
+
 /**
- * Estado del plan a la fecha `today`: un plan activo vence al pasar su fin, o al agotar sus
- * sesiones si ya no le quedan citas desde hoy.
+ * Estado del plan a la fecha `today`: congelado mientras hoy cae en un periodo congelado (y no
+ * vence); un plan activo vence al pasar su fin, o al agotar sus sesiones si ya no le quedan
+ * citas desde hoy.
  */
 export function effectiveStatus(plan: Program, bookings: Booking[], today: string): ProgramStatus {
-  if (plan.status !== 'active' || !plan.endDate) {
-    return plan.status;
+  const status = frozenOnDate(plan, today);
+  if (status !== 'active' || !plan.endDate) {
+    return status;
   }
   if (ymd(plan.endDate) < today) {
     return 'expired';
@@ -99,10 +158,11 @@ export function planToday(now: Date = new Date()): string {
  * vencimiento por sesiones agotadas lo decide la base de datos, porque depende de las citas.
  */
 export function statusOnDate(plan: Program, today: string): ProgramStatus {
-  if (plan.status === 'active' && plan.endDate && ymd(plan.endDate) < today) {
+  const status = frozenOnDate(plan, today);
+  if (status === 'active' && plan.endDate && ymd(plan.endDate) < today) {
     return 'expired';
   }
-  return plan.status;
+  return status;
 }
 
 /** Un plan que venció por agotar sesiones pero sigue dentro de fechas. */
@@ -116,7 +176,8 @@ export function isExpiredBySessions(plan: Program, today: string): boolean {
 }
 
 /**
- * Plan del que sale la sesión de una cita nueva en `date`: el vigente y si no el pendiente.
+ * Plan del que sale la sesión de una cita nueva en `date`: el vigente o congelado y si no el
+ * pendiente. Un día congelado de cualquiera de ellos falla con `frozen`, con o sin bloqueo.
  * Sin `requirePlan` se comporta como en el hito 1 (sin mirar fechas) y devuelve null si no hay
  * plan con sesiones. Con `requirePlan` lanza BookingPlanRequiredError si ninguno sirve.
  * `programs` debe tener el estado ya actualizado (ver effectiveStatus).
@@ -132,9 +193,15 @@ export function pickPlanForBooking(
   const own = programs.filter(p => p.clientIds.includes(clientId));
   const current = own.map(p => ({ ...p, status: effectiveStatus(p, bookings, today) }));
   const candidates = [
-    ...current.filter(p => p.status === 'active'),
+    ...current.filter(p => STARTED.includes(p.status)),
     ...current.filter(p => p.status === 'pending'),
   ];
+
+  // Un día congelado de un plan en curso no admite reservas, con o sin bloqueo
+  for (const plan of candidates) {
+    const freeze = freezeAt(plan, date);
+    if (freeze) throw new BookingPlanRequiredError('frozen', freeze);
+  }
 
   if (!requirePlan) {
     // El primero usable; si ninguno lo es, el primero con sesiones (como en el hito 1)

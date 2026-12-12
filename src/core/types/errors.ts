@@ -80,7 +80,7 @@ export class BookingCapacityError extends Error {
 }
 
 /** Motivo por el que una reserva no tiene un plan usable (mismos códigos que la base). */
-export type PlanRequiredReason = 'no_plan' | 'no_sessions' | 'out_of_range';
+export type PlanRequiredReason = 'no_plan' | 'no_sessions' | 'out_of_range' | 'frozen';
 
 /** Periodo del plan, con fechas 'yyyy-MM-dd' inclusivas. */
 export interface PlanWindow {
@@ -98,6 +98,10 @@ function planRequiredMessage(reason: PlanRequiredReason, window?: PlanWindow): s
       return window
         ? `Tu plan está vigente del ${formatPlanDay(window.start)} al ${formatPlanDay(window.end)}. Elige una fecha dentro de ese periodo.`
         : 'La fecha queda fuera del periodo de tu plan. Elige una fecha dentro de ese periodo.';
+    case 'frozen':
+      return window
+        ? `Tu plan está congelado del ${formatPlanDay(window.start)} al ${formatPlanDay(window.end)}. Elige una fecha fuera de ese periodo.`
+        : 'Tu plan está congelado en esa fecha. Elige una fecha fuera del congelamiento.';
     default:
       return 'Necesitas un plan vigente para reservar. Consulta con tu entrenador.';
   }
@@ -111,6 +115,41 @@ export class BookingPlanRequiredError extends Error {
   ) {
     super(planRequiredMessage(reason, window));
     this.name = 'BookingPlanRequiredError';
+  }
+}
+
+/** Motivo por el que no se puede congelar un plan (mismos códigos que freeze_program). */
+export type FreezeErrorReason =
+  | 'not_found'
+  | 'not_started'
+  | 'not_ongoing'
+  | 'no_freeze_days'
+  | 'too_many_days'
+  | 'start_in_past'
+  | 'start_after_end'
+  | 'overlap';
+
+export const FREEZE_ERROR_REASONS: readonly FreezeErrorReason[] = [
+  'not_found', 'not_started', 'not_ongoing', 'no_freeze_days',
+  'too_many_days', 'start_in_past', 'start_after_end', 'overlap',
+];
+
+const FREEZE_ERROR_MESSAGES: Record<FreezeErrorReason, string> = {
+  not_found: 'No se encontró el plan.',
+  not_started: 'El plan aún no empieza. Se puede congelar desde su primera sesión.',
+  not_ongoing: 'Solo se puede congelar un plan vigente o congelado.',
+  no_freeze_days: 'Este plan no incluye días de congelamiento.',
+  too_many_days: 'Elige entre 1 y los días de congelamiento que le quedan al plan.',
+  start_in_past: 'El congelamiento empieza hoy o después.',
+  start_after_end: 'El congelamiento debe empezar antes de que termine el plan.',
+  overlap: 'Ese periodo se cruza con otro congelamiento del plan.',
+};
+
+/** El entrenador no puede congelar el plan con ese inicio y esos días. */
+export class ProgramFreezeError extends Error {
+  constructor(public reason: FreezeErrorReason) {
+    super(FREEZE_ERROR_MESSAGES[reason]);
+    this.name = 'ProgramFreezeError';
   }
 }
 

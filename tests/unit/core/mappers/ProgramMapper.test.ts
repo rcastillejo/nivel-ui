@@ -52,6 +52,27 @@ describe('ProgramMapper: término anticipado (hito 3)', () => {
   })
 })
 
+describe('ProgramMapper: freezing (hito 4)', () => {
+  it('lee los periodos congelados', () => {
+    const program = ProgramMapper.toDomain({
+      ...baseRow,
+      status: 'frozen',
+      freezes: [{ start: '2026-06-10', end: '2026-06-12' }],
+    })
+    expect(program.freezes).toEqual([{ start: '2026-06-10', end: '2026-06-12' }])
+  })
+
+  it('un plan sin congelamientos no tiene periodos', () => {
+    expect(ProgramMapper.toDomain({ ...baseRow, freezes: [] }).freezes).toBeUndefined()
+    expect(ProgramMapper.toDomain(baseRow).freezes).toBeUndefined()
+  })
+
+  it('escribe los periodos congelados', () => {
+    const row = ProgramMapper.toInsert({ ...baseDomain, freezes: [{ start: '2026-06-10', end: '2026-06-12' }] })
+    expect(row.freezes).toEqual([{ start: '2026-06-10', end: '2026-06-12' }])
+  })
+})
+
 describe('ProgramMapper: planes por catálogo', () => {
   const monthlyPending: ProgramRow = {
     ...baseRow,

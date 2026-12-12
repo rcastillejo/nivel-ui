@@ -9,7 +9,8 @@ import {
   ActiveProgramAlreadyExistsError,
   ProgramValidationError,
   InvalidSessionCountError,
-  NextProgramAlreadyExistsError
+  NextProgramAlreadyExistsError,
+  ProgramFreezeError
 } from '@/core/types/errors';
 
 // Mock del ProgramModel
@@ -28,7 +29,10 @@ const mockProgramModel = {
   getNextProgram: vi.fn(),
   endProgramEarly: vi.fn(),
   countFutureBookings: vi.fn(),
-  computeEndDate: vi.fn()
+  computeEndDate: vi.fn(),
+  freezeProgram: vi.fn(),
+  freezeDaysLeft: vi.fn(),
+  countBookingsInRange: vi.fn()
 };
 
 const EMPTY_FORM = {
@@ -500,6 +504,59 @@ describe('ProgramViewModel', () => {
       await programViewModel.loadActiveProgram('client1');
 
       expect(programViewModel.nextProgram).toBeNull();
+    });
+  });
+
+  describe('congelar un plan (hito 4)', () => {
+    const active: Program = {
+      id: 'program1',
+      name: 'Mensual · 12 sesiones',
+      description: '',
+      trainerId: 'trainer1',
+      clientIds: ['client1'],
+      startDate: new Date(2026, 11, 1),
+      endDate: new Date(2026, 11, 31),
+      totalSessions: 12,
+      usedSessions: 6,
+      status: 'active',
+      freezeDaysAllowed: 7
+    };
+
+    it('reemplaza el plan en la lista por el congelado y devuelve las citas canceladas', async () => {
+      const frozen: Program = { ...active, status: 'frozen', endDate: new Date(2027, 0, 3), freezes: [{ start: '2026-12-12', end: '2026-12-14' }] };
+      runInAction(() => {
+        programViewModel.programs = [active];
+      });
+      mockProgramModel.freezeProgram.mockResolvedValue({ program: frozen, cancelled: 2 });
+
+      const result = await programViewModel.freezeProgram('program1', '2026-12-12', 3);
+
+      expect(mockProgramModel.freezeProgram).toHaveBeenCalledWith('program1', '2026-12-12', 3);
+      expect(result).toBe(2);
+      expect(programViewModel.programs).toEqual([frozen]);
+      expect(programViewModel.error).toBeNull();
+    });
+
+    it('si falla, devuelve null y muestra el motivo', async () => {
+      mockProgramModel.freezeProgram.mockRejectedValue(new ProgramFreezeError('overlap'));
+
+      const result = await programViewModel.freezeProgram('program1', '2026-12-12', 3);
+
+      expect(result).toBeNull();
+      expect(programViewModel.error).toBe('Ese periodo se cruza con otro congelamiento del plan.');
+    });
+
+    it('cuenta las citas del periodo; si falla, cero', async () => {
+      mockProgramModel.countBookingsInRange.mockResolvedValueOnce(2);
+      await expect(programViewModel.countBookingsInRange('program1', '2026-12-12', 3)).resolves.toBe(2);
+
+      mockProgramModel.countBookingsInRange.mockRejectedValueOnce(new Error('sin red'));
+      await expect(programViewModel.countBookingsInRange('program1', '2026-12-12', 3)).resolves.toBe(0);
+    });
+
+    it('los días que quedan vienen del modelo', () => {
+      mockProgramModel.freezeDaysLeft.mockReturnValue(4);
+      expect(programViewModel.freezeDaysLeft(active)).toBe(4);
     });
   });
 

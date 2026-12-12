@@ -124,6 +124,12 @@ export const PLAN_CATALOG: Record<Exclude<PlanType, 'custom'>, { label: string; 
   quarterly: { label: 'Trimestral', months: 3, freezeDays: 14 },
 };
 
+/** Periodo congelado de un plan, con días 'yyyy-MM-dd' (Lima) inclusivos. */
+export interface FreezePeriod {
+  start: string;
+  end: string;
+}
+
 export interface Program {
   id: string;
   name: string;
@@ -147,6 +153,8 @@ export interface Program {
   autoDates?: boolean;
   /** Día (Lima) en que el entrenador terminó el plan antes de tiempo. */
   endedEarlyOn?: Date;
+  /** Periodos congelados; en esos días no se reserva y el fin ya los incluye. */
+  freezes?: FreezePeriod[];
 }
 // Comandos de reserva ejecutados en el backend (Edge Function `bookings`)
 export interface CreateBookingCommand {

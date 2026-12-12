@@ -7,7 +7,7 @@ import {
   SupabaseTrainerRepository,
   SupabaseDataService,
 } from '@/core/services/SupabaseDataService';
-import { BookingDuplicateError, BookingPlanRequiredError } from '@/core/types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError, ProgramFreezeError } from '@/core/types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '@/core/types/supabase';
 
 // ---------------------------------------------------------------------------
@@ -998,6 +998,19 @@ describe('Reservas y planes en una sola operación', () => {
         .rejects.toThrow(BookingPlanRequiredError);
     });
 
+    it('traduce plan_required:frozen con el periodo congelado (hito 4)', async () => {
+      const { client } = makeRpcClient({
+        data: null,
+        error: { code: 'P0001', message: 'plan_required:frozen', hint: '2026-12-14,2026-12-18' },
+      });
+
+      const error = await new SupabaseBookingRepository(client).rescheduleWithProgram('b1', 'c1', target).catch(e => e);
+
+      expect(error).toBeInstanceOf(BookingPlanRequiredError);
+      expect(error.reason).toBe('frozen');
+      expect(error.window).toEqual({ start: '2026-12-14', end: '2026-12-18' });
+    });
+
     it('propaga cualquier otro error', async () => {
       const { client } = makeRpcClient({ data: null, error: { message: 'boom' } });
 
@@ -1026,6 +1039,40 @@ describe('Reservas y planes en una sola operación', () => {
       const { client } = makeRpcClient({ data: null, error: { message: 'rpc failed' } });
 
       await expect(new SupabaseBookingRepository(client).cancelWithProgram('b1', 'c1')).rejects.toThrow('rpc failed');
+    });
+  });
+
+  describe('freeze (hito 4)', () => {
+    it('congela con freeze_program y devuelve el plan y las citas canceladas', async () => {
+      const { client, rpc } = makeRpcClient({
+        data: {
+          program: { ...programRow, status: 'frozen', end_date: '2027-01-20', freezes: [{ start: '2026-12-14', end: '2026-12-18' }] },
+          cancelled: 2,
+        },
+        error: null,
+      });
+
+      const result = await new SupabaseProgramRepository(client).freeze('p1', '2026-12-14', 5);
+
+      expect(rpc).toHaveBeenCalledWith('freeze_program', { p_program_id: 'p1', p_start: '2026-12-14', p_days: 5 });
+      expect(result.cancelled).toBe(2);
+      expect(result.program).toMatchObject({ id: 'p1', status: 'frozen', freezes: [{ start: '2026-12-14', end: '2026-12-18' }] });
+      expect(result.program.endDate).toEqual(new Date(2027, 0, 20));
+    });
+
+    it('traduce freeze:<motivo> a ProgramFreezeError', async () => {
+      const { client } = makeRpcClient({ data: null, error: { code: 'P0001', message: 'freeze:overlap' } });
+
+      const error = await new SupabaseProgramRepository(client).freeze('p1', '2026-12-14', 5).catch(e => e);
+
+      expect(error).toBeInstanceOf(ProgramFreezeError);
+      expect(error.reason).toBe('overlap');
+    });
+
+    it('propaga cualquier otro error', async () => {
+      const { client } = makeRpcClient({ data: null, error: { message: 'boom' } });
+
+      await expect(new SupabaseProgramRepository(client).freeze('p1', '2026-12-14', 5)).rejects.toThrow('boom');
     });
   });
 
