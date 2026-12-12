@@ -57,3 +57,9 @@ export function limaWeeksAhead(targetIsoDate: string, now: Date = new Date()): n
   const weekMs = 7 * 24 * 60 * 60 * 1000;
   return Math.round((mondayOf(targetIsoDate) - mondayOf(todayIso)) / weekMs);
 }
+
+/** Fecha YYYY-MM-DD como la muestra la tabla de clientes de Planes (d/M/yyyy). */
+export function planTableDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return `${d}/${m}/${y}`;
+}
