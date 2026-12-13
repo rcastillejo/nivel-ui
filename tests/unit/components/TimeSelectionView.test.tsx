@@ -246,4 +246,32 @@ describe('TimeSelectionView', () => {
       expect(screen.getByText('Esta será tu última sesión del plan.')).toBeInTheDocument();
     });
   });
+
+  // Guía de primeros pasos, hito 3: ayuda en pantallas vacías
+  describe('día sin horas disponibles', () => {
+    it('explica por qué no hay horas y pide elegir otro día', () => {
+      renderView({ slotsByTrainer: { t1: [], t2: [], t3: [] } });
+      const message = screen.getByTestId('no-slots-message');
+      expect(message).toHaveAttribute('role', 'status');
+      expect(message).toHaveTextContent('No hay horas disponibles este día');
+      expect(message).toHaveTextContent('disponibilidad');
+      expect(message).toHaveTextContent('otro día');
+    });
+
+    it('sin entrenadores también lo explica', () => {
+      renderView({ trainers: [], slotsByTrainer: {} });
+      expect(screen.getByTestId('no-slots-message')).toBeInTheDocument();
+    });
+
+    it('mientras cargan las horas no lo muestra', () => {
+      renderView({ slotsByTrainer: { t1: [], t2: [], t3: [] }, isLoadingSlots: true });
+      expect(screen.queryByTestId('no-slots-message')).not.toBeInTheDocument();
+    });
+
+    it('si algún entrenador tiene horas no lo muestra', () => {
+      renderView();
+      expect(screen.queryByTestId('no-slots-message')).not.toBeInTheDocument();
+    });
+  });
 });
+
