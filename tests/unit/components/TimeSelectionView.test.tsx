@@ -167,6 +167,30 @@ describe('TimeSelectionView', () => {
     });
   });
 
+  describe('zonas ofrecidas (plan dúo)', () => {
+    it('con solo el gym no ofrece el gabinete al confirmar', () => {
+      renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00', zones: ['gym'] });
+
+      expect(screen.getByTestId('zone-gym')).toBeInTheDocument();
+      expect(screen.queryByTestId('zone-gabinete')).not.toBeInTheDocument();
+    });
+
+    it('con solo el gym cada hora muestra solo el aforo del gym', () => {
+      renderView({ zones: ['gym'] });
+
+      const slot = screen.getByTestId('time-slot-t1-09:00');
+      expect(slot).toHaveTextContent('GYM');
+      expect(slot).not.toHaveTextContent('GABINETE');
+    });
+
+    it('con solo el gym una hora con el gym lleno queda deshabilitada aunque el gabinete esté libre', () => {
+      const full = Array.from({ length: 10 }, (_, i) => booking(`g${i}`));
+      renderView({ bookings: full, zones: ['gym'] });
+
+      expect(screen.getByTestId('time-slot-t1-09:00')).toBeDisabled();
+    });
+  });
+
   describe('program session info', () => {
     it('is shown by default when the client has an active program', () => {
       renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00' });

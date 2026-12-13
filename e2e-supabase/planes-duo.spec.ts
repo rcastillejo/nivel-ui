@@ -3,7 +3,7 @@ import { createTestAccount, deleteTestAccount, type TestAccount } from './suppor
 import { signIn } from './support/auth';
 import { limaWeeksAhead, nextBookableLimaDate } from './support/limaDate';
 import { seedTrainerSlot } from './support/schedule';
-import { bookGymSlot, bookSlot } from './support/booking';
+import { bookGymSlot, pickCalendarDate } from './support/booking';
 import { createPlanAsTrainer, expectSessionsProgress } from './support/plans';
 
 const GYM_TIME = '10:00';
@@ -28,7 +28,7 @@ test.describe('recorrido del plan dúo', () => {
     await deleteTestAccount(trainer);
   });
 
-  test('una cita dúo ocupa 2 cupos del gym, descuenta una sesión y el plan no se usa en el gabinete', async ({ browser }) => {
+  test('una cita dúo ocupa 2 cupos del gym, descuenta una sesión y al cliente dúo no se le ofrece el gabinete', async ({ browser }) => {
     const t = trainer as TestAccount;
     const c = client as TestAccount;
     const trainerId = t.trainerId as string;
@@ -54,10 +54,13 @@ test.describe('recorrido del plan dúo', () => {
     await bookGymSlot(page, target, trainerId, GYM_TIME);
     await expectSessionsProgress(page, '1 / 8');
 
-    // 3. Reserva otra hora en el gabinete: el plan dúo no se usa allí, Mi Plan no cambia.
-    await bookSlot(page, target, trainerId, GABINETE_TIME, 'gabinete');
+    // 3. El plan dúo no cubre el gabinete: al elegir otra hora solo se ofrece el gym.
     await page.reload();
-    await expectSessionsProgress(page, '1 / 8', 'la cita del gabinete descontó una sesión del plan dúo');
+    await pickCalendarDate(page, target);
+    await page.getByTestId(`time-slot-${trainerId}-${GABINETE_TIME}`).click();
+    await expect(page.getByTestId('zone-gym')).toBeVisible();
+    await expect(page.getByTestId('zone-gabinete'), 'se ofrece el gabinete a un cliente con plan dúo').toHaveCount(0);
+    await expectSessionsProgress(page, '1 / 8');
     await clientContext.close();
 
     // 4. En Citas del entrenador la hora del gym muestra 2 cupos y la cita lleva la marca dúo.
