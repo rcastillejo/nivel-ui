@@ -93,6 +93,17 @@ describe('ClientProgramView', () => {
     expect(screen.getByTestId('client-program-dates')).toHaveTextContent('Vigente hasta el 14 feb 2027');
     expect(screen.queryByTestId('client-program-pending')).toBeNull();
   });
+
+  it('un plan con fecha de inicio manual dice el día en que empieza (hito 10)', () => {
+    mockProgramVM(
+      makeProgram({ autoDates: false, startDate: new Date(2027, 0, 15), endDate: new Date(2027, 1, 13) })
+    );
+    render(<ClientProgramView />);
+
+    expect(screen.getByTestId('client-program-pending')).toHaveTextContent(
+      'Pendiente de inicio: tu plan empieza el 15 ene 2027 y dura hasta el 13 feb 2027'
+    );
+  });
 });
 
 describe('ClientProgramView: plan vencido (hito 2)', () => {

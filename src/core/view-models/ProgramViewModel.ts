@@ -1,4 +1,5 @@
 import { makeAutoObservable, runInAction } from 'mobx';
+import { parseISO } from 'date-fns';
 import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
 import { FreezePeriod, PLAN_SESSION_OPTIONS, PlanType, Program } from '../types';
 import {
@@ -37,6 +38,8 @@ export interface ProgramFormData {
   isDuo: boolean;
   /** Nombre opcional del acompañante del plan dúo. */
   companionName: string;
+  /** Fecha de inicio 'yyyy-MM-dd' (hito 10); vacía: el plan empieza con la primera reserva. */
+  startDate: string;
 }
 
 function emptyForm(): ProgramFormData {
@@ -49,7 +52,8 @@ function emptyForm(): ProgramFormData {
     sessionsOption: '12',
     totalSessions: 12,
     isDuo: false,
-    companionName: ''
+    companionName: '',
+    startDate: ''
   };
 }
 
@@ -175,6 +179,7 @@ export class ProgramViewModel {
     try {
       const { name, description, trainerId, clientIds, planType, totalSessions, isDuo } = this.formData;
       const companionName = this.formData.companionName.trim();
+      const startDate = this.formData.startDate.trim();
       const programData = {
         name,
         description,
@@ -183,7 +188,8 @@ export class ProgramViewModel {
         planType,
         totalSessions,
         ...(isDuo && { isDuo: true }),
-        ...(isDuo && companionName && { companionName })
+        ...(isDuo && companionName && { companionName }),
+        ...(startDate && { startDate })
       };
 
       const createdProgram = await this.model.createProgram(programData);
@@ -439,6 +445,11 @@ export class ProgramViewModel {
     this.formData.companionName = companionName;
   }
 
+  /** Fecha de inicio del plan ('yyyy-MM-dd'); vacía para que empiece con la primera reserva. */
+  setFormStartDate(startDate: string) {
+    this.formData.startDate = startDate;
+  }
+
   /** 8, 12 o 16 sesiones en los planes del catálogo. */
   setFormSessionsOption(option: SessionsOption) {
     this.formData.sessionsOption = option;
@@ -544,9 +555,15 @@ export class ProgramViewModel {
     return DUO_PLAN_TYPES.includes(this.formData.planType);
   }
 
-  /** Fin del plan si la primera sesión fuera hoy (vista previa). */
+  /** El entrenador escribió la fecha de inicio del plan. */
+  get hasManualStart(): boolean {
+    return this.formData.startDate.trim() !== '';
+  }
+
+  /** Fin del plan: desde la fecha de inicio escrita, o si la primera sesión fuera hoy (vista previa). */
   get endDatePreview(): Date {
-    return this.model.computeEndDate(new Date(), this.formData.planType);
+    const start = this.hasManualStart ? parseISO(this.formData.startDate) : new Date();
+    return this.model.computeEndDate(start, this.formData.planType);
   }
 
   get activeProgramPendingSessions(): number | null {

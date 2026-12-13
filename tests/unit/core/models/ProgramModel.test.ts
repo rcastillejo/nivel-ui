@@ -1209,3 +1209,107 @@ describe('ProgramModel: plan dúo (hito 5)', () => {
     });
   });
 });
+
+describe('ProgramModel: fecha de inicio manual (hito 10)', () => {
+  // 15:00 UTC del 12 dic 2026 es el 12 dic en Lima
+  const NOW = new Date('2026-12-12T15:00:00Z');
+  let model: ProgramModel;
+  const base = { trainerId: 'trainer1', clientIds: ['client1'], planType: 'monthly' as const, totalSessions: 12 };
+  const ymd = (d: Date | null | undefined) => (d ? format(d, 'yyyy-MM-dd') : d);
+
+  const plan = (id: string, overrides: Partial<Program> = {}): Program => ({
+    id,
+    name: id,
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: parseISO('2026-12-01'),
+    endDate: parseISO('2026-12-30'),
+    totalSessions: 12,
+    usedSessions: 4,
+    status: 'active',
+    planType: 'monthly',
+    durationMonths: 1,
+    autoDates: true,
+    ...overrides
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    model = new ProgramModel(mockDataService, () => NOW);
+    mockProgramRepository.getByClient.mockResolvedValue([]);
+    mockProgramRepository.create.mockImplementation(async (p: Omit<Program, 'id'>) => ({ ...p, id: 'nuevo' }));
+  });
+
+  it('con fecha de inicio guarda fechas fijas: inicio indicado y fin a los 30 días', async () => {
+    await model.createProgram({ ...base, startDate: '2026-12-20' });
+
+    const created = mockProgramRepository.create.mock.calls[0][0];
+    expect(ymd(created.startDate)).toBe('2026-12-20');
+    expect(ymd(created.endDate)).toBe('2027-01-18');
+    expect(created).toMatchObject({ autoDates: false, status: 'pending' });
+  });
+
+  it('el Especial con fecha de inicio dura 30 días y el trimestral 90', async () => {
+    await model.createProgram({ ...base, planType: 'custom', totalSessions: 10, startDate: '2026-12-15' });
+    await model.createProgram({ ...base, planType: 'quarterly', totalSessions: 16, startDate: '2026-12-15' });
+
+    const [especial, trimestral] = mockProgramRepository.create.mock.calls.map(c => c[0]);
+    expect(ymd(especial.endDate)).toBe('2027-01-13');
+    expect(ymd(trimestral.endDate)).toBe('2027-03-14');
+  });
+
+  it('sin fecha de inicio sigue empezando con la primera reserva', async () => {
+    await model.createProgram({ ...base, startDate: '' });
+
+    expect(mockProgramRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ startDate: null, endDate: null, autoDates: true })
+    );
+  });
+
+  it('rechaza una fecha de inicio inválida', async () => {
+    await expect(model.createProgram({ ...base, startDate: '2026-13-40' })).rejects.toThrow(ProgramValidationError);
+    await expect(model.createProgram({ ...base, startDate: 'mañana' })).rejects.toThrow('Fecha de inicio inválida');
+  });
+
+  it('con un plan en curso, el inicio debe ser posterior a su fin', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([plan('actual')]);
+
+    await expect(model.createProgram({ ...base, startDate: '2026-12-30' })).rejects.toThrow(
+      'La fecha de inicio debe ser posterior al fin del plan actual (30/12/2026)'
+    );
+    await expect(model.createProgram({ ...base, startDate: '2026-12-31' })).resolves.toMatchObject({ id: 'nuevo' });
+  });
+
+  it('al renovar con fecha de inicio el siguiente plan lleva sus fechas', async () => {
+    const actual = plan('actual');
+    mockProgramRepository.getById.mockResolvedValue(actual);
+    mockProgramRepository.getByClient.mockResolvedValue([actual]);
+
+    await model.renewProgram('actual', { planType: 'monthly', totalSessions: 8, startDate: '2027-01-02' });
+
+    const created = mockProgramRepository.create.mock.calls[0][0];
+    expect(ymd(created.startDate)).toBe('2027-01-02');
+    expect(ymd(created.endDate)).toBe('2027-01-31');
+    expect(created).toMatchObject({ autoDates: false, previousProgramId: 'actual' });
+  });
+
+  it('el plan con inicio manual se lista vigente cuando llega su inicio', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([
+      plan('manual', { status: 'pending', autoDates: false, startDate: parseISO('2026-12-12'), endDate: parseISO('2027-01-10') })
+    ]);
+
+    await expect(model.getCurrentProgram('client1')).resolves.toMatchObject({ id: 'manual', status: 'active' });
+  });
+
+  it('no pasa a vigente mientras otro plan del cliente siga en curso', async () => {
+    mockProgramRepository.getByClient.mockResolvedValue([
+      plan('actual', { endDate: parseISO('2026-12-20'), freezes: [{ start: '2026-12-05', end: '2026-12-11' }] }),
+      plan('manual', { status: 'pending', autoDates: false, startDate: parseISO('2026-12-12'), endDate: parseISO('2027-01-10') })
+    ]);
+
+    const programs = await model.getProgramsByClient('client1');
+
+    expect(programs.map(p => [p.id, p.status])).toEqual([['actual', 'active'], ['manual', 'pending']]);
+  });
+});

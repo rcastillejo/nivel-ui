@@ -46,7 +46,8 @@ const EMPTY_FORM = {
   sessionsOption: '12',
   totalSessions: 12,
   isDuo: false,
-  companionName: ''
+  companionName: '',
+  startDate: ''
 };
 
 describe('ProgramViewModel', () => {
@@ -66,9 +67,9 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.formData.totalSessions).toBe(15);
     });
 
-    it('empieza con Mensual y 12 sesiones, sin fechas que escribir', () => {
+    it('empieza con Mensual y 12 sesiones, sin fecha de inicio (la primera reserva) ni fin que escribir', () => {
       expect(programViewModel.formData).toEqual(EMPTY_FORM);
-      expect(programViewModel.formData).not.toHaveProperty('startDate');
+      expect(programViewModel.formData.startDate).toBe('');
       expect(programViewModel.formData).not.toHaveProperty('endDate');
     });
 
@@ -1137,5 +1138,51 @@ describe('ProgramViewModel: vistas Plan → Sesiones → Clientes (hito 6)', () 
 
     expect(vm.browsePlan).toBe('monthly');
     expect(vm.browseClientRows.map(r => r.programId)).toEqual(['a', 'z']);
+  });
+});
+
+describe('ProgramViewModel: fecha de inicio manual (hito 10)', () => {
+  let vm: ProgramViewModel;
+  const created = { id: 'p1', status: 'pending' } as unknown as Program;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel);
+    vm.setFormTrainerId('trainer1');
+    vm.setFormClientIds(['client1']);
+    mockProgramModel.createProgram.mockResolvedValue(created);
+  });
+
+  it('envía la fecha de inicio escrita y limpia el formulario', async () => {
+    vm.setFormStartDate('2026-12-20');
+
+    await vm.createProgram();
+
+    expect(mockProgramModel.createProgram).toHaveBeenCalledWith(
+      expect.objectContaining({ planType: 'monthly', totalSessions: 12, startDate: '2026-12-20' })
+    );
+    expect(vm.formData.startDate).toBe('');
+  });
+
+  it('sin fecha de inicio no la envía: empieza con la primera reserva', async () => {
+    await vm.createProgram();
+
+    expect(mockProgramModel.createProgram.mock.calls[0][0]).not.toHaveProperty('startDate');
+  });
+
+  it('la vista previa del fin parte de la fecha de inicio si la hay', () => {
+    vm.setFormStartDate('2026-12-20');
+    void vm.endDatePreview;
+
+    const [start, planType] = mockProgramModel.computeEndDate.mock.calls[0];
+    expect([start.getFullYear(), start.getMonth(), start.getDate(), planType]).toEqual([2026, 11, 20, 'monthly']);
+  });
+
+  it('sin fecha de inicio no hay fin conocido salvo la vista previa desde hoy', () => {
+    expect(vm.hasManualStart).toBe(false);
+    vm.setFormStartDate('2026-12-20');
+    expect(vm.hasManualStart).toBe(true);
+    vm.setFormStartDate('');
+    expect(vm.hasManualStart).toBe(false);
   });
 });

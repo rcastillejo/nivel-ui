@@ -147,4 +147,31 @@ describe('RenewProgramModal: registrar el siguiente plan por catálogo (hito 3)'
     expect(onSuccess).not.toHaveBeenCalled();
     expect(screen.getByTestId('renew-modal-error')).toHaveTextContent('ya tiene registrado su siguiente plan');
   });
+
+  it('la fecha de inicio es opcional; vacía, no se envía', async () => {
+    const vm = mockVMs();
+    const user = userEvent.setup();
+    render(<RenewProgramModal program={makeProgram()} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    const input = screen.getByTestId('renew-input-start-date');
+    expect(input).toHaveAttribute('type', 'date');
+    expect(input).toHaveAttribute('min', '2027-01-01');
+    expect(screen.getByTestId('renew-start-date-hint')).toHaveTextContent('Vacía: empieza con la primera reserva');
+
+    await user.click(screen.getByTestId('renew-modal-submit'));
+
+    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'monthly', totalSessions: 12 });
+  });
+
+  it('con fecha de inicio la envía y avisa cuándo empieza el siguiente plan (hito 10)', async () => {
+    const vm = mockVMs();
+    const user = userEvent.setup();
+    render(<RenewProgramModal program={makeProgram()} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    await user.type(screen.getByTestId('renew-input-start-date'), '2027-01-02');
+
+    expect(screen.getByTestId('renew-modal-start-note')).toHaveTextContent('El siguiente plan empieza el 2 ene 2027');
+    await user.click(screen.getByTestId('renew-modal-submit'));
+    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'monthly', totalSessions: 12, startDate: '2027-01-02' });
+  });
 });

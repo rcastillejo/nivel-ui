@@ -6,6 +6,8 @@ export interface PlanInput {
   planType?: 'monthly' | 'quarterly';
   duo?: boolean;
   companionName?: string;
+  /** Fecha de inicio YYYY-MM-DD (hito 10); sin ella el plan empieza con la primera reserva. */
+  startDate?: string;
 }
 
 /** Desde el panel del entrenador ya abierto, registra un plan en la pestaña Planes. */
@@ -18,6 +20,9 @@ export async function createPlanAsTrainer(page: Page, plan: PlanInput): Promise<
     if (plan.companionName) {
       await page.getByTestId('input-companion-name').fill(plan.companionName);
     }
+  }
+  if (plan.startDate) {
+    await page.getByTestId('input-start-date').fill(plan.startDate);
   }
   const clientBox = page.getByTestId(`client-checkbox-${plan.clientId}`);
   await expect(clientBox, 'el cliente temporal no aparece en el formulario de planes').toBeVisible();

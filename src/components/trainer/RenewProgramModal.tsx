@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { addDays, format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
 import { PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, SPECIAL_PLAN } from '@/core/types';
 import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
@@ -51,6 +53,9 @@ const RenewProgramModal = observer(function RenewProgramModal({
     isCatalogSessions(program.totalSessions) ? (String(program.totalSessions) as SessionsOption) : '12'
   );
   const [customSessions, setCustomSessions] = useState(program.totalSessions);
+  // Fecha de inicio manual (hito 10): vacía, empieza con la primera reserva tras el fin del actual
+  const [startDate, setStartDate] = useState('');
+  const minStartDate = program.endDate ? format(addDays(program.endDate, 1), 'yyyy-MM-dd') : undefined;
 
   const clientNames = clientVM.getClientNames(program.clientIds);
   const isCustomPlan = planType === 'custom';
@@ -66,7 +71,11 @@ const RenewProgramModal = observer(function RenewProgramModal({
   };
 
   const handleRenew = async () => {
-    const success = await programVM.renewProgram(program.id, { planType, totalSessions });
+    const success = await programVM.renewProgram(program.id, {
+      planType,
+      totalSessions,
+      ...(startDate && { startDate })
+    });
     if (success) {
       onSuccess();
     }
@@ -150,8 +159,29 @@ const RenewProgramModal = observer(function RenewProgramModal({
           )}
         </div>
 
+        <div className="mb-4">
+          <label htmlFor="renew-input-start-date" className="block text-sm font-medium text-gray-700 mb-1">
+            Fecha de inicio <span className="text-gray-400 font-normal">(opcional)</span>
+          </label>
+          <input
+            id="renew-input-start-date"
+            data-testid="renew-input-start-date"
+            type="date"
+            min={minStartDate}
+            value={startDate}
+            onChange={e => setStartDate(e.target.value)}
+            aria-describedby="renew-start-date-hint"
+            className={inputClass}
+          />
+          <p id="renew-start-date-hint" data-testid="renew-start-date-hint" className="mt-1 text-xs text-gray-500">
+            Vacía: empieza con la primera reserva del cliente después del fin del actual.
+          </p>
+        </div>
+
         <p data-testid="renew-modal-start-note" className="mb-6 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800">
-          El siguiente plan empieza cuando termine el actual, con la primera sesión que reserve el cliente después.
+          {startDate
+            ? `El siguiente plan empieza el ${format(parseISO(startDate), 'd MMM yyyy', { locale: es })}.`
+            : 'El siguiente plan empieza cuando termine el actual, con la primera sesión que reserve el cliente después.'}
         </p>
 
         <div className="flex space-x-3">
