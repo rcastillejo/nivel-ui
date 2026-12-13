@@ -46,6 +46,8 @@ const ProgramSessionInfo = observer(() => {
   );
 });
 
+const ALL_ZONES = Object.keys(ZONE_CONFIG) as ZoneType[];
+
 // Selección de horario, zona y confirmación. Se usa al reservar y al reprogramar una cita.
 export interface TimeSelectionViewProps {
   selectedDate: Date;
@@ -70,6 +72,8 @@ export interface TimeSelectionViewProps {
   confirmLabel?: string;
   submittingLabel?: string;
   showProgramInfo?: boolean;
+  /** Zonas que se ofrecen; un cliente con plan dúo solo puede reservar en el gym. */
+  zones?: readonly ZoneType[];
 }
 
 const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
@@ -90,8 +94,10 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
   confirmationTitle = '¡Perfecto! Solo falta confirmar tu reserva',
   confirmLabel = 'Confirmar Reserva',
   submittingLabel = 'Confirmando...',
-  showProgramInfo = true
+  showProgramInfo = true,
+  zones = ALL_ZONES
 }) => {
+  const offersGabinete = zones.includes('gabinete');
 
   // Function to calculate capacity for a specific zone, time slot and trainer
   const getZoneCapacity = (trainerId: string, time: string, zone: ZoneType) => {
@@ -152,31 +158,37 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
                 const isSelected = selectedTrainerName === `Entrenador ${trainer.name}` && selectedTime === time;
                 const gymCapacity = getZoneCapacity(trainer.id, time, 'gym');
                 const gabineteCapacity = getZoneCapacity(trainer.id, time, 'gabinete');
+                // Sin gabinete ofrecido, la hora se llena cuando se llena el gym
+                const isFull = !gymCapacity.available && (!offersGabinete || !gabineteCapacity.available);
                 
                 return (
                   <button
                     key={time}
                     data-testid={`time-slot-${trainer.id}-${time}`}
                     onClick={() => onTimeSelect(`Entrenador ${trainer.name}`, time)}
-                    disabled={!gymCapacity.available && !gabineteCapacity.available}
+                    disabled={isFull}
                     className={`px-3 py-2 text-sm font-medium rounded-md border transition-all duration-200 ${
                       isSelected
                         ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-                        : !gymCapacity.available && !gabineteCapacity.available
+                        : isFull
                         ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
                         : 'bg-white text-gray-700 border-gray-300 hover:border-blue-500 hover:bg-blue-50'
                     }`}
                   >
                     <div className="text-center">
                       <div className="font-medium">{time}</div>
-                      <div className={`text-xs mt-1 ${isSelected ? 'text-blue-100' : !gymCapacity.available && !gabineteCapacity.available ? 'text-gray-400' : 'text-gray-500'}`}>
+                      <div className={`text-xs mt-1 ${isSelected ? 'text-blue-100' : isFull ? 'text-gray-400' : 'text-gray-500'}`}>
                         <div className="flex justify-center gap-1">
                           <span>{gymCapacity.current}/{gymCapacity.max}</span>
-                          <span>/</span>
-                          <span>{gabineteCapacity.current}/{gabineteCapacity.max}</span>
+                          {offersGabinete && (
+                            <>
+                              <span>/</span>
+                              <span>{gabineteCapacity.current}/{gabineteCapacity.max}</span>
+                            </>
+                          )}
                         </div>
                         <div className="text-xs opacity-75">
-                          GYM / GABINETE
+                          {offersGabinete ? 'GYM / GABINETE' : 'GYM'}
                         </div>
                       </div>
                     </div>
@@ -216,12 +228,12 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
           {/* Zone Selection */}
           <div className="bg-white rounded-lg p-4 mb-6 border border-gray-200">
             <h6 className="font-semibold text-gray-900 mb-3 text-center">¿Dónde prefieres tu sesión?</h6>
-            <div className="grid grid-cols-2 gap-3">
-              {Object.entries(ZONE_CONFIG).map(([zone, config]) => (
+            <div className={`grid gap-3 ${zones.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {zones.map((zone) => [zone, ZONE_CONFIG[zone]] as const).map(([zone, config]) => (
                 <button
                   key={zone}
                   data-testid={`zone-${zone}`}
-                  onClick={() => onZoneSelect(zone as ZoneType)}
+                  onClick={() => onZoneSelect(zone)}
                   className={`px-4 py-3 rounded-lg border font-medium transition-all duration-200 ${
                     selectedZone === zone
                       ? 'bg-blue-600 text-white border-blue-600 shadow-md'

@@ -229,3 +229,22 @@ describe('RescheduleDialog', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RescheduleDialog con una cita dúo', () => {
+  it('solo ofrece el gym, porque el plan dúo no cubre el gabinete', () => {
+    vi.mocked(useProgramViewModel).mockReturnValue({
+      hasActiveProgram: false,
+      activeProgramPendingSessions: null,
+    } as unknown as ReturnType<typeof useProgramViewModel>);
+    mockVm({
+      target: { ...current, isDuo: true },
+      selectedDate: new Date(2026, 10, 14),
+      selectedTrainerName: 'Entrenador Diego',
+      selectedTime: '10:00',
+    });
+    render(<RescheduleDialog onRescheduled={onRescheduled} />);
+
+    expect(screen.getByTestId('zone-gym')).toBeInTheDocument();
+    expect(screen.queryByTestId('zone-gabinete')).not.toBeInTheDocument();
+  });
+});

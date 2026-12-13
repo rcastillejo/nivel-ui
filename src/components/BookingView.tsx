@@ -8,6 +8,9 @@ import TimeSelectionView from './TimeSelectionView';
 import SuccessModal from './SuccessModal';
 import { ZoneType } from '@/core/types';
 
+// El plan dúo es solo para entrenamientos en el gym: no se ofrece el gabinete
+const GYM_ONLY: readonly ZoneType[] = ['gym'];
+
 
 const BookingView = observer(() => {
   const vm = useBookingViewModel();
@@ -114,6 +117,7 @@ const BookingView = observer(() => {
             onConfirm={handleConfirmBooking}
             canConfirm={vm.canCreateBooking && !vm.isSubmitting}
             isSubmitting={vm.isSubmitting}
+            zones={programVM.activeProgram?.isDuo ? GYM_ONLY : undefined}
           />
         )}
       </div>
