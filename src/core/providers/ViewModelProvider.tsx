@@ -16,11 +16,16 @@ import { BusinessHoursViewModel } from '../view-models/BusinessHoursViewModel';
 import { BusinessHoursModel } from '../models/BusinessHoursModel';
 import { GymSettingsViewModel } from '../view-models/GymSettingsViewModel';
 import { GymSettingsModel } from '../models/GymSettingsModel';
+import { NotificationsViewModel } from '../view-models/NotificationsViewModel';
+import { SupabasePushSubscriptionRepository } from '../services/SupabasePushSubscriptionRepository';
+import { LocalPushSubscriptionRepository } from '../services/LocalPushSubscriptionRepository';
+import { BrowserPushDevice } from '../services/BrowserPushDevice';
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
 import { IBookingCommands } from '../repositories';
 import { EdgeFunctionBookingCommands } from '../services/EdgeFunctionBookingCommands';
 import { LocalBookingCommands } from '../services/LocalBookingCommands';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
+import { getVapidPublicKey } from '@/lib/env';
 import { useDataService, useIsLocalStorageFallback } from './DataProvider';
 import { useAuthViewModel } from './AuthProvider';
 
@@ -33,6 +38,7 @@ interface ViewModelContextType {
   rescheduleVM: RescheduleViewModel;
   businessHoursVM: BusinessHoursViewModel;
   gymSettingsVM: GymSettingsViewModel;
+  notificationsVM: NotificationsViewModel;
 }
 
 const ViewModelContext = createContext<ViewModelContextType | null>(null);
@@ -72,12 +78,24 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
     const businessHoursVM = new BusinessHoursViewModel(new BusinessHoursModel(service));
     const gymSettingsVM = new GymSettingsViewModel(new GymSettingsModel(service));
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM };
+    const pushSubscriptions =
+      supabase && !isLocalStorageFallback
+        ? new SupabasePushSubscriptionRepository(supabase)
+        : new LocalPushSubscriptionRepository();
+    const notificationsVM = new NotificationsViewModel(pushSubscriptions, new BrowserPushDevice(), getVapidPublicKey());
+
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM, notificationsVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
     viewModels.clientVM.loadClients();
   }, [viewModels]);
+
+  // Al cerrar sesión, este celular deja de recibir los avisos de esa cuenta
+  useEffect(() => {
+    authVM.setBeforeSignOut(() => viewModels.notificationsVM.forgetDevice());
+    return () => authVM.setBeforeSignOut(null);
+  }, [authVM, viewModels]);
 
   useEffect(() => {
     viewModels.bookingVM.setClientId(authVM.currentUser?.id ?? '');
@@ -137,4 +155,9 @@ export function useBusinessHoursViewModel(): BusinessHoursViewModel {
 export function useGymSettingsViewModel(): GymSettingsViewModel {
   const { gymSettingsVM } = useViewModels();
   return gymSettingsVM;
+}
+
+export function useNotificationsViewModel(): NotificationsViewModel {
+  const { notificationsVM } = useViewModels();
+  return notificationsVM;
 }

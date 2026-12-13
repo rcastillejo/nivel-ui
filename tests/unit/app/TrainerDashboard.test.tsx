@@ -9,6 +9,7 @@ vi.mock('@/components/trainer/ProgramListView', () => ({ default: () => <div>pla
 vi.mock('@/components/trainer/CreateProgramForm', () => ({ default: () => <div>nuevo plan</div> }));
 vi.mock('@/components/trainer/BusinessHoursEditor', () => ({ default: () => <div>editor del horario</div> }));
 vi.mock('@/components/trainer/GymSettingsPanel', () => ({ default: () => <div>ajustes de reservas</div> }));
+vi.mock('@/components/NotificationsToggle', () => ({ NotificationsToggle: () => null }));
 
 vi.mock('@/core/providers/AuthProvider', () => ({ useAuthViewModel: vi.fn() }));
 vi.mock('@/core/providers/ViewModelProvider', () => ({ useBusinessHoursViewModel: vi.fn() }));

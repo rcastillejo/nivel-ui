@@ -1,0 +1,237 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NotificationsViewModel } from '@/core/view-models/NotificationsViewModel';
+import { IPushDevice, IPushSubscriptionRepository, PushPermission } from '@/core/repositories';
+import { DevicePushSubscription } from '@/core/types';
+
+const KEY = 'BPublicKey';
+const SUB: DevicePushSubscription = {
+  endpoint: 'https://push.example/abc',
+  p256dh: 'clave',
+  auth: 'secreto',
+  userAgent: 'iPhone',
+};
+
+interface FakeDeviceOptions {
+  supported?: boolean;
+  needsInstall?: boolean;
+  permission?: PushPermission;
+  answer?: PushPermission;
+  current?: DevicePushSubscription | null;
+}
+
+function fakeDevice(options: FakeDeviceOptions = {}) {
+  let permission: PushPermission = options.permission ?? 'default';
+  let current: DevicePushSubscription | null = options.current ?? null;
+  const device = {
+    isSupported: vi.fn(() => options.supported ?? true),
+    needsInstall: vi.fn(() => options.needsInstall ?? false),
+    permission: vi.fn(() => permission),
+    requestPermission: vi.fn(async () => {
+      permission = options.answer ?? 'granted';
+      return permission;
+    }),
+    currentSubscription: vi.fn(async () => current),
+    subscribe: vi.fn(async () => {
+      current = SUB;
+      return SUB;
+    }),
+    unsubscribe: vi.fn(async () => {
+      current = null;
+    }),
+  };
+  return device satisfies IPushDevice;
+}
+
+function fakeRepo() {
+  return {
+    save: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
+  } satisfies IPushSubscriptionRepository;
+}
+
+describe('NotificationsViewModel', () => {
+  let repo: ReturnType<typeof fakeRepo>;
+
+  beforeEach(() => {
+    repo = fakeRepo();
+  });
+
+  describe('load()', () => {
+    it('queda oculto si la app no tiene la clave de avisos', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice(), null);
+      await vm.load();
+      expect(vm.status).toBe('hidden');
+    });
+
+    it('pide instalar la app en un iPhone abierto en Safari', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ needsInstall: true, supported: false }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('needs-install');
+    });
+
+    it('avisa cuando el navegador no tiene avisos', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ supported: false }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('unsupported');
+    });
+
+    it('muestra bloqueado si el permiso fue negado', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ permission: 'denied' }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('blocked');
+    });
+
+    it('queda apagado sin suscripción en este celular', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ permission: 'granted' }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('off');
+    });
+
+    it('queda activado y vuelve a guardar el celular a nombre de quien entró', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ permission: 'granted', current: SUB }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('on');
+      expect(repo.save).toHaveBeenCalledWith(SUB);
+    });
+
+    it('sigue activado aunque falle volver a guardar', async () => {
+      repo.save.mockRejectedValueOnce(new Error('sin red'));
+      const vm = new NotificationsViewModel(repo, fakeDevice({ permission: 'granted', current: SUB }), KEY);
+      await vm.load();
+      expect(vm.status).toBe('on');
+      expect(vm.error).toBeNull();
+    });
+  });
+
+  describe('enable()', () => {
+    it('pide permiso, suscribe el celular con la clave y lo guarda', async () => {
+      const device = fakeDevice();
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(device.requestPermission).toHaveBeenCalled();
+      expect(device.subscribe).toHaveBeenCalledWith(KEY);
+      expect(repo.save).toHaveBeenCalledWith(SUB);
+      expect(vm.status).toBe('on');
+      expect(vm.isBusy).toBe(false);
+    });
+
+    it('no vuelve a pedir permiso si ya estaba dado', async () => {
+      const device = fakeDevice({ permission: 'granted' });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(device.requestPermission).not.toHaveBeenCalled();
+      expect(vm.status).toBe('on');
+    });
+
+    it('queda bloqueado si la persona niega el permiso', async () => {
+      const device = fakeDevice({ answer: 'denied' });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(device.subscribe).not.toHaveBeenCalled();
+      expect(vm.status).toBe('blocked');
+    });
+
+    it('queda apagado con un mensaje si la persona cierra el pedido sin responder', async () => {
+      const vm = new NotificationsViewModel(repo, fakeDevice({ answer: 'default' }), KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(vm.status).toBe('off');
+      expect(vm.error).toBe('Para recibir avisos, permite las notificaciones cuando el celular lo pregunte');
+    });
+
+    it('deshace la suscripción si no se pudo guardar', async () => {
+      repo.save.mockRejectedValueOnce(new Error('sin red'));
+      const device = fakeDevice({ permission: 'granted' });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(device.unsubscribe).toHaveBeenCalled();
+      expect(vm.status).toBe('off');
+      expect(vm.error).toBe('No se pudieron activar los avisos. Inténtalo de nuevo.');
+    });
+
+    it('muestra el error si el celular no se pudo suscribir', async () => {
+      const device = fakeDevice({ permission: 'granted' });
+      device.subscribe.mockRejectedValueOnce(new Error('AbortError'));
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.enable();
+
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(vm.status).toBe('off');
+      expect(vm.error).toBe('No se pudieron activar los avisos. Inténtalo de nuevo.');
+    });
+  });
+
+  describe('disable()', () => {
+    it('borra el celular y luego lo desuscribe', async () => {
+      const device = fakeDevice({ permission: 'granted', current: SUB });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.disable();
+
+      expect(repo.remove).toHaveBeenCalledWith(SUB.endpoint);
+      expect(device.unsubscribe).toHaveBeenCalled();
+      expect(vm.status).toBe('off');
+    });
+
+    it('sigue activado si no se pudo borrar el celular', async () => {
+      repo.remove.mockRejectedValueOnce(new Error('sin red'));
+      const device = fakeDevice({ permission: 'granted', current: SUB });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+
+      await vm.disable();
+
+      expect(device.unsubscribe).not.toHaveBeenCalled();
+      expect(vm.status).toBe('on');
+      expect(vm.error).toBe('No se pudieron apagar los avisos. Inténtalo de nuevo.');
+    });
+  });
+
+  describe('forgetDevice()', () => {
+    it('quita este celular al cerrar sesión', async () => {
+      const device = fakeDevice({ permission: 'granted', current: SUB });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+
+      await vm.forgetDevice();
+
+      expect(repo.remove).toHaveBeenCalledWith(SUB.endpoint);
+      expect(device.unsubscribe).toHaveBeenCalled();
+      expect(vm.status).toBe('hidden');
+    });
+
+    it('no falla si el celular no tenía avisos o si algo falla', async () => {
+      const device = fakeDevice({ permission: 'granted', current: SUB });
+      repo.remove.mockRejectedValueOnce(new Error('sin red'));
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await expect(vm.forgetDevice()).resolves.toBeUndefined();
+      expect(device.unsubscribe).toHaveBeenCalled();
+
+      const empty = new NotificationsViewModel(repo, fakeDevice(), KEY);
+      await expect(empty.forgetDevice()).resolves.toBeUndefined();
+    });
+
+    it('no toca el celular si la app no tiene avisos', async () => {
+      const device = fakeDevice({ supported: false });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.forgetDevice();
+      expect(device.currentSubscription).not.toHaveBeenCalled();
+    });
+  });
+});

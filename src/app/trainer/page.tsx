@@ -10,6 +10,7 @@ import BusinessHoursEditor from '@/components/trainer/BusinessHoursEditor';
 import GymSettingsPanel from '@/components/trainer/GymSettingsPanel';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
+import { NotificationsToggle } from '@/components/NotificationsToggle';
 
 export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours' | 'settings';
 
@@ -42,6 +43,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
                 {authVM.currentUser.email}
               </span>
             )}
+            <NotificationsToggle />
             <button
               onClick={() => authVM.signOut()}
               className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
