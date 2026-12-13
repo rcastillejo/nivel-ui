@@ -24,7 +24,7 @@ Nivel se vuelve una app instalable (manifest, íconos y service worker) y el cli
 ## Files to Change
 | File | Action | Why |
 |---|---|---|
-| `supabase/migrations/20261223000000_push_subscriptions.sql` | CREATE | Tabla `push_subscriptions` (usuario, endpoint único, claves, agente, fechas, `disabled_at`) con RLS cerrado; funciones `save_push_subscription` (alta o reasignación del endpoint al usuario actual) y `delete_push_subscription` (solo la propia) |
+| `supabase/migrations/20261225000000_push_subscriptions.sql` | CREATE | Tabla `push_subscriptions` (usuario, endpoint único, claves, agente, fechas, `disabled_at`) con RLS cerrado; funciones `save_push_subscription` (alta o reasignación del endpoint al usuario actual) y `delete_push_subscription` (solo la propia) |
 | `supabase/tests/push_subscriptions.test.sql` | CREATE | Alta, reasignación del mismo celular a otro usuario, borrado solo propio, sin acceso directo a la tabla |
 | `src/core/types/index.ts` | UPDATE | Tipos `PushSubscriptionKeys`, `DevicePushSubscription`, `PushStatus` |
 | `src/core/types/errors.ts` | UPDATE | `PushPermissionDeniedError`, `PushSubscriptionError` |

@@ -1,7 +1,7 @@
 -- ============================================================
 -- Suscripciones de avisos push (PRD avisos-reservas, hito 1)
 --
--- Prueba 20261223000000_push_subscriptions.sql: una fila por celular,
+-- Prueba 20261225000000_push_subscriptions.sql: una fila por celular,
 -- guardada y borrada solo con las funciones y solo por su dueño; el mismo
 -- celular pasa a quien inició sesión en él. Cada caso se deshace (ROLLBACK).
 -- ============================================================
