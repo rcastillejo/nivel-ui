@@ -36,7 +36,7 @@ export const NotificationsToggle = observer(function NotificationsToggle() {
   };
 
   return (
-    <div className="flex flex-col items-end gap-1 max-w-xs">
+    <div className="flex flex-col items-start sm:items-end gap-1 max-w-xs">
       <button
         type="button"
         onClick={onClick}
