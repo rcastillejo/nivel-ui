@@ -3,7 +3,7 @@ import { TrainerModel } from '@/core/models/TrainerModel';
 import { IDataService } from '@/core/repositories';
 import { TrainerSchedule, AVAILABLE_TIME_SLOTS } from '@/core/types';
 import { TrainerValidationError } from '@/core/types/errors';
-import { DEFAULT_BUSINESS_HOURS, businessDaySlots } from '@/core/utils/businessHours';
+import { DEFAULT_BUSINESS_HOURS, businessDaySlots, scheduleFrom } from '@/core/utils/businessHours';
 
 const mockTrainerRepository = {
   getAll: vi.fn(),
@@ -53,7 +53,7 @@ const mockDataService: IDataService = {
     freeze: vi.fn(),
     delete: vi.fn()
   },
-  businessHours: { getWeekly: vi.fn() },
+  businessHours: { getSchedule: vi.fn(), isAdmin: vi.fn(), save: vi.fn(), countBookingsOutside: vi.fn(), listChanges: vi.fn() },
   initialize: vi.fn(),
   clear: vi.fn()
 };
@@ -64,7 +64,7 @@ describe('TrainerModel', () => {
   beforeEach(() => {
     trainerModel = new TrainerModel(mockDataService);
     vi.clearAllMocks();
-    vi.mocked(mockDataService.businessHours.getWeekly).mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+    vi.mocked(mockDataService.businessHours.getSchedule).mockResolvedValue(scheduleFrom(DEFAULT_BUSINESS_HOURS));
   });
 
   describe('generateDefaultSchedule', () => {
@@ -138,7 +138,7 @@ describe('TrainerModel', () => {
       await trainerModel.saveSchedule('trainer1', validSchedule);
 
       expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledOnce();
-      expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(validSchedule);
+      expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(validSchedule, scheduleFrom(DEFAULT_BUSINESS_HOURS));
     });
 
     it('lanza TrainerValidationError si trainerId está vacío', async () => {
@@ -193,7 +193,7 @@ describe('TrainerModel', () => {
 
         await trainerModel.saveSchedule('trainer1', schedule);
 
-        expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(schedule);
+        expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(schedule, scheduleFrom(DEFAULT_BUSINESS_HOURS));
       });
 
       it('rechaza una hora disponible fuera del horario y dice cuál es', async () => {
@@ -211,6 +211,12 @@ describe('TrainerModel', () => {
         expect(mockTrainerRepository.saveSchedule).not.toHaveBeenCalled();
       });
 
+      it('le pasa al repositorio el horario con sus fechas de vigencia, para cada semana (horario hito 3)', async () => {
+        await trainerModel.saveSchedule('trainer1', week({ 0: [{ time: '09:00', available: true }] }));
+
+        expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(expect.anything(), scheduleFrom(DEFAULT_BUSINESS_HOURS));
+      });
+
       it('deja guardar como no disponible una hora fuera del horario', async () => {
         await trainerModel.saveSchedule('trainer1', week({ 0: [{ time: '21:00', available: false }] }));
 
@@ -218,7 +224,7 @@ describe('TrainerModel', () => {
       });
 
       it('no guarda si el horario de atención no se puede leer', async () => {
-        vi.mocked(mockDataService.businessHours.getWeekly).mockRejectedValue(new Error('No se pudo leer el horario de atención'));
+        vi.mocked(mockDataService.businessHours.getSchedule).mockRejectedValue(new Error('No se pudo leer el horario de atención'));
 
         await expect(trainerModel.saveSchedule('trainer1', week({ 0: [{ time: '09:00', available: true }] })))
           .rejects.toThrow('No se pudo leer el horario de atención');
@@ -230,6 +236,22 @@ describe('TrainerModel', () => {
   describe('getBusinessHours (horario hito 2)', () => {
     it('entrega el horario de atención para armar la grilla', async () => {
       expect(await trainerModel.getBusinessHours()).toEqual(DEFAULT_BUSINESS_HOURS);
+    });
+
+    it('usa el horario que rige hoy en Lima, no uno que empieza después (horario hito 3)', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-14T04:00:00Z')); // aún 13 de diciembre en Lima
+      try {
+        const later = DEFAULT_BUSINESS_HOURS.map(d => (d.weekday === 6 ? { ...d, lastStartAt: '12:00' } : { ...d }));
+        vi.mocked(mockDataService.businessHours.getSchedule).mockResolvedValue([
+          { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+          { effectiveFrom: '2026-12-14', hours: later },
+        ]);
+
+        expect(await trainerModel.getBusinessHours()).toBe(DEFAULT_BUSINESS_HOURS);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

@@ -1,7 +1,8 @@
 import { Trainer, TrainerSchedule, AVAILABLE_TIME_SLOTS, WeeklyBusinessHours } from '../types';
 import { IDataService } from '../repositories';
 import { TrainerValidationError } from '../types/errors';
-import { DEFAULT_BUSINESS_HOURS, businessDaySlots, trainerDayWeekday } from '../utils/businessHours';
+import { DEFAULT_BUSINESS_HOURS, GYM_TIME_ZONE, businessDaySlots, hoursOn, trainerDayWeekday } from '../utils/businessHours';
+import { formatDateInTimeZone } from '../utils/timezone';
 
 // Semana del entrenador: 0 = lunes … 6 = domingo
 const WEEK_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -11,14 +12,20 @@ export class TrainerModel {
 
   async saveSchedule(trainerId: string, schedule: TrainerSchedule): Promise<void> {
     this.validateSchedule(schedule);
-    const hours = await this.dataService.businessHours.getWeekly();
-    this.validateWithinBusinessHours(schedule, hours);
-    await this.dataService.trainers.saveSchedule(schedule);
+    const businessHours = await this.dataService.businessHours.getSchedule();
+    this.validateWithinBusinessHours(schedule, hoursOn(businessHours, this.today()));
+    // Con el horario por fecha, el repositorio deja no disponibles las semanas en que un cambio ya
+    // programado cierra esa hora (horario hito 3)
+    await this.dataService.trainers.saveSchedule(schedule, businessHours);
   }
 
-  /** Horario de atención del gimnasio, para armar la grilla de disponibilidad. */
+  /** Horario de atención que rige hoy en el gimnasio, para armar la grilla de disponibilidad. */
   async getBusinessHours(): Promise<WeeklyBusinessHours> {
-    return this.dataService.businessHours.getWeekly();
+    return hoursOn(await this.dataService.businessHours.getSchedule(), this.today());
+  }
+
+  private today(): string {
+    return formatDateInTimeZone(new Date(), GYM_TIME_ZONE);
   }
 
   async getSchedule(trainerId: string): Promise<TrainerSchedule | null> {

@@ -8,7 +8,8 @@ import {
   SupabaseTrainerRepository,
   SupabaseDataService,
 } from '@/core/services/SupabaseDataService';
-import { BookingDuplicateError, BookingPlanRequiredError, ProgramFreezeError, TrainerValidationError } from '@/core/types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError, BusinessHoursSaveError, ProgramFreezeError, TrainerValidationError } from '@/core/types/errors';
+import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '@/core/types/supabase';
 
 // ---------------------------------------------------------------------------
@@ -623,6 +624,53 @@ describe('SupabaseTrainerRepository', () => {
       expect(rows[0].time_slot).toBe('09:00');
     });
 
+    it('marca como no disponibles las horas fuera del horario vigente en cada fecha (horario hito 3)', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-14T15:00:00Z')); // lunes
+      try {
+        const builder = makeBuilder({ data: null, error: null });
+        const repo = new SupabaseTrainerRepository(makeClient(builder));
+        const saturdayClosed = DEFAULT_BUSINESS_HOURS.map(d =>
+          d.weekday === 6 ? { weekday: 6, isOpen: false, opensAt: null, lastStartAt: null } : { ...d },
+        );
+        const businessHours = [
+          { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+          { effectiveFrom: '2026-12-26', hours: saturdayClosed },
+        ];
+
+        await repo.saveSchedule(
+          {
+            trainerId: 't1',
+            trainerName: 'Diego',
+            weeklySchedule: [
+              { day: 'Lunes', slots: [{ time: '10:00', available: true }] },
+              { day: 'Martes', slots: [] },
+              { day: 'Miércoles', slots: [] },
+              { day: 'Jueves', slots: [] },
+              { day: 'Viernes', slots: [] },
+              { day: 'Sábado', slots: [{ time: '12:00', available: true }] },
+            ],
+          },
+          businessHours,
+        );
+
+        const [rows] = (builder.upsert as ReturnType<typeof vi.fn>).mock.calls[0];
+        const saturdays = (rows as { date: string; time_slot: string; is_available: boolean }[])
+          .filter(r => r.time_slot === '12:00')
+          .map(r => [r.date, r.is_available]);
+        expect(saturdays).toEqual([
+          ['2026-12-19', true],
+          ['2026-12-26', false],
+          ['2027-01-02', false],
+          ['2027-01-09', false],
+        ]);
+        const mondays = (rows as { time_slot: string; is_available: boolean }[]).filter(r => r.time_slot === '10:00');
+        expect(mondays.every(r => r.is_available)).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('translates the database rejection of a slot outside business hours (horario hito 2)', async () => {
       const builder = makeBuilder({ data: null, error: null });
       builder.upsert = vi.fn().mockResolvedValue({
@@ -1185,11 +1233,12 @@ describe('Reservas y planes en una sola operación', () => {
 // ---------------------------------------------------------------------------
 
 describe('SupabaseBusinessHoursRepository', () => {
-  const rows = [
-    { weekday: 0, is_open: false, opens_at: null, last_start_at: null },
-    ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, is_open: true, opens_at: '06:00:00', last_start_at: '20:00:00' })),
-    { weekday: 6, is_open: true, opens_at: '06:00:00', last_start_at: '13:00:00' },
+  const week = (from: string, saturdayLast = '13:00:00') => [
+    { effective_from: from, weekday: 0, is_open: false, opens_at: null, last_start_at: null },
+    ...[1, 2, 3, 4, 5].map(weekday => ({ effective_from: from, weekday, is_open: true, opens_at: '06:00:00', last_start_at: '20:00:00' })),
+    { effective_from: from, weekday: 6, is_open: true, opens_at: '06:00:00', last_start_at: saturdayLast },
   ];
+  const rows = week('2000-01-01');
 
   const orderedBuilder = (result: { data: unknown; error: { message: string } | null }) => {
     const builder = makeBuilder(result);
@@ -1197,24 +1246,41 @@ describe('SupabaseBusinessHoursRepository', () => {
     return builder;
   };
 
+  const rpcClient = (result: { data: unknown; error: { message: string; code?: string } | null }) =>
+    ({ from: vi.fn(), rpc: vi.fn().mockResolvedValue(result) }) as unknown as SupabaseClient & { rpc: ReturnType<typeof vi.fn> };
+
   it('lee los 7 días ordenados y deja las horas como HH:mm', async () => {
     // Las filas llegan desordenadas: el repositorio las indexa por día
     const builder = orderedBuilder({ data: [...rows].reverse(), error: null });
     const client = makeClient(builder);
 
-    const weekly = await new SupabaseBusinessHoursRepository(client).getWeekly();
+    const schedule = await new SupabaseBusinessHoursRepository(client).getSchedule();
 
     expect(client.from).toHaveBeenCalledWith('gym_business_hours');
+    expect(schedule).toHaveLength(1);
+    expect(schedule[0].effectiveFrom).toBe('2000-01-01');
+    const weekly = schedule[0].hours;
     expect(weekly).toHaveLength(7);
     expect(weekly[0]).toEqual({ weekday: 0, isOpen: false, opensAt: null, lastStartAt: null });
     expect(weekly[1]).toEqual({ weekday: 1, isOpen: true, opensAt: '06:00', lastStartAt: '20:00' });
     expect(weekly[6]).toEqual({ weekday: 6, isOpen: true, opensAt: '06:00', lastStartAt: '13:00' });
   });
 
+  it('agrupa las versiones por fecha de vigencia, de la más antigua a la más nueva (horario hito 3)', async () => {
+    const data = [...week('2026-12-20', '12:00:00'), ...rows].reverse();
+    const client = makeClient(orderedBuilder({ data, error: null }));
+
+    const schedule = await new SupabaseBusinessHoursRepository(client).getSchedule();
+
+    expect(schedule.map(v => v.effectiveFrom)).toEqual(['2000-01-01', '2026-12-20']);
+    expect(schedule[0].hours[6].lastStartAt).toBe('13:00');
+    expect(schedule[1].hours[6].lastStartAt).toBe('12:00');
+  });
+
   it('avisa si no puede leer el horario en vez de asumir uno', async () => {
     const client = makeClient(orderedBuilder({ data: null, error: { message: 'permission denied' } }));
 
-    await expect(new SupabaseBusinessHoursRepository(client).getWeekly()).rejects.toThrow(
+    await expect(new SupabaseBusinessHoursRepository(client).getSchedule()).rejects.toThrow(
       'No se pudo leer el horario de atención'
     );
   });
@@ -1222,8 +1288,108 @@ describe('SupabaseBusinessHoursRepository', () => {
   it('avisa si al horario le faltan días', async () => {
     const client = makeClient(orderedBuilder({ data: rows.slice(0, 6), error: null }));
 
-    await expect(new SupabaseBusinessHoursRepository(client).getWeekly()).rejects.toThrow(
+    await expect(new SupabaseBusinessHoursRepository(client).getSchedule()).rejects.toThrow(
       'No se pudo leer el horario de atención'
     );
+  });
+
+  it('avisa si una versión nueva llega incompleta', async () => {
+    const client = makeClient(orderedBuilder({ data: [...rows, ...week('2026-12-20').slice(0, 5)], error: null }));
+
+    await expect(new SupabaseBusinessHoursRepository(client).getSchedule()).rejects.toThrow('faltan días');
+  });
+
+  it('avisa si no hay horario', async () => {
+    const client = makeClient(orderedBuilder({ data: [], error: null }));
+
+    await expect(new SupabaseBusinessHoursRepository(client).getSchedule()).rejects.toThrow('faltan días');
+  });
+
+  it('pregunta a la base si el usuario es administrador del gimnasio', async () => {
+    const client = rpcClient({ data: true, error: null });
+
+    await expect(new SupabaseBusinessHoursRepository(client).isAdmin()).resolves.toBe(true);
+    expect(client.rpc).toHaveBeenCalledWith('is_gym_admin');
+  });
+
+  it('si no puede saber si es administrador, lo trata como que no lo es', async () => {
+    const client = rpcClient({ data: null, error: { message: 'network' } });
+
+    await expect(new SupabaseBusinessHoursRepository(client).isAdmin()).resolves.toBe(false);
+  });
+
+  const hours = [
+    { weekday: 0, isOpen: false, opensAt: null, lastStartAt: null },
+    ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, isOpen: true, opensAt: '06:00', lastStartAt: '20:00' })),
+    { weekday: 6, isOpen: false, opensAt: null, lastStartAt: null },
+  ];
+  const days = hours.map(d => ({ weekday: d.weekday, is_open: d.isOpen, opens_at: d.opensAt, last_start_at: d.lastStartAt }));
+
+  it('guarda el horario nuevo con su fecha de vigencia', async () => {
+    const client = rpcClient({ data: 'change-1', error: null });
+
+    await new SupabaseBusinessHoursRepository(client).save('2026-12-20', hours);
+
+    expect(client.rpc).toHaveBeenCalledWith('save_gym_business_hours', { p_effective_from: '2026-12-20', p_days: days });
+  });
+
+  it.each([
+    ['business_hours:not_admin', 'not_admin', 'Solo un administrador del gimnasio puede cambiar el horario de atención'],
+    ['business_hours:past_date', 'past_date', 'El horario nuevo debe regir desde hoy o una fecha futura'],
+    ['business_hours:invalid', 'invalid', 'El horario tiene datos incorrectos. Revisa las horas de cada día.'],
+  ])('traduce el rechazo %s de la base', async (message, reason, text) => {
+    const client = rpcClient({ data: null, error: { code: 'P0001', message } });
+
+    const error = await new SupabaseBusinessHoursRepository(client).save('2026-12-20', hours).catch(e => e);
+
+    expect(error).toBeInstanceOf(BusinessHoursSaveError);
+    expect(error.reason).toBe(reason);
+    expect(error.message).toBe(text);
+  });
+
+  it('deja los demás errores al guardar como están', async () => {
+    const client = rpcClient({ data: null, error: { code: '08006', message: 'connection failure' } });
+
+    await expect(new SupabaseBusinessHoursRepository(client).save('2026-12-20', hours)).rejects.toThrow(
+      'No se pudo guardar el horario de atención: connection failure'
+    );
+  });
+
+  it('cuenta las reservas que quedarían fuera del horario propuesto', async () => {
+    const client = rpcClient({ data: 3, error: null });
+
+    await expect(new SupabaseBusinessHoursRepository(client).countBookingsOutside('2026-12-20', hours)).resolves.toBe(3);
+    expect(client.rpc).toHaveBeenCalledWith('count_bookings_outside_business_hours', { p_effective_from: '2026-12-20', p_days: days });
+  });
+
+  it('traduce el rechazo al contar si no es administrador', async () => {
+    const client = rpcClient({ data: null, error: { code: 'P0001', message: 'business_hours:not_admin' } });
+
+    const error = await new SupabaseBusinessHoursRepository(client).countBookingsOutside('2026-12-20', hours).catch(e => e);
+
+    expect(error).toBeInstanceOf(BusinessHoursSaveError);
+    expect(error.reason).toBe('not_admin');
+  });
+
+  it('lista el historial de cambios con quién lo hizo y el horario guardado', async () => {
+    const client = rpcClient({
+      data: [{ id: 'c1', changed_at: '2026-12-13T15:00:00+00:00', effective_from: '2026-12-20', changed_by_name: 'Diego', days }],
+      error: null,
+    });
+
+    const changes = await new SupabaseBusinessHoursRepository(client).listChanges();
+
+    expect(client.rpc).toHaveBeenCalledWith('list_gym_business_hours_changes');
+    expect(changes).toEqual([
+      { id: 'c1', changedAt: '2026-12-13T15:00:00+00:00', effectiveFrom: '2026-12-20', changedByName: 'Diego', hours },
+    ]);
+  });
+
+  it('avisa si no puede leer el historial', async () => {
+    const client = rpcClient({ data: null, error: { code: 'P0001', message: 'business_hours:not_admin' } });
+
+    const error = await new SupabaseBusinessHoursRepository(client).listChanges().catch(e => e);
+
+    expect(error).toBeInstanceOf(BusinessHoursSaveError);
   });
 });

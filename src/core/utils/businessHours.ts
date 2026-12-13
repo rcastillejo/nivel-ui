@@ -1,4 +1,4 @@
-import { WeeklyBusinessHours } from '../types';
+import { BusinessDayHours, BusinessHoursSchedule, WeeklyBusinessHours } from '../types';
 import { BusinessHoursReason } from '../types/errors';
 
 /**
@@ -78,4 +78,66 @@ export function businessDaySlots(hours: WeeklyBusinessHours, weekday: number): s
 /** Día del horario (0 = domingo) de un día de la semana del entrenador (0 = lunes … 6 = domingo). */
 export function trainerDayWeekday(trainerDayIndex: number): number {
   return (trainerDayIndex + 1) % 7;
+}
+
+/** Fecha desde la que rige el horario inicial (la de la migración de vigencias). */
+export const INITIAL_EFFECTIVE_FROM = '2000-01-01';
+
+/** Un horario semanal como única versión, vigente desde `effectiveFrom`. */
+export function scheduleFrom(hours: WeeklyBusinessHours, effectiveFrom = INITIAL_EFFECTIVE_FROM): BusinessHoursSchedule {
+  return [{ effectiveFrom, hours }];
+}
+
+/**
+ * Horario semanal que rige el día `date` ('yyyy-MM-dd'): la última versión que empezó ese día o antes.
+ * Para una fecha anterior a todas usa la más antigua, y sin versiones, el horario actual del gimnasio.
+ */
+export function hoursOn(schedule: BusinessHoursSchedule, date: string): WeeklyBusinessHours {
+  if (schedule.length === 0) return DEFAULT_BUSINESS_HOURS;
+  const ordered = [...schedule].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  let current = ordered[0];
+  for (const version of ordered) {
+    if (version.effectiveFrom <= date) current = version;
+  }
+  return current.hours;
+}
+
+const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const HALF_HOUR = /^([01]\d|2[0-3]):(00|30)$/;
+
+/**
+ * Qué está mal en un horario semanal que un administrador quiere guardar, o null si está bien.
+ * Mismas reglas que save_gym_business_hours: los 7 días una vez, y en un día abierto
+ * apertura ≤ último inicio, en punto o y media.
+ */
+export function weeklyHoursProblem(hours: WeeklyBusinessHours): string | null {
+  const weekdays = new Set(hours.map(d => d.weekday));
+  if (hours.length !== 7 || weekdays.size !== 7 || [0, 1, 2, 3, 4, 5, 6].some(w => !weekdays.has(w))) {
+    return 'Faltan días en el horario';
+  }
+  for (const day of [...hours].sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7))) {
+    if (!day.isOpen) continue;
+    const name = DAY_NAMES[day.weekday];
+    if (!day.opensAt || !day.lastStartAt) {
+      return `${name}: indica la hora de apertura y la del último inicio`;
+    }
+    if (!HALF_HOUR.test(day.opensAt) || !HALF_HOUR.test(day.lastStartAt)) {
+      return `${name}: usa horas en punto o y media`;
+    }
+    if (day.opensAt > day.lastStartAt) {
+      return `${name}: la apertura debe ser antes o igual al último inicio`;
+    }
+  }
+  return null;
+}
+
+/** El horario ordenado de domingo a sábado, sin horas en los días cerrados. */
+export function normalizeWeeklyHours(hours: WeeklyBusinessHours): WeeklyBusinessHours {
+  return [...hours]
+    .sort((a, b) => a.weekday - b.weekday)
+    .map((day): BusinessDayHours =>
+      day.isOpen
+        ? { weekday: day.weekday, isOpen: true, opensAt: day.opensAt, lastStartAt: day.lastStartAt }
+        : { weekday: day.weekday, isOpen: false, opensAt: null, lastStartAt: null },
+    );
 }

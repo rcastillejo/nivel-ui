@@ -76,6 +76,25 @@ export class BookingOutsideBusinessHoursError extends Error {
   }
 }
 
+export type BusinessHoursSaveReason = 'not_admin' | 'past_date' | 'invalid';
+
+const BUSINESS_HOURS_SAVE_MESSAGES: Record<BusinessHoursSaveReason, string> = {
+  not_admin: 'Solo un administrador del gimnasio puede cambiar el horario de atención',
+  past_date: 'El horario nuevo debe regir desde hoy o una fecha futura',
+  invalid: 'El horario tiene datos incorrectos. Revisa las horas de cada día.',
+};
+
+/** No se pudo cambiar el horario de atención (horario hito 3). `message` puede detallar el motivo. */
+export class BusinessHoursSaveError extends Error {
+  constructor(
+    public reason: BusinessHoursSaveReason,
+    message: string = BUSINESS_HOURS_SAVE_MESSAGES[reason]
+  ) {
+    super(message);
+    this.name = 'BusinessHoursSaveError';
+  }
+}
+
 export class InvalidTimeZoneError extends Error {
   constructor(public timeZone: string) {
     super(`Zona horaria inválida: ${timeZone}`);

@@ -103,6 +103,26 @@ export interface BusinessDayHours {
 /** Horario semanal de atención: un elemento por día, en el índice de su `weekday`. */
 export type WeeklyBusinessHours = BusinessDayHours[];
 
+/** Horario semanal que rige desde `effectiveFrom` ('yyyy-MM-dd', hora del gimnasio) hasta la versión siguiente. */
+export interface BusinessHoursVersion {
+  effectiveFrom: string;
+  hours: WeeklyBusinessHours;
+}
+
+/** Versiones del horario de atención, de la más antigua a la más nueva. */
+export type BusinessHoursSchedule = BusinessHoursVersion[];
+
+/** Un cambio del horario hecho por un administrador del gimnasio (historial). */
+export interface BusinessHoursChange {
+  id: string;
+  /** Momento del cambio (ISO). */
+  changedAt: string;
+  effectiveFrom: string;
+  /** Nombre de quien lo hizo; null si su cuenta ya no existe. */
+  changedByName: string | null;
+  hours: WeeklyBusinessHours;
+}
+
 export interface TrainerSchedule {
   trainerId: string;
   trainerName: string;

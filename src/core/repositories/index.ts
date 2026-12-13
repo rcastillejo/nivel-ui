@@ -9,6 +9,8 @@ import {
   RescheduleTarget,
   FreezeExtension,
   WeeklyBusinessHours,
+  BusinessHoursSchedule,
+  BusinessHoursChange,
 } from '../types';
 
 // Interfaces de repositorios para abstracción de datos
@@ -25,7 +27,11 @@ export interface ITrainerRepository {
   getById(id: string): Promise<Trainer | null>;
   getByAuthUserId(userId: string): Promise<Trainer | null>;
   save(trainer: Trainer): Promise<void>;
-  saveSchedule(schedule: TrainerSchedule): Promise<void>;
+  /**
+   * Escribe la semana tipo en las próximas semanas. Con `businessHours`, una hora marcada que cae
+   * fuera del horario vigente en esa fecha se guarda como no disponible.
+   */
+  saveSchedule(schedule: TrainerSchedule, businessHours?: BusinessHoursSchedule): Promise<void>;
   getSchedule(trainerId: string): Promise<TrainerSchedule | null>;
 }
 
@@ -124,10 +130,21 @@ export interface FreezeResult {
   cancelled: number;
 }
 
-/** Horario de atención del gimnasio (tabla gym_business_hours). */
+/** Horario de atención del gimnasio (tabla gym_business_hours, con fecha de vigencia). */
 export interface IBusinessHoursRepository {
-  /** Los 7 días, en el índice de su día de la semana (0 = domingo). Falla si no puede leerlos. */
-  getWeekly(): Promise<WeeklyBusinessHours>;
+  /**
+   * Todas las versiones, de la más antigua a la más nueva; cada una con sus 7 días en el índice
+   * de su día de la semana (0 = domingo). Falla si no puede leerlas o si a una le faltan días.
+   */
+  getSchedule(): Promise<BusinessHoursSchedule>;
+  /** Si el usuario actual administra el gimnasio; si no se puede saber, false. */
+  isAdmin(): Promise<boolean>;
+  /** Reservas confirmadas desde `effectiveFrom` que quedarían fuera de `hours` (no las cancela). */
+  countBookingsOutside(effectiveFrom: string, hours: WeeklyBusinessHours): Promise<number>;
+  /** Guarda `hours` vigente desde `effectiveFrom`; lanza BusinessHoursSaveError si la base lo rechaza. */
+  save(effectiveFrom: string, hours: WeeklyBusinessHours): Promise<void>;
+  /** Historial de cambios, del más nuevo al más antiguo. */
+  listChanges(): Promise<BusinessHoursChange[]>;
 }
 
 export interface IDataService {

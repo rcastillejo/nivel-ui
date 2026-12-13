@@ -3,7 +3,7 @@ import { RescheduleViewModel } from '@/core/view-models/RescheduleViewModel';
 import { BookingModel } from '@/core/models/BookingModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Trainer } from '@/core/types';
-import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
+import { DEFAULT_BUSINESS_HOURS, scheduleFrom } from '@/core/utils/businessHours';
 
 const mockModel = {
   getTrainers: vi.fn(),
@@ -47,7 +47,7 @@ describe('RescheduleViewModel', () => {
       trainerId === 'trainer1' ? ['09:00', '10:00'] : ['11:00']
     );
     mockModel.getBookingsByDate.mockResolvedValue([original, otherBooking]);
-    mockModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+    mockModel.getBusinessHours.mockResolvedValue(scheduleFrom(DEFAULT_BUSINESS_HOURS));
     mockCommands.reschedule.mockResolvedValue({ ...original, trainerId: 'trainer2', time: '11:00' });
     vm = new RescheduleViewModel(
       mockModel as unknown as BookingModel,
