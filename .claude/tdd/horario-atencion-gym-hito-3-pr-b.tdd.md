@@ -22,7 +22,7 @@ y el permiso de administrador para ricardo@nivel.gym (pedido de Ricardo el 2026-
 | Pestaña en `trainer/page.tsx` | `npx vitest run tests/unit/app/TrainerDashboard.test.tsx`: 2 fallan (no se llama `checkAdmin`, no aparece la pestaña) | 3/3 |
 | `limaMondayAfterDays` (soporte E2E) | `npx vitest run tests/unit/e2e/limaDate.test.ts`: `limaMondayAfterDays is not a function` | 10/10 |
 | E2E `horario-atencion.spec.ts` (administrador) | Se ejecuta en CI contra Supabase local | Resultado en el check "E2E (Supabase local)" del PR |
-| Migración `20261223000000_gym_admin_ricardo.sql` | — (migración de datos idempotente) | `scripts/test-db.sh` aplica todas las migraciones sin error: 10/10 PASS |
+| Migración `20261225000000_gym_admin_ricardo.sql` | — (migración de datos idempotente) | `scripts/test-db.sh` aplica todas las migraciones sin error: 10/10 PASS |
 
 El hook pre-commit corre `npm run validate`, así que no se puede guardar un commit en RED; la evidencia RED queda aquí.
 

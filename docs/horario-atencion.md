@@ -38,7 +38,7 @@ RETURNING user_id;
 
 Si `RETURNING` no devuelve una fila por persona, ese correo no tiene cuenta todavía.
 
-La cuenta ricardo@nivel.gym recibe el permiso con la migración `20261223000000_gym_admin_ricardo.sql`
+La cuenta ricardo@nivel.gym recibe el permiso con la migración `20261225000000_gym_admin_ricardo.sql`
 (no hace nada si la cuenta no existe al desplegar; en ese caso, usar el SQL de arriba).
 
 Ver quién es administrador:
