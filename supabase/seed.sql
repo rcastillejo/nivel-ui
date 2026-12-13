@@ -107,7 +107,9 @@ VALUES
   ('cccccccc-0000-0000-0000-000000000007','client', 'laura.mendoza@email.com',   'Laura Mendoza'),
   ('cccccccc-0000-0000-0000-000000000008','client', 'diego.castro@email.com',    'Diego Castro'),
   ('cccccccc-0000-0000-0000-000000000009','client', 'luis.castillejo@email.com', 'Luis Castillejo')
-ON CONFLICT (id) DO NOTHING;
+-- El alta crea el perfil como cliente (los entrenadores aún no están en
+-- trainers); aquí se fija el rol de cada cuenta de prueba.
+ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role;
 
 -- ============================================================
 -- 4. Trainers
