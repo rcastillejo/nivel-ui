@@ -147,12 +147,21 @@ export interface IBusinessHoursRepository {
   listChanges(): Promise<BusinessHoursChange[]>;
 }
 
+/** Ajustes del gimnasio (tabla gym_settings, una sola fila; planes hito 12). */
+export interface IGymSettingsRepository {
+  /** Si reservar y reprogramar exigen un plan vigente. Falla si no puede leerlo. */
+  getRequirePlan(): Promise<boolean>;
+  /** Lo enciende o apaga; lanza GymSettingsSaveError si no es administrador. */
+  setRequirePlan(enabled: boolean): Promise<void>;
+}
+
 export interface IDataService {
   clients: IClientRepository;
   trainers: ITrainerRepository;
   bookings: IBookingRepository;
   programs: IProgramRepository;
   businessHours: IBusinessHoursRepository;
+  settings: IGymSettingsRepository;
   initialize(): Promise<void>;
   clear(): Promise<void>;
 }

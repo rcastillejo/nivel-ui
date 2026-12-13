@@ -27,7 +27,7 @@ cada reserva. El ajuste pasa a ser la única fuente: el secreto deja de leerse.
 ## Files to Change
 | File | Action | Why |
 |---|---|---|
-| `supabase/migrations/20261223000000_gym_settings_require_plan.sql` | CREATE | Tabla de una fila `gym_settings` (`require_plan BOOLEAN NOT NULL DEFAULT false`), historial `gym_settings_changes`, `gym_require_plan()` (lectura) y `set_gym_require_plan(p_enabled)` (solo administrador) |
+| `supabase/migrations/20261224000000_gym_settings_require_plan.sql` | CREATE | Tabla de una fila `gym_settings` (`require_plan BOOLEAN NOT NULL DEFAULT false`), historial `gym_settings_changes`, `gym_require_plan()` (lectura) y `set_gym_require_plan(p_enabled)` (solo administrador) |
 | `supabase/tests/gym_settings_require_plan.test.sql` | CREATE | Apagado por defecto, solo administrador cambia, historial, lectura para autenticados |
 | `src/core/types/errors.ts` | UPDATE | `GymSettingsSaveReason = 'not_admin'` y `GymSettingsSaveError` |
 | `src/core/repositories/index.ts` | UPDATE | `IGymSettingsRepository { getRequirePlan(); setRequirePlan(enabled) }` y `settings` en `IDataService`; `requirePlan` del caso de uso acepta valor o función |

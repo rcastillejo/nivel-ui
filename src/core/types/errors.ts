@@ -262,3 +262,21 @@ export class ClientNotFoundError extends Error {
     this.name = 'ClientNotFoundError';
   }
 }
+
+export type GymSettingsSaveReason = 'not_admin' | 'invalid';
+
+const GYM_SETTINGS_SAVE_MESSAGES: Record<GymSettingsSaveReason, string> = {
+  not_admin: 'Solo un administrador del gimnasio puede cambiar este ajuste',
+  invalid: 'El ajuste tiene un valor incorrecto',
+};
+
+/** No se pudo cambiar un ajuste del gimnasio (planes hito 12). */
+export class GymSettingsSaveError extends Error {
+  constructor(
+    public reason: GymSettingsSaveReason,
+    message: string = GYM_SETTINGS_SAVE_MESSAGES[reason]
+  ) {
+    super(message);
+    this.name = 'GymSettingsSaveError';
+  }
+}

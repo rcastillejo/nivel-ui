@@ -199,30 +199,36 @@ El cambio sale en tres piezas y **el orden es migración → función → pantal
 Si la pantalla sale antes que la función, un plan pendiente no se activa con la primera reserva porque la función
 desplegada aún no conoce las fechas automáticas.
 
-### Reservar solo con plan vigente (`BOOKINGS_REQUIRE_PLAN`)
+### Reservar solo con plan vigente (ajuste del gimnasio)
 
 Con el bloqueo activo, reservar y reprogramar exigen un plan usable: vigente o pendiente, con sesiones libres y
 con la fecha dentro de su periodo. Si no, el cliente ve el motivo (sin plan, sin sesiones o fuera de fechas). Un
 plan vigente vence al pasar su fin o al agotar sus sesiones sin citas por venir; cancelar una cita lo vuelve a
 vigente si aún está dentro de fechas.
 
-El cambio salió en tres piezas, **migración → función → pantalla**:
+El bloqueo salió en tres piezas, **migración → función → pantalla**:
 
 1. Migración `20261213000000_programs_require_plan.sql`: `book_with_program` gana `p_require_plan` (por defecto
    `false`), y hay `reschedule_booking_with_program` y `refresh_program_status`.
-2. La función `bookings`, que lee el secreto `BOOKINGS_REQUIRE_PLAN` (apagado salvo que valga exactamente `true`).
+2. La función `bookings`, que pasa `p_require_plan` según el ajuste del gimnasio.
 3. La pantalla: los planes vencidos salen como «Vencido», el cliente ve «Tu plan venció» y el entrenador ve
    «Clientes sin plan en curso (n)» en la lista de planes.
 
-El bloqueo queda **apagado** hasta que se active a mano. Antes de activarlo, revisa con los entrenadores la lista
-«Clientes sin plan en curso»: cada cliente de esa lista no podrá reservar. Cuando esté vacía o revisada:
+Desde el hito 12 de planes (migración `20261224000000_gym_settings_require_plan.sql`) el bloqueo es un **ajuste del
+gimnasio** en la tabla `gym_settings` (una sola fila, `require_plan`), y no el secreto `BOOKINGS_REQUIRE_PLAN`, que la
+función ya no lee. La función consulta `gym_require_plan()` en cada reserva y reprogramación, así que un cambio rige
+en la siguiente, sin volver a desplegar nada. Si no puede leer el ajuste, la reserva falla en vez de suponer un valor.
 
-```bash
-supabase secrets set BOOKINGS_REQUIRE_PLAN=true --project-ref <ref>
+El ajuste nace **apagado**. Solo un administrador del gimnasio (`gym_admins`, ver el PRD de horario) puede cambiarlo,
+con `set_gym_require_plan(true|false)`; cada cambio queda en `gym_settings_changes` con quién y cuándo. Antes de
+encenderlo, revisa con los entrenadores la lista «Clientes sin plan en curso»: cada cliente de esa lista no podrá
+reservar. Mientras no exista el interruptor en la pantalla del administrador, se puede ver y cambiar con SQL en el
+editor de Supabase (como dueño del proyecto, que no pasa por `is_gym_admin()`):
+
+```sql
+SELECT require_plan, updated_at FROM public.gym_settings;   -- ver
+UPDATE public.gym_settings SET require_plan = true, updated_at = now();   -- encender (false para apagar)
 ```
-
-La función toma el secreto en su siguiente arranque, sin volver a desplegarla. Para apagarlo, `supabase secrets
-unset BOOKINGS_REQUIRE_PLAN --project-ref <ref>`.
 
 Un plan vencido por fecha se muestra como «Vencido» de inmediato, pero la base de datos lo marca en la siguiente
 reserva del cliente; no hay tarea programada.

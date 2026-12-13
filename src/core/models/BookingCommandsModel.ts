@@ -5,7 +5,6 @@ import { isValidTimeZone, zonedDateTimeToUtc } from '../utils/timezone';
 import { GYM_TIME_ZONE } from '../utils/businessHours';
 import { BookingModel } from './BookingModel';
 import { ProgramModel } from './ProgramModel';
-import { PlanRequirement } from '../repositories';
 
 export interface CreateBookingInput {
   clientId: string;
@@ -31,26 +30,37 @@ const TIME_PATTERN = /^\d{2}:\d{2}$/;
 const BOOKING_DURATION_MINUTES = 60;
 
 /**
+ * Si reservar y reprogramar exigen un plan usable. Una función se consulta en cada reserva o
+ * reprogramación (la Edge Function lee el ajuste del gimnasio, planes hito 12); si falla, la
+ * operación falla y no se reserva sin saber la regla.
+ */
+export interface BookingCommandsOptions {
+  requirePlan?: boolean | (() => Promise<boolean>);
+}
+
+/**
  * Casos de uso que coordinan reservas y planes: reservar (toma una sesión del plan),
  * cancelar (la devuelve) y reprogramar (recalcula las fechas del plan). Cada uno se guarda en
- * una sola operación atómica junto con el plan. Con `requirePlan` (BOOKINGS_REQUIRE_PLAN en la
+ * una sola operación atómica junto con el plan. Con `requirePlan` (el ajuste del gimnasio en la
  * Edge Function) reservar y reprogramar exigen un plan usable. Se ejecuta en el backend (Edge
  * Function) y, en modo local, en el navegador.
  */
 export class BookingCommandsModel {
-  private readonly requirePlan: boolean;
+  private readonly requirePlan: () => Promise<boolean>;
 
   constructor(
     private bookingModel: BookingModel,
     // Se conserva para los casos de uso de planes que coordinan ambos modelos
     private programModel: ProgramModel,
-    options: PlanRequirement = {}
+    options: BookingCommandsOptions = {}
   ) {
-    this.requirePlan = options.requirePlan ?? false;
+    const requirePlan = options.requirePlan ?? false;
+    this.requirePlan = typeof requirePlan === 'function' ? requirePlan : async () => requirePlan;
   }
 
   async createBooking(input: CreateBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
+    const requirePlan = await this.requirePlan();
 
     // La reserva y el descuento de la sesión del plan ocurren juntos en el repositorio
     return this.bookingModel.createBooking(
@@ -67,7 +77,7 @@ export class BookingCommandsModel {
         clientTimezone: input.timeZone,
       },
       now,
-      { requirePlan: this.requirePlan }
+      { requirePlan }
     );
   }
 
@@ -83,6 +93,7 @@ export class BookingCommandsModel {
    */
   async rescheduleBooking(input: RescheduleBookingInput, now: Date): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
+    const requirePlan = await this.requirePlan();
 
     return this.bookingModel.rescheduleBooking(
       input.bookingId,
@@ -97,7 +108,7 @@ export class BookingCommandsModel {
         clientTimezone: input.timeZone,
       },
       now,
-      { requirePlan: this.requirePlan }
+      { requirePlan }
     );
   }
 

@@ -1,6 +1,6 @@
 import { addDays, format, parseISO } from 'date-fns';
 import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod, BusinessHoursChange, BusinessHoursSchedule } from '../types';
-import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IBusinessHoursRepository, IDataService, PlanRequirement, FreezeResult } from './index';
+import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IBusinessHoursRepository, IGymSettingsRepository, IDataService, PlanRequirement, FreezeResult } from './index';
 import { DEFAULT_BUSINESS_HOURS, scheduleFrom } from '../utils/businessHours';
 import { programEndDate } from '../utils/planDates';
 import {
@@ -16,7 +16,7 @@ import {
   sessionDay,
   planToday,
 } from '../utils/planEligibility';
-import { BookingPlanRequiredError, BusinessHoursSaveError, ProgramFreezeError } from '../types/errors';
+import { BookingPlanRequiredError, BusinessHoursSaveError, GymSettingsSaveError, ProgramFreezeError } from '../types/errors';
 
 // Horarios preestablecidos por día (Lunes a Sábado)
 const getDefaultScheduleForDay = (dayIndex: number) => {
@@ -749,12 +749,24 @@ class LocalStorageBusinessHoursRepository implements IBusinessHoursRepository {
   }
 }
 
+/** En el modo de demostración no se exige plan y nadie administra los ajustes. */
+class LocalStorageGymSettingsRepository implements IGymSettingsRepository {
+  async getRequirePlan(): Promise<boolean> {
+    return false;
+  }
+
+  async setRequirePlan(): Promise<void> {
+    throw new GymSettingsSaveError('not_admin');
+  }
+}
+
 export class LocalStorageDataService implements IDataService {
   clients: IClientRepository;
   trainers: ITrainerRepository;
   bookings: IBookingRepository;
   programs: IProgramRepository;
   businessHours: IBusinessHoursRepository;
+  settings: IGymSettingsRepository;
 
   constructor() {
     this.clients = new LocalStorageClientRepository();
@@ -762,6 +774,7 @@ export class LocalStorageDataService implements IDataService {
     this.bookings = new LocalStorageBookingRepository();
     this.programs = new LocalStorageProgramRepository();
     this.businessHours = new LocalStorageBusinessHoursRepository();
+    this.settings = new LocalStorageGymSettingsRepository();
   }
 
   async initialize(): Promise<void> {

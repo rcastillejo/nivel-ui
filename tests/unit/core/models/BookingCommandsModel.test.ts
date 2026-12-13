@@ -282,4 +282,70 @@ describe('BookingCommandsModel', () => {
       await expect(model.rescheduleBooking(input, now)).rejects.toThrow(BookingRescheduleNoticeError);
     });
   });
+
+  // Hito 12: el ajuste del gimnasio se lee en cada reserva, no al arrancar la función
+  describe('requirePlan from the gym settings', () => {
+    const createInput = {
+      clientId: 'client1',
+      trainerId: 'trainer1',
+      date: '2026-11-15',
+      time: '09:00',
+      zone: 'gym' as const,
+      timeZone: 'America/Lima',
+    };
+    const rescheduleInput = { ...createInput, bookingId: 'booking1', date: '2026-11-20' };
+
+    beforeEach(() => {
+      mockBookingModel.getTrainerById.mockResolvedValue(trainer);
+      mockBookingModel.createBooking.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new-booking' }));
+      mockBookingModel.rescheduleBooking.mockResolvedValue({ id: 'booking1' });
+    });
+
+    const build = (requirePlan: () => Promise<boolean>) =>
+      new BookingCommandsModel(
+        mockBookingModel as unknown as BookingModel,
+        mockProgramModel as unknown as ProgramModel,
+        { requirePlan }
+      );
+
+    it('asks the setting on every booking, so a change applies to the next one', async () => {
+      const setting = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const commands = build(setting);
+
+      await commands.createBooking(createInput, now);
+      await commands.createBooking(createInput, now);
+
+      expect(setting).toHaveBeenCalledTimes(2);
+      expect(mockBookingModel.createBooking.mock.calls[0][2]).toEqual({ requirePlan: false });
+      expect(mockBookingModel.createBooking.mock.calls[1][2]).toEqual({ requirePlan: true });
+    });
+
+    it('asks the setting when moving a booking', async () => {
+      const commands = build(vi.fn().mockResolvedValue(true));
+
+      await commands.rescheduleBooking(rescheduleInput, now);
+
+      expect(mockBookingModel.rescheduleBooking.mock.calls[0][4]).toEqual({ requirePlan: true });
+    });
+
+    it('does not book when the setting cannot be read', async () => {
+      const commands = build(vi.fn().mockRejectedValue(new Error('No se pudo leer el ajuste')));
+
+      await expect(commands.createBooking(createInput, now)).rejects.toThrow('No se pudo leer el ajuste');
+      await expect(commands.rescheduleBooking(rescheduleInput, now)).rejects.toThrow('No se pudo leer el ajuste');
+      expect(mockBookingModel.createBooking).not.toHaveBeenCalled();
+      expect(mockBookingModel.rescheduleBooking).not.toHaveBeenCalled();
+    });
+
+    it('does not read the setting for an invalid request or a cancellation', async () => {
+      const setting = vi.fn().mockResolvedValue(true);
+      const commands = build(setting);
+
+      await expect(commands.createBooking({ ...createInput, timeZone: 'Mars/Olympus' }, now)).rejects.toThrow(InvalidTimeZoneError);
+      mockBookingModel.cancelBooking.mockResolvedValue({ id: 'booking1' });
+      await commands.cancelBooking('booking1', 'client1', now);
+
+      expect(setting).not.toHaveBeenCalled();
+    });
+  });
 });
