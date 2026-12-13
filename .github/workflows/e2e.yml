@@ -5,7 +5,7 @@ name: E2E
 # que la suite prueba exactamente lo que se va a integrar. No usa secretos ni toca
 # staging ni producción: la guardia de la suite (e2e-supabase/support/localSupabaseGuard.ts)
 # se niega a correr contra cualquier Supabase que no sea 127.0.0.1 o localhost.
-# El bloqueo de reservas sin plan (BOOKINGS_REQUIRE_PLAN) queda apagado, como en producción.
+# El bloqueo de reservas sin plan (ajuste gym_settings.require_plan) queda apagado, como nace en la base.
 
 on:
   pull_request:

@@ -109,7 +109,7 @@ Necesitas `gh` autenticado, `jq`, `curl`, `openssl` y `git` con `origin` apuntan
 ```bash
 export NIVEL_SUPABASE_TOKEN=...            # token de la fase 1 (si no lo defines, lo pide sin mostrarlo)
 export NIVEL_SUPABASE_ORG_ID=...           # id de la organización Nivel
-export STAGING_BOOKINGS_REQUIRE_PLAN=...   # true o false, el mismo valor que producción
+export STAGING_BOOKINGS_REQUIRE_PLAN=...   # true o false; desde el hito 12 de planes la función ya no lo lee
 export VERCEL_TOKEN=...                    # token de Vercel
 export STAGING_TRAINER_EMAIL=...           # opcional: correo de tu entrenador de prueba
 bash scripts/staging-preparar.sh           # solo muestra lo que haría
@@ -333,6 +333,8 @@ Solo si no puedes correr `scripts/staging-preparar.sh`. Hace lo mismo, en este o
 
 1. **Proyecto:** en la organización Nivel, crea `nivel-staging` en **us-east-1**. Guarda la clave de la base.
 2. **Función:** `supabase secrets set BOOKINGS_REQUIRE_PLAN=<mismo valor que producción> --project-ref <ref-staging>`.
+   Desde el hito 12 de planes la función ya no lee este secreto: exigir plan es el ajuste `gym_settings.require_plan`
+   de cada base (ver DEVELOPMENT.md).
 3. **GitHub:** Settings → Environments → New environment `staging`, con *Deployment branches* limitado a la rama
    `staging`. En ese ambiente, los secretos `STAGING_SUPABASE_ACCESS_TOKEN` (token de la fase 1),
    `STAGING_SUPABASE_PROJECT_ID` (ref), `STAGING_SUPABASE_DB_PASSWORD`, `STAGING_GOOGLE_CLIENT_ID`,

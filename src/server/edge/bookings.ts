@@ -50,10 +50,11 @@ const admin = createClient(requiredEnv('SUPABASE_URL'), getServiceKey(), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const dataService = new SupabaseDataService(admin);
-// Bloqueo del hito 2: reservar y reprogramar solo con plan vigente. Apagado salvo que el
-// secreto BOOKINGS_REQUIRE_PLAN valga exactamente "true" (ver DEVELOPMENT.md).
+// Bloqueo del hito 2: reservar y reprogramar solo con plan vigente. Lo decide el ajuste del
+// gimnasio (gym_settings, planes hito 12), que el administrador cambia desde la app; se lee en
+// cada reserva para que el cambio rija en la siguiente (ver DEVELOPMENT.md).
 const commands = new BookingCommandsModel(new BookingModel(dataService), new ProgramModel(dataService), {
-  requirePlan: Deno.env.get('BOOKINGS_REQUIRE_PLAN') === 'true',
+  requirePlan: () => dataService.settings.getRequirePlan(),
 });
 const authenticate = createSupabaseAuthenticator(admin);
 

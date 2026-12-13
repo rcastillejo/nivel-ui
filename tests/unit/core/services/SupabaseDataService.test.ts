@@ -7,8 +7,9 @@ import {
   SupabaseProgramRepository,
   SupabaseTrainerRepository,
   SupabaseDataService,
+  SupabaseGymSettingsRepository,
 } from '@/core/services/SupabaseDataService';
-import { BookingDuplicateError, BookingPlanRequiredError, BusinessHoursSaveError, ProgramFreezeError, TrainerValidationError } from '@/core/types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError, BusinessHoursSaveError, GymSettingsSaveError, ProgramFreezeError, TrainerValidationError } from '@/core/types/errors';
 import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '@/core/types/supabase';
 
@@ -1391,5 +1392,63 @@ describe('SupabaseBusinessHoursRepository', () => {
     const error = await new SupabaseBusinessHoursRepository(client).listChanges().catch(e => e);
 
     expect(error).toBeInstanceOf(BusinessHoursSaveError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Ajustes del gimnasio: exigir plan para reservar (planes hito 12)
+// ---------------------------------------------------------------------------
+
+describe('SupabaseGymSettingsRepository', () => {
+  const rpcClient = (result: { data: unknown; error: { message: string; code?: string } | null }) =>
+    ({ from: vi.fn(), rpc: vi.fn().mockResolvedValue(result) }) as unknown as SupabaseClient & { rpc: ReturnType<typeof vi.fn> };
+
+  it('lee si se exige plan con gym_require_plan', async () => {
+    const client = rpcClient({ data: true, error: null });
+
+    await expect(new SupabaseGymSettingsRepository(client).getRequirePlan()).resolves.toBe(true);
+    expect(client.rpc).toHaveBeenCalledWith('gym_require_plan');
+  });
+
+  it('solo un true explícito lo enciende', async () => {
+    await expect(new SupabaseGymSettingsRepository(rpcClient({ data: null, error: null })).getRequirePlan()).resolves.toBe(false);
+    await expect(new SupabaseGymSettingsRepository(rpcClient({ data: 'true', error: null })).getRequirePlan()).resolves.toBe(false);
+  });
+
+  it('si no puede leerlo, falla en lugar de suponer un valor', async () => {
+    const client = rpcClient({ data: null, error: { message: 'timeout' } });
+
+    await expect(new SupabaseGymSettingsRepository(client).getRequirePlan()).rejects.toThrow(
+      'No se pudo leer los ajustes del gimnasio: timeout',
+    );
+  });
+
+  it('guarda el ajuste con set_gym_require_plan', async () => {
+    const client = rpcClient({ data: true, error: null });
+
+    await expect(new SupabaseGymSettingsRepository(client).setRequirePlan(true)).resolves.toBeUndefined();
+    expect(client.rpc).toHaveBeenCalledWith('set_gym_require_plan', { p_enabled: true });
+  });
+
+  it('traduce el rechazo por no ser administrador', async () => {
+    const client = rpcClient({ data: null, error: { message: 'gym_settings:not_admin', code: 'P0001' } });
+
+    const attempt = new SupabaseGymSettingsRepository(client).setRequirePlan(false);
+    await expect(attempt).rejects.toBeInstanceOf(GymSettingsSaveError);
+    await expect(new SupabaseGymSettingsRepository(client).setRequirePlan(false)).rejects.toMatchObject({ reason: 'not_admin' });
+  });
+
+  it('otros errores al guardar se informan con su detalle', async () => {
+    const client = rpcClient({ data: null, error: { message: 'connection lost' } });
+
+    await expect(new SupabaseGymSettingsRepository(client).setRequirePlan(true)).rejects.toThrow(
+      'No se pudo guardar los ajustes del gimnasio: connection lost',
+    );
+  });
+
+  it('SupabaseDataService expone los ajustes', () => {
+    const service = new SupabaseDataService(rpcClient({ data: null, error: null }));
+
+    expect(service.settings).toBeInstanceOf(SupabaseGymSettingsRepository);
   });
 });

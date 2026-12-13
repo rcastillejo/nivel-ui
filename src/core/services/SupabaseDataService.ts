@@ -16,6 +16,7 @@ import {
 import {
   IBookingRepository,
   IBusinessHoursRepository,
+  IGymSettingsRepository,
   PlanRequirement,
   IClientRepository,
   FreezeResult,
@@ -34,6 +35,8 @@ import {
   BookingDuplicateError,
   BookingPlanRequiredError,
   BusinessHoursSaveError,
+  GymSettingsSaveError,
+  GymSettingsSaveReason,
   BusinessHoursSaveReason,
   FREEZE_ERROR_REASONS,
   FreezeErrorReason,
@@ -632,12 +635,38 @@ export class SupabaseBusinessHoursRepository implements IBusinessHoursRepository
   }
 }
 
+const GYM_SETTINGS_PREFIX = 'gym_settings:';
+const GYM_SETTINGS_SAVE_REASONS: readonly GymSettingsSaveReason[] = ['not_admin', 'invalid'];
+
+/** Ajustes del gimnasio (planes hito 12): leer y cambiar si se exige plan para reservar. */
+export class SupabaseGymSettingsRepository implements IGymSettingsRepository {
+  constructor(private readonly client: SupabaseClient) {}
+
+  async getRequirePlan(): Promise<boolean> {
+    const { data, error } = await this.client.rpc('gym_require_plan');
+    // Sin el valor no se puede saber la regla: mejor fallar que reservar con una supuesta
+    if (error) throw new Error(`No se pudo leer los ajustes del gimnasio: ${error.message}`);
+    return data === true;
+  }
+
+  async setRequirePlan(enabled: boolean): Promise<void> {
+    const { error } = await this.client.rpc('set_gym_require_plan', { p_enabled: enabled });
+    if (!error) return;
+    if (error.code === 'P0001' && error.message.startsWith(GYM_SETTINGS_PREFIX)) {
+      const reason = error.message.slice(GYM_SETTINGS_PREFIX.length) as GymSettingsSaveReason;
+      if (GYM_SETTINGS_SAVE_REASONS.includes(reason)) throw new GymSettingsSaveError(reason);
+    }
+    throw new Error(`No se pudo guardar los ajustes del gimnasio: ${error.message}`);
+  }
+}
+
 export class SupabaseDataService implements IDataService {
   readonly clients: IClientRepository;
   readonly trainers: ITrainerRepository;
   readonly bookings: IBookingRepository;
   readonly programs: IProgramRepository;
   readonly businessHours: IBusinessHoursRepository;
+  readonly settings: IGymSettingsRepository;
 
   constructor(client: SupabaseClient) {
     this.clients = new SupabaseClientRepository(client);
@@ -645,6 +674,7 @@ export class SupabaseDataService implements IDataService {
     this.bookings = new SupabaseBookingRepository(client);
     this.programs = new SupabaseProgramRepository(client);
     this.businessHours = new SupabaseBusinessHoursRepository(client);
+    this.settings = new SupabaseGymSettingsRepository(client);
   }
 
   async initialize(): Promise<void> {
