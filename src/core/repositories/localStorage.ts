@@ -8,6 +8,7 @@ import {
   freezeAt,
   freezeEnd,
   freezeError,
+  startedByManualDate,
   isExpiredBySessions,
   pickPlanForBooking,
   sessionDay,
@@ -602,7 +603,8 @@ class LocalStorageProgramRepository implements IProgramRepository {
       endDate: addDays(plan.endDate!, days),
       usedSessions: Math.max(0, plan.usedSessions - cancelled),
       freezes: [...(plan.freezes ?? []), { start, end }],
-      status: start <= today ? 'frozen' : plan.status,
+      // Un plan de inicio manual que ya empezó pasa a vigente (como refresh_program_status)
+      status: start <= today ? 'frozen' : startedByManualDate(plan, today) ? 'active' : plan.status,
     };
     programs[index] = frozen;
     writeStoredPrograms(programs);

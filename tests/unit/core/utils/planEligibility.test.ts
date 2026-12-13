@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { Booking, Program } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { checkPlanForDate, currentOrNextFreeze, effectiveStatus, freezeAt, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
+import { checkPlanForDate, currentOrNextFreeze, effectiveStatus, freezeAt, freezeError, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
 
 // Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
 const TODAY = '2026-12-12';
@@ -347,5 +347,32 @@ describe('pickPlanForBooking: plan dúo solo en el gym (hito 5)', () => {
     const frozenDuo = duo({ status: 'active', startDate: parseISO('2026-12-01'), endDate: parseISO('2026-12-31'), freezes: [{ start: '2026-12-14', end: '2026-12-16' }] });
     expect(() => pickPlanForBooking([frozenDuo], [], 'c1', '2026-12-15', TODAY, true, 'gabinete'))
       .toThrow(expect.objectContaining({ reason: 'gym_only' }));
+  });
+});
+
+describe('fecha de inicio manual (hito 10)', () => {
+  const manual = (start: string, end: string, overrides: Partial<Program> = {}) =>
+    fixed(start, end, { status: 'pending', planType: 'monthly', durationMonths: 1, ...overrides });
+
+  it('un plan pendiente con inicio manual que ya llegó está vigente', () => {
+    expect(statusOnDate(manual('2026-12-12', '2027-01-10'), TODAY)).toBe('active');
+    expect(effectiveStatus(manual('2026-12-01', '2026-12-30'), [], TODAY)).toBe('active');
+  });
+
+  it('sigue pendiente mientras su inicio no llega', () => {
+    expect(statusOnDate(manual('2026-12-13', '2027-01-11'), TODAY)).toBe('pending');
+  });
+
+  it('vence si su fin ya pasó', () => {
+    expect(statusOnDate(manual('2026-11-01', '2026-11-30'), TODAY)).toBe('expired');
+  });
+
+  it('un pendiente sin fecha manual no cambia', () => {
+    expect(statusOnDate(plan({ startDate: parseISO('2026-12-01'), endDate: parseISO('2026-12-30') }), TODAY)).toBe('pending');
+  });
+
+  it('se puede congelar en cuanto empieza, aunque la base aún lo tenga pendiente', () => {
+    expect(freezeError(manual('2026-12-10', '2027-01-08', { freezeDaysAllowed: 7, freezes: [] }), TODAY, 3, TODAY)).toBeNull();
+    expect(freezeError(manual('2026-12-20', '2027-01-18', { freezeDaysAllowed: 7, freezes: [] }), '2026-12-21', 3, TODAY)).toBe('not_started');
   });
 });

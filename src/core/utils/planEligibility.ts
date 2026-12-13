@@ -59,10 +59,11 @@ export function freezeEnd(start: string, days: number): string {
  */
 export function freezeError(plan: Program, start: string, days: number, today: string): FreezeErrorReason | null {
   const startDate = plan.startDate ? ymd(plan.startDate) : null;
-  if (plan.status === 'pending' || (STARTED.includes(plan.status) && (startDate === null || startDate > today))) {
+  const status = baseStatus(plan, today);
+  if (status === 'pending' || (STARTED.includes(status) && (startDate === null || startDate > today))) {
     return 'not_started';
   }
-  if (!STARTED.includes(plan.status) || !plan.endDate) return 'not_ongoing';
+  if (!STARTED.includes(status) || !plan.endDate) return 'not_ongoing';
   if ((plan.freezeDaysAllowed ?? 0) <= 0) return 'no_freeze_days';
   if (!Number.isInteger(days) || days < 1 || frozenDaysUsed(plan) + days > (plan.freezeDaysAllowed ?? 0)) {
     return 'too_many_days';
@@ -75,6 +76,19 @@ export function freezeError(plan: Program, start: string, days: number, today: s
 }
 
 const STARTED: ProgramStatus[] = ['active', 'frozen'];
+
+/**
+ * Plan con fecha de inicio manual (hito 10) que la base aún tiene pendiente pero cuyo inicio ya
+ * llegó: empieza ese día, sin esperar a la primera reserva. La base lo pasa a vigente al refrescar.
+ */
+export function startedByManualDate(plan: Program, today: string): boolean {
+  return plan.status === 'pending' && plan.autoDates === false && plan.startDate !== null && ymd(plan.startDate) <= today;
+}
+
+/** Estado guardado, con el plan de inicio manual que ya empezó tomado como vigente. */
+function baseStatus(plan: Program, today: string): ProgramStatus {
+  return startedByManualDate(plan, today) ? 'active' : plan.status;
+}
 
 function planDays(plan: Program, bookings: Booking[], excludeBookingId?: string): string[] {
   return bookings
@@ -131,7 +145,8 @@ export function checkPlanForDate(
 
 /** Vigente o congelado según si `today` cae en un periodo congelado; los demás estados no cambian. */
 function frozenOnDate(plan: Program, today: string): ProgramStatus {
-  if (!STARTED.includes(plan.status)) return plan.status;
+  const status = baseStatus(plan, today);
+  if (!STARTED.includes(status)) return status;
   return freezeAt(plan, today) ? 'frozen' : 'active';
 }
 

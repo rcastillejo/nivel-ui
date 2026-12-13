@@ -17,10 +17,14 @@ import {
   freezeError,
   planToday,
   sessionDay,
+  startedByManualDate,
   statusOnDate
 } from '../utils/planEligibility';
 
-/** Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva. */
+/**
+ * Datos del formulario por catálogo. El plan nace pendiente: sus fechas las fija la primera reserva,
+ * salvo que el entrenador indique la fecha de inicio (hito 10).
+ */
 export interface CreatePlanInput {
   trainerId: string;
   clientIds: string[];
@@ -34,6 +38,8 @@ export interface CreatePlanInput {
   isDuo?: boolean;
   /** Nombre del acompañante del dúo; opcional y se recorta. En un plan personal se ignora. */
   companionName?: string;
+  /** Fecha de inicio 'yyyy-MM-dd' (hito 10); vacía o ausente: empieza con la primera reserva. */
+  startDate?: string;
 }
 
 /** El plan siguiente que registra "Renovar": los mismos desplegables, para los mismos clientes. */
@@ -62,6 +68,13 @@ export function defaultPlanName(planType: PlanType, totalSessions: number, isDuo
   return `${label}${isDuo ? ' dúo' : ''} · ${totalSessions} sesiones`;
 }
 
+/** 'yyyy-MM-dd' que es una fecha real (no 2026-13-40 ni 2026-02-30). */
+function isValidYmd(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = parseISO(value);
+  return !Number.isNaN(date.getTime()) && format(date, 'yyyy-MM-dd') === value;
+}
+
 export class ProgramModel {
   constructor(
     private dataService: IDataService,
@@ -72,15 +85,29 @@ export class ProgramModel {
   /** Planes con el estado a la fecha: un vigente cuyo fin ya pasó se trata como vencido. */
   private withStatusOnDate(programs: Program[]): Program[] {
     const today = planToday(this.now());
-    return programs.map(p => {
+    const dated = programs.map(p => {
       const status = statusOnDate(p, today);
       return status === p.status ? p : { ...p, status };
+    });
+    // Un plan de inicio manual no empieza mientras otro plan del cliente siga en curso (igual que la base)
+    return dated.map((p, i) => {
+      const original = programs[i];
+      if (!startedByManualDate(original, today)) return p;
+      const blocked = dated.some(
+        (other, j) =>
+          j !== i &&
+          STARTED_STATUSES.includes(other.status) &&
+          !startedByManualDate(programs[j], today) &&
+          other.clientIds.some(c => p.clientIds.includes(c))
+      );
+      return blocked ? original : p;
     });
   }
 
   /**
-   * Registra un plan del catálogo. Queda pendiente y sin fechas: la primera reserva confirmada
-   * lo activa y fija inicio y fin (funciones book_with_program / recompute_program_dates).
+   * Registra un plan del catálogo. Queda pendiente. Sin fecha de inicio no tiene fechas: la
+   * primera reserva confirmada lo activa y fija inicio y fin (book_with_program /
+   * recompute_program_dates). Con fecha de inicio guarda inicio y fin fijos y empieza ese día.
    */
   async createProgram(data: CreatePlanInput, previousProgramId?: string): Promise<Program> {
     this.validatePlanData(data);
@@ -88,7 +115,14 @@ export class ProgramModel {
     // Como máximo un plan pendiente por cliente: el siguiente, que empieza cuando termine el actual
     await this.validateNoPendingProgram(data.clientIds);
 
+    const manualStart = data.startDate?.trim() || null;
+    if (manualStart) {
+      await this.validateStartAfterCurrent(data.clientIds, manualStart);
+    }
+
     const catalog = data.planType === 'custom' ? null : PLAN_CATALOG[data.planType];
+    const durationMonths = catalog?.months ?? null;
+    const durationDays = catalog ? null : SPECIAL_PLAN.days;
     const isDuo = data.isDuo === true;
     const companionName = isDuo ? data.companionName?.trim() : undefined;
 
@@ -97,17 +131,19 @@ export class ProgramModel {
       description: data.description?.trim() ?? '',
       trainerId: data.trainerId,
       clientIds: data.clientIds,
-      startDate: null,
-      endDate: null,
+      startDate: manualStart ? parseISO(manualStart) : null,
+      endDate: manualStart
+        ? parseISO(programEndDate(manualStart, data.planType, durationMonths, durationDays))
+        : null,
       totalSessions: data.totalSessions,
       usedSessions: 0,
       status: 'pending',
       planType: data.planType,
-      durationMonths: catalog?.months ?? null,
-      durationDays: catalog ? null : SPECIAL_PLAN.days,
+      durationMonths,
+      durationDays,
       freezeDaysAllowed: catalog?.freezeDays ?? SPECIAL_PLAN.freezeDays,
       purchasedAt: new Date(),
-      autoDates: true,
+      autoDates: !manualStart,
       ...(isDuo && { isDuo: true }),
       ...(companionName && { companionName }),
       ...(previousProgramId && { previousProgramId })
@@ -369,6 +405,20 @@ export class ProgramModel {
     }
   }
 
+  /** Con un plan en curso, el nuevo debe empezar después de su fin (nunca dos planes a la vez). */
+  private async validateStartAfterCurrent(clientIds: string[], startDate: string): Promise<void> {
+    for (const clientId of clientIds) {
+      const programs = await this.getProgramsByClient(clientId);
+      const current = programs.find(p => STARTED_STATUSES.includes(p.status) && p.endDate);
+      if (current?.endDate && startDate <= format(current.endDate, 'yyyy-MM-dd')) {
+        throw new ProgramValidationError(
+          'startDate',
+          `La fecha de inicio debe ser posterior al fin del plan actual (${format(current.endDate, 'd/M/yyyy')})`
+        );
+      }
+    }
+  }
+
   private async getClientName(clientId: string): Promise<string> {
     const client = await this.dataService.clients.getById(clientId);
     return client?.name ?? clientId;
@@ -393,6 +443,11 @@ export class ProgramModel {
 
     if (data.planType !== 'custom' && !(PLAN_SESSION_OPTIONS as readonly number[]).includes(data.totalSessions)) {
       throw new ProgramValidationError('totalSessions', 'Elige 8, 12 o 16 sesiones');
+    }
+
+    const startDate = data.startDate?.trim();
+    if (startDate && !isValidYmd(startDate)) {
+      throw new ProgramValidationError('startDate', 'Fecha de inicio inválida');
     }
 
     if (data.isDuo) {

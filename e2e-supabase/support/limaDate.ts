@@ -63,3 +63,9 @@ export function planTableDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   return `${d}/${m}/${y}`;
 }
+
+/** Hoy en Lima (YYYY-MM-DD). */
+export function limaTodayIso(now: Date = new Date()): string {
+  const today = limaParts(now);
+  return `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
+}

@@ -60,7 +60,10 @@ const ClientProgramView = observer(() => {
 
       {isPending ? (
         <p data-testid="client-program-pending" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
-          <span className="font-semibold">Pendiente de inicio:</span> tu plan empieza con tu primera sesión reservada.
+          <span className="font-semibold">Pendiente de inicio:</span>{' '}
+          {program.autoDates === false && program.startDate && program.endDate
+            ? `tu plan empieza el ${format(program.startDate, 'd MMM yyyy', { locale: es })} y dura hasta el ${format(program.endDate, 'd MMM yyyy', { locale: es })}.`
+            : 'tu plan empieza con tu primera sesión reservada.'}
         </p>
       ) : (
         program.endDate && (

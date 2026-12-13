@@ -32,6 +32,7 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
       totalSessions: 12,
       isDuo: false,
       companionName: '',
+      startDate: '',
     },
     suggestedName: 'Mensual · 12 sesiones',
     canBeDuo: true,
@@ -50,6 +51,8 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     setFormTotalSessions: vi.fn(),
     setFormIsDuo: vi.fn(),
     setFormCompanionName: vi.fn(),
+    setFormStartDate: vi.fn(),
+    hasManualStart: false,
     resetForm: vi.fn(),
     clearError: vi.fn(),
     createProgram: vi.fn(),
@@ -190,13 +193,38 @@ describe('CreateProgramForm', () => {
       expect(screen.queryByTestId('input-total-sessions')).toBeNull();
     });
 
-    it('no pide fechas: el plan empieza con la primera sesión reservada', () => {
+    it('la fecha de inicio es opcional: vacía, el plan empieza con la primera sesión reservada', () => {
       renderForm();
-      expect(screen.queryByTestId('input-start-date')).toBeNull();
+      const input = screen.getByTestId('input-start-date');
+      expect(input).toHaveAttribute('type', 'date');
+      expect(input).not.toBeRequired();
+      expect(input).toHaveValue('');
+      expect(screen.getByTestId('start-date-hint')).toHaveTextContent('Vacía: empieza con la primera reserva');
       expect(screen.queryByTestId('input-end-date')).toBeNull();
       expect(screen.getByTestId('plan-start-note')).toHaveTextContent(
         'El plan empieza con la primera sesión que reserve el cliente'
       );
+    });
+
+    it('escribir la fecha de inicio la pasa al formulario', async () => {
+      const programVM = renderForm();
+      const user = userEvent.setup();
+
+      await user.type(screen.getByTestId('input-start-date'), '2026-12-20');
+
+      expect(programVM.setFormStartDate).toHaveBeenLastCalledWith('2026-12-20');
+    });
+
+    it('con fecha de inicio muestra cuándo empieza y cuándo vence', () => {
+      renderForm({
+        hasManualStart: true,
+        formData: { ...mockProgramVM().formData, startDate: '2026-12-20' },
+        endDatePreview: new Date(2027, 0, 18),
+      } as Partial<ReturnType<typeof useProgramViewModel>>);
+
+      expect(screen.getByTestId('input-start-date')).toHaveValue('2026-12-20');
+      expect(screen.getByTestId('plan-start-note')).toHaveTextContent('El plan empieza el 20 dic 2026 y vence el 18 ene 2027');
+      expect(screen.queryByTestId('plan-end-preview')).toBeNull();
     });
 
     it('muestra cuándo vencería si la primera sesión fuera hoy', () => {
