@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const WORKFLOWS = path.resolve(__dirname, '../../../.github/workflows');
@@ -169,6 +169,16 @@ describe('flujos de producción sin cambios de comportamiento', () => {
     for (const name of ['supabase-migrate.yml', 'supabase-functions.yml', 'e2e.yml', 'ci.yml', 'deploy.yml']) {
       const source = config(name);
       expect(source, name).not.toMatch(/staging-(preparar|revisar|entrenador)\.sh/);
+    }
+  });
+
+  it('ningún flujo elige el bloque de producción ni usa el script de configuración de producción', () => {
+    const dir = path.resolve(__dirname, '../../../.github/workflows');
+    for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file))) {
+      const source = readFileSync(path.join(dir, name), 'utf8');
+      expect(source, name).not.toContain('SUPABASE_REMOTES_PRODUCTION');
+      expect(source, name).not.toContain('produccion-config.sh');
+      expect(source, name).not.toMatch(/PRODUCTION_AUTH_/);
     }
   });
 

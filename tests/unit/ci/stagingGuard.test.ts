@@ -154,11 +154,111 @@ describe('staging-guard.sh --check-config', () => {
     expect(result.output).toContain('[remotes.staging]');
   });
 
-  it('falla si el archivo declara otro remoto', () => {
-    const file = configFile(`${STAGING_BLOCK}\n\n[remotes.production]\nproject_id = "${PROD_REF}"`);
+  it('falla si el archivo declara un remoto que no es staging ni producción', () => {
+    const file = configFile(`${STAGING_BLOCK}\n\n[remotes.otro]\nproject_id = "otrootrootrootrootro"`);
     const result = runGuard(configEnv(file), ['--check-config']);
     expect(result.status).not.toBe(0);
-    expect(result.output).toContain('remotes.production');
+    expect(result.output).toContain('remotes.otro');
+  });
+
+  describe('bloque de producción', () => {
+    const PROD_MARKER = 'yyyyyyyyyyyyyyyyyyyy';
+    const productionBlock = (projectId = PROD_MARKER, extra = '') =>
+      [
+        '[remotes.production]',
+        `project_id = "${projectId}"`,
+        '',
+        '[remotes.production.auth]',
+        'site_url = "https://nivel-ui.vercel.app"',
+        '',
+        '[remotes.production.auth.external.google]',
+        'enabled = true',
+        'client_id = "env(PRODUCTION_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"',
+        'secret = "env(PRODUCTION_AUTH_EXTERNAL_GOOGLE_SECRET)"',
+        extra,
+      ].join('\n');
+    const withProduction = (block: string) => configFile(`${STAGING_BLOCK}\n\n${block}`);
+
+    it('pasa con un marcador propio y sin pedir los secretos de producción', () => {
+      const result = runGuard(configEnv(withProduction(productionBlock())), ['--check-config']);
+      expect(result.status).toBe(0);
+    });
+
+    it('falla si usa el ref real de producción', () => {
+      for (const ref of [PROD_REF, 'secretprodref0000000']) {
+        const result = runGuard(configEnv(withProduction(productionBlock(ref)), { SUPABASE_PROJECT_ID: 'secretprodref0000000' }), [
+          '--check-config',
+        ]);
+        expect(result.status, ref).not.toBe(0);
+        expect(result.output).toContain('[remotes.production]');
+      }
+    });
+
+    it('falla si su marcador es el de staging o el ref de staging', () => {
+      for (const ref of ['zzzzzzzzzzzzzzzzzzzz', STAGING_REF]) {
+        const result = runGuard(configEnv(withProduction(productionBlock(ref))), ['--check-config']);
+        expect(result.status, ref).not.toBe(0);
+      }
+    });
+
+    it('falla si su marcador no tiene la forma de un ref', () => {
+      for (const ref of ['corto', 'env(PRODUCTION_REF)', 'YYYYYYYYYYYYYYYYYYYY']) {
+        expect(runGuard(configEnv(withProduction(productionBlock(ref))), ['--check-config']).status, ref).not.toBe(0);
+      }
+    });
+
+    it('falla si declara funciones o base de datos', () => {
+      for (const section of ['[remotes.production.functions.bookings]\nverify_jwt = false', '[remotes.production.db]\nmajor_version = 15']) {
+        const result = runGuard(configEnv(withProduction(productionBlock(PROD_MARKER, `\n${section}`))), ['--check-config']);
+        expect(result.status, section).not.toBe(0);
+        expect(result.output).toContain('remotes.production.');
+      }
+    });
+
+    it('falla si un secreto tiene su valor escrito, sin mostrarlo', () => {
+      const block = productionBlock().replace('"env(PRODUCTION_AUTH_EXTERNAL_GOOGLE_SECRET)"', '"valor-secreto-escrito"');
+      const result = runGuard(configEnv(withProduction(block)), ['--check-config']);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain('secret');
+      expect(result.output).not.toContain('valor-secreto-escrito');
+    });
+
+    it('falla si un secreto de hooks o SMS tiene su valor escrito', () => {
+      for (const extra of ['[remotes.production.auth.hook.send_email]\nsecrets = "v1,whsec_x"', '[remotes.production.auth.sms.messagebird]\naccess_key = "clave-x"']) {
+        const result = runGuard(configEnv(withProduction(productionBlock(PROD_MARKER, `\n${extra}`))), ['--check-config']);
+        expect(result.status, extra).not.toBe(0);
+        expect(result.output).not.toContain('whsec_x');
+        expect(result.output).not.toContain('clave-x');
+      }
+    });
+
+    it('falla con tablas inline, claves con punto o comillas, o escapes unicode en producción', () => {
+      for (const line of ['google = { secret = "x" }', 'google.secret = "x"', '"secret" = "x"', 'site_url = "\\u0068ttps://x"']) {
+        const result = runGuard(configEnv(withProduction(productionBlock(PROD_MARKER, `\n[remotes.production.auth.external]\n${line}`))), [
+          '--check-config',
+        ]);
+        expect(result.status, line).not.toBe(0);
+      }
+    });
+
+    it('falla si escribe la cabecera del remoto con espacios, comillas o como tabla [remotes]', () => {
+      for (const block of [
+        `[remotes . production]\nproject_id = "${PROD_REF}"`,
+        `[remotes."production"]\nproject_id = "${PROD_REF}"`,
+        `[remotes]\nproduction = { project_id = "${PROD_REF}" }`,
+      ]) {
+        const result = runGuard(configEnv(withProduction(block)), ['--check-config']);
+        expect(result.status, block).not.toBe(0);
+      }
+    });
+
+    it('falla si CI define la variable que elige el bloque de producción', () => {
+      const result = runGuard(configEnv(withProduction(productionBlock()), { SUPABASE_REMOTES_PRODUCTION_PROJECT_ID: PROD_REF }), [
+        '--check-config',
+      ]);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain('SUPABASE_REMOTES_PRODUCTION_PROJECT_ID');
+    });
   });
 
   it('falla si el bloque no queda seleccionado para el ref de staging', () => {

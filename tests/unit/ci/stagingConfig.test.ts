@@ -53,9 +53,52 @@ describe('supabase/config.toml por ambiente', () => {
     expect(source).toMatch(/^\[remotes\.staging\]$/m);
   });
 
-  it('no declara otro remoto (producción no se configura desde el repo)', () => {
+  it('solo declara los remotos de staging y, si existe, de producción', () => {
     const headers = [...source.matchAll(/^\[remotes\.([^\].]+)/gm)].map((match) => match[1]);
-    expect(new Set(headers)).toEqual(new Set(['staging']));
+    for (const name of headers) expect(['staging', 'production']).toContain(name);
+    expect(headers).toContain('staging');
+  });
+
+  it('ningún secreto del archivo tiene su valor escrito: solo referencias env()', () => {
+    const secretName = /^(secret|secrets|password|pass|key|token|[a-z0-9_]+_(secret|secrets|password|key|token))$/;
+    for (const entry of all.filter((item) => secretName.test(item.key))) {
+      expect(entry.value, `${entry.section}.${entry.key}`).toMatch(/^"env\([A-Z0-9_]+\)"$/);
+    }
+  });
+
+  it('los bloques remotos usan solo cabeceras simples y claves sin punto, comillas, tablas inline ni escapes', () => {
+    let inRemote = false;
+    let inArray = false;
+    for (const raw of source.split('\n')) {
+      const line = raw.trim();
+      if (/^\[[^\]]*remotes/.test(line)) {
+        expect(line).toMatch(/^\[remotes\.(staging|production)(\.[a-z0-9_]+)*\]$/);
+        inRemote = true;
+        continue;
+      }
+      if (line.startsWith('[') && !inArray) {
+        inRemote = false;
+        continue;
+      }
+      if (!inRemote || !line || line.startsWith('#')) continue;
+      expect(line, line).not.toMatch(/\\[uU]/);
+      if (inArray) {
+        expect(line, line).toMatch(/^("[^"]*"\s*,?\s*)*\]?\s*$/);
+        if (line.endsWith(']')) inArray = false;
+        continue;
+      }
+      expect(line, line).toMatch(/^[A-Za-z0-9_]+\s*=\s*[^{\s]/);
+      if (/=\s*\[[^\]]*$/.test(line)) inArray = true;
+    }
+  });
+
+  it('el bloque de producción, si existe, usa un marcador y nunca el ref real', () => {
+    const projectId = remote.find((entry) => entry.section === 'remotes.production' && entry.key === 'project_id');
+    if (!projectId) return;
+    const value = projectId.value.replace(/^"|"$/g, '');
+    expect(value).toMatch(/^[a-z]{20}$/);
+    expect(value).not.toBe(PRODUCTION_REF);
+    expect(source).not.toContain(PRODUCTION_REF);
   });
 
   it('usa un marcador con formato de ref válido, distinto de producción', () => {
@@ -68,7 +111,7 @@ describe('supabase/config.toml por ambiente', () => {
   });
 
   it('el bloque de staging solo declara claves permitidas', () => {
-    for (const entry of remote) {
+    for (const entry of remote.filter((item) => item.section.startsWith('remotes.staging'))) {
       expect(ALLOWED_REMOTE_KEYS, `${entry.section}.${entry.key}`).toContain(`${entry.section}.${entry.key}`);
     }
   });

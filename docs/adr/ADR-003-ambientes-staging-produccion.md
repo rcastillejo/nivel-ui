@@ -78,8 +78,13 @@ quiere pausar ninguno ni pagar un plan.
 - Guía paso a paso: [`docs/ambientes.md`](../ambientes.md).
 - Workflow: `.github/workflows/supabase-staging.yml`; guardia: `scripts/staging-guard.sh`.
 - Configuración por código: bloque `[remotes.staging]` de `supabase/config.toml`, aplicado con
-  `supabase config push` en el workflow de staging tras `staging-guard.sh --check-config`. Producción no tiene
-  bloque ni paso de configuración.
+  `supabase config push` en el workflow de staging tras `staging-guard.sh --check-config`.
+- Producción declarada (hito 7): el bloque `[remotes.production]` de `supabase/config.toml` registra lo que
+  producción tiene distinto de la base, para que el archivo sea la única fuente de la verdad. Lo escribe
+  `scripts/produccion-config.sh traer --aplicar` (solo lectura sobre producción, en la computadora de Ricardo) y
+  `comparar` detecta diferencias con `supabase config diff --exit-code`. Su `project_id` es un marcador que
+  ningún workflow selecciona: el repo no aplica configuración a producción. Secretos como `env(PRODUCTION_*)`
+  con valores en `supabase/.env.produccion`, ignorado por git.
 - Preparación por código (hito 6): `scripts/staging-preparar.sh` crea el proyecto, el ambiente y los secretos de
   GitHub, las variables de Preview de Vercel y la rama `staging`, y enciende `STAGING_ENABLED` al final; lo corre
   Ricardo en su computadora, nunca CI. `scripts/staging-revisar.sh` es la revisión de solo lectura de la fase 0.
