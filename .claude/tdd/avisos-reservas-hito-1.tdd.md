@@ -48,3 +48,7 @@ Comandos:
 - `BrowserPushDevice` y `public/sw.js` envuelven APIs del navegador y no tienen prueba unitaria; se prueban a mano en Android e iPhone (pasos en `docs/avisos-push.md`).
 - Sin E2E: el push real necesita un navegador con permiso y la clave VAPID.
 - El botón queda oculto en producción hasta que exista `NEXT_PUBLIC_VAPID_PUBLIC_KEY` en Vercel.
+
+## Corrección tras integrar
+
+- La migración quedó como `20261226000000_push_subscriptions.sql`. Al integrar #275, `20261225000000` ya estaba tomada por `gym_admin_ricardo` (renombrada en #274 mientras #275 esperaba CI) y el despliegue a producción falló por versión duplicada. La transacción se deshizo: la tabla no se creó en producción.
