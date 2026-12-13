@@ -69,7 +69,7 @@ We'll know we're right when **los entrenadores activos tienen su disponibilidad 
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
 | 1 | Guía del cliente | El cliente nuevo ve sus primeros pasos con su avance real, va a cada paso con un toque y puede cerrar y volver a abrir la guía | complete | .claude/plans/guia-primeros-pasos-hito-1.plan.md |
-| 2 | Guía del entrenador y del administrador | El entrenador nuevo ve sus pasos (disponibilidad, planes, citas, avisos) y el administrador además los del horario y el ajuste de reservas; cada paso abre la pestaña correcta | pending | — |
+| 2 | Guía del entrenador y del administrador | El entrenador nuevo ve sus pasos (disponibilidad, planes, citas, avisos) y el administrador además los del horario y el ajuste de reservas; cada paso abre la pestaña correcta | in-progress | .claude/plans/guia-primeros-pasos-hito-2.plan.md |
 | 3 | Ayuda en pantallas vacías | El cliente sin plan, el día sin horas y la lista de clientes vacía ("No hay clientes activos") explican qué pasa y qué hacer | pending | — |
 
 ## Open Questions

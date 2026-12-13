@@ -49,4 +49,11 @@ describe('LocalOnboardingStateStore', () => {
     });
     expect(() => new LocalOnboardingStateStore().save('client:u1', { dismissed: true, seen: [] })).not.toThrow();
   });
+
+  // Hito 2: pasos del entrenador y del administrador
+  it('conserva los pasos vistos del entrenador y del administrador', () => {
+    const store = new LocalOnboardingStateStore();
+    store.save('trainer:u1', { dismissed: false, seen: ['appointments', 'gym-hours', 'booking-settings'] });
+    expect(store.load('trainer:u1')).toEqual({ dismissed: false, seen: ['appointments', 'gym-hours', 'booking-settings'] });
+  });
 });

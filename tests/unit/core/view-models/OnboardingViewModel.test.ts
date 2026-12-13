@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { OnboardingViewModel } from '@/core/view-models/OnboardingViewModel';
 import { OnboardingModel } from '@/core/models/OnboardingModel';
 import type { IOnboardingStateStore } from '@/core/repositories';
-import type { ClientOnboardingFacts, OnboardingState } from '@/core/types';
+import type { ClientOnboardingFacts, OnboardingState, TrainerOnboardingFacts } from '@/core/types';
 
 // Guía de primeros pasos (PRD guia-primeros-pasos, hito 1)
 
@@ -135,5 +135,56 @@ describe('OnboardingViewModel', () => {
 
     expect(vm.isReady).toBe(false);
     expect(vm.isOpen).toBe(false);
+  });
+});
+
+// Hito 2: guía del entrenador y del administrador
+const NEW_TRAINER: TrainerOnboardingFacts = {
+  linked: true,
+  hasAvailability: false,
+  programCount: 0,
+  isAdmin: false,
+  notifications: 'off',
+};
+
+describe('OnboardingViewModel con el perfil de entrenador', () => {
+  it('lee el estado guardado con la clave del entrenador', () => {
+    const { vm, store } = makeVm();
+    vm.start('u1', 'trainer');
+    expect(store.load).toHaveBeenCalledWith('trainer:u1');
+  });
+
+  it('con pasos pendientes se abre sola y muestra los pasos del entrenador', () => {
+    const { vm } = makeVm();
+    vm.start('u1', 'trainer');
+    vm.setTrainerFacts(NEW_TRAINER);
+
+    expect(vm.isReady).toBe(true);
+    expect(vm.isOpen).toBe(true);
+    expect(vm.steps.map(s => s.id)).toEqual(['availability', 'programs', 'appointments', 'notifications']);
+    expect(vm.pendingCount).toBe(4);
+  });
+
+  it('los pasos cambian cuando cambian los datos, sin volver a abrirse', () => {
+    const { vm } = makeVm();
+    vm.start('u1', 'trainer');
+    vm.setTrainerFacts(NEW_TRAINER);
+    vm.close();
+
+    vm.setTrainerFacts({ ...NEW_TRAINER, hasAvailability: true, isAdmin: true });
+
+    expect(vm.isOpen).toBe(false);
+    expect(vm.steps.find(s => s.id === 'availability')?.status).toBe('done');
+    expect(vm.steps.map(s => s.id)).toContain('gym-hours');
+  });
+
+  it('al cambiar a otra cuenta descarta los datos del entrenador anterior', () => {
+    const { vm } = makeVm();
+    vm.start('u1', 'trainer');
+    vm.setTrainerFacts(NEW_TRAINER);
+    vm.start('u2', 'client');
+
+    expect(vm.isReady).toBe(false);
+    expect(vm.steps).toEqual([]);
   });
 });
