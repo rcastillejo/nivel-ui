@@ -68,6 +68,7 @@ Reglas de negocio del MVP:
 | 8 | Sección Planes jerárquica | La pestaña del entrenador se llama "Planes" y muestra solo la jerarquía: los seis planes (Mensual, Bimensual, Trimestral, Dúo Mensual, Dúo Trimestral, Especial) → sesiones con cantidad de clientes → clientes con fecha de inicio, fecha de fin y sesiones tomadas sobre total; los planes en curso y el historial se eligen con un filtro dentro de esa misma jerarquía, sin tarjetas ni tabla aparte | complete | `.claude/plans/planes-entrenamiento-hito-8.plan.md` |
 | 9 | Plan Especial y duraciones del gimnasio | Los planes duran 30, 60 o 90 días desde la primera reserva; Mensual, Bimensual, Trimestral y los dúo solo se registran con 8, 12 o 16 sesiones; el plan Especial es personal, con sesiones a mano, dura 30 días y tiene 7 días de freezing; la app dice Bimensual y Especial en el registro, la renovación y la sección Planes | complete | `.claude/plans/planes-entrenamiento-hito-9.plan.md` |
 | 10 | Fecha de inicio manual | Al registrar o renovar un plan, el entrenador puede indicar la fecha de inicio y la app calcula la fecha de fin; si no la indica, el plan sigue empezando con la primera reserva | complete | `.claude/plans/planes-entrenamiento-hito-10.plan.md` |
+| 11 | Extensión de freezing por el entrenador | Cuando el plan ya usó sus días de freezing, el entrenador puede aprobar una extensión con fecha de fin y una nota breve, por cualquier motivo; el fin del plan se corre esos días y el motivo no cambia cuántos días se permiten | in-progress | `.claude/plans/planes-entrenamiento-hito-11.plan.md` |
 
 ## Open Questions
 - [ ] ¿Qué pasa con las sesiones no usadas al vencer el plan?
@@ -85,6 +86,8 @@ Reglas de negocio del MVP:
 - [ ] ¿Qué pasa con las citas futuras cuando el entrenador termina o anula un plan antes de tiempo?
 - [x] ¿Las vistas del entrenador cuentan también los planes vencidos o terminados, o solo los que están en curso? — Ricardo (12 dic): el historial se acomoda dentro de la misma jerarquía (hito 8).
 - [ ] JP iba a enviar un audio sobre el freezing que no llegó al chat.
+- [x] Freezing más allá de los días fijos (por ejemplo, por salud): el entrenador aprueba una extensión con fecha de fin y nota; el motivo se anota pero no define los días (Ricardo, 13 dic, hito 11).
+- [ ] Extensión de freezing: ¿el gimnasio pide certificado médico? ¿Hay un máximo de días de extensión?
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
