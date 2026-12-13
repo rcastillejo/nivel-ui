@@ -67,18 +67,19 @@ Reglas de negocio del MVP:
 | 7 | Plan en la pantalla del cliente | El cliente ve "Plan" en lugar de "Programa" y ya no ve el recuadro de sesiones recomendadas | complete | `.claude/plans/planes-entrenamiento-hito-7.plan.md` |
 | 8 | Sección Planes jerárquica | La pestaña del entrenador se llama "Planes" y muestra solo la jerarquía: los seis planes (Mensual, Bimensual, Trimestral, Dúo Mensual, Dúo Trimestral, Especial) → sesiones con cantidad de clientes → clientes con fecha de inicio, fecha de fin y sesiones tomadas sobre total; los planes en curso y el historial se eligen con un filtro dentro de esa misma jerarquía, sin tarjetas ni tabla aparte | complete | `.claude/plans/planes-entrenamiento-hito-8.plan.md` |
 | 9 | Plan Especial y duraciones del gimnasio | Los planes duran 30, 60 o 90 días desde la primera reserva; Mensual, Bimensual, Trimestral y los dúo solo se registran con 8, 12 o 16 sesiones; el plan Especial es personal, con sesiones a mano, dura 30 días y tiene 7 días de freezing; la app dice Bimensual y Especial en el registro, la renovación y la sección Planes | complete | `.claude/plans/planes-entrenamiento-hito-9.plan.md` |
+| 10 | Fecha de inicio manual | Al registrar o renovar un plan, el entrenador puede indicar la fecha de inicio y la app calcula la fecha de fin; si no la indica, el plan sigue empezando con la primera reserva | in-progress | `.claude/plans/planes-entrenamiento-hito-10.plan.md` |
 
 ## Open Questions
 - [ ] ¿Qué pasa con las sesiones no usadas al vencer el plan?
 - [x] ¿"Mensual" es un mes calendario o 30 días? — 30 días: Bimensual 60 y Trimestral 90 (Excel del gimnasio y documento de reunión del 28 nov; Ricardo, 13 dic, hito 9).
 - [ ] ¿Cuánto plazo tiene el cliente para empezar el plan si no reserva?
-- [ ] ¿El inicio es la fecha de la primera reserva o de la primera asistencia?
+- [x] ¿El inicio es la fecha de la primera reserva o de la primera asistencia? — El entrenador puede fijarla al registrar el plan; si no la fija, es la primera reserva (Ricardo, 13 dic, hito 10).
 - [x] Dúo: el plan es del representante, las sesiones se le cuentan a él, cada reserva ocupa 2 cupos y solo en el gym (gimnasio, 21 nov; decisión de Ricardo, 12 dic).
 - [ ] Freezing: ¿se puede partir en varios periodos? ¿Hay mínimo? ¿Quién lo registra? ¿Puede empezar en el pasado?
 - [ ] ¿Se puede dejar registrado el próximo plan antes de que termine el actual?
 - [x] Caso "Otro": ¿qué datos define el entrenador? — Es el plan Especial: personal, el entrenador define las sesiones y dura 30 días; freezing de 7 días como el mensual hasta que el gimnasio diga otra cosa (Ricardo, 13 dic, hito 9).
 - [ ] ¿El plan Especial tiene freezing, y de cuántos días? (se asumen 7, como el mensual)
-- [ ] ¿Qué se hace con los programas que ya existen?
+- [x] ¿Qué se hace con los programas que ya existen? — Quedan como plan Especial (Ricardo, 13 dic).
 - [ ] ¿La validez del plan se mide por la fecha de la sesión o por el día en que se reserva?
 - [ ] ¿Se puede reservar más allá del fin provisional mientras el plan está pendiente?
 - [ ] ¿Qué pasa con las citas futuras cuando el entrenador termina o anula un plan antes de tiempo?
