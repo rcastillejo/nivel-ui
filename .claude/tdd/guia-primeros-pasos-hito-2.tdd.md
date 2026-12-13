@@ -15,7 +15,7 @@
 | 2 Store y VM | ids nuevos; `setTrainerFacts`, `hasAvailability`, `steps` por perfil | CI Validate | RED: `vm.setTrainerFacts is not a function` (3) y el store descartaba los ids nuevos. GREEN: pasan |
 | 3 Componente | `TrainerOnboarding` arma hechos y lleva cada paso a su pestaña | CI Validate | RED: `Failed to resolve import "@/components/trainer/TrainerOnboarding"`. GREEN: pasan |
 | 4 Panel | guía antes de las pestañas; abrir Citas, Horario o Ajustes marca visto; foco al contenido | CI Validate | RED: `expected "spy" to be called with arguments: [ 'appointments' ]`. GREEN: pasan |
-| 5 E2E | `e2e-supabase/guia-entrenador.spec.ts` | CI E2E (Supabase local) | Ver PR #287 (resultado copiado en el commit de integración) |
+| 5 E2E | `e2e-supabase/guia-entrenador.spec.ts` | CI E2E (Supabase local) | GREEN: `24 passed (51.1s)` (incluye los 2 casos de guia-entrenador) |
 
 RED (commit `test:` de la rama, Validate): `Test Files 5 failed | 90 passed (95)`.
 GREEN (commit `5bc153a`, Validate): `Test Files 95 passed (95)`, `Tests 1694 passed (1694)`, lint `0 errors, 8 warnings` (advertencias previas), build correcto.
