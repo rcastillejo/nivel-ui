@@ -2,7 +2,17 @@ import { IOnboardingStateStore } from '../repositories';
 import { OnboardingState, OnboardingStepId } from '../types';
 
 const PREFIX = 'nivel.onboarding.';
-const STEP_IDS: readonly OnboardingStepId[] = ['plan', 'first-booking', 'appointments', 'notifications'];
+const STEP_IDS: readonly OnboardingStepId[] = [
+  'plan',
+  'first-booking',
+  'appointments',
+  'notifications',
+  'availability',
+  'programs',
+  'gym-hours',
+  'booking-settings',
+  'trainer-link',
+];
 
 const empty = (): OnboardingState => ({ dismissed: false, seen: [] });
 

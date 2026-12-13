@@ -1,4 +1,12 @@
-import { ClientOnboardingFacts, OnboardingState, OnboardingStep, OnboardingStepId } from '../types';
+import {
+  ClientOnboardingFacts,
+  OnboardingState,
+  OnboardingStep,
+  OnboardingStepId,
+  PushStatus,
+  TrainerOnboardingFacts,
+  TrainerSchedule,
+} from '../types';
 
 /**
  * Reglas de la guía de primeros pasos (PRD guia-primeros-pasos).
@@ -8,9 +16,65 @@ import { ClientOnboardingFacts, OnboardingState, OnboardingStep, OnboardingStepI
 export class OnboardingModel {
   clientSteps(facts: ClientOnboardingFacts, seen: readonly OnboardingStepId[]): OnboardingStep[] {
     const steps: OnboardingStep[] = [this.planStep(facts), this.bookingStep(facts), this.appointmentsStep(seen)];
-    const notifications = this.notificationsStep(facts);
+    const notifications = this.notificationsStep(facts.notifications, 'tus citas');
     if (notifications) steps.push(notifications);
     return steps;
+  }
+
+  /** Pasos del entrenador; un administrador suma el horario del gimnasio y el ajuste de reservas (hito 2). */
+  trainerSteps(facts: TrainerOnboardingFacts, seen: readonly OnboardingStepId[]): OnboardingStep[] {
+    if (!facts.linked) {
+      return [
+        {
+          id: 'trainer-link',
+          title: 'Habilita tu cuenta de entrenador',
+          description:
+            'Tu cuenta aún no está vinculada a la lista de entrenadores. Pide al administrador del gimnasio que la habilite.',
+          status: 'pending',
+          action: 'none',
+        },
+      ];
+    }
+    const steps: OnboardingStep[] = [
+      this.availabilityStep(facts),
+      this.programsStep(facts),
+      {
+        id: 'appointments',
+        title: 'Revisa tus citas',
+        description: 'En Mis Citas Reservadas ves quién reservó contigo y a qué hora.',
+        status: seen.includes('appointments') ? 'done' : 'pending',
+        action: 'go-appointments',
+        actionLabel: 'Ver mis citas',
+      },
+    ];
+    const notifications = this.notificationsStep(facts.notifications, 'las citas que te reservan');
+    if (notifications) steps.push(notifications);
+    if (facts.isAdmin) {
+      steps.push(
+        {
+          id: 'gym-hours',
+          title: 'Revisa el horario del gimnasio',
+          description: 'Define los días y horas en que abre el gimnasio. Nadie puede reservar fuera de ese horario.',
+          status: seen.includes('gym-hours') ? 'done' : 'pending',
+          action: 'go-gym-hours',
+          actionLabel: 'Revisar horario',
+        },
+        {
+          id: 'booking-settings',
+          title: 'Decide si se exige plan para reservar',
+          description: 'En Ajustes de reservas eliges si un cliente sin plan vigente puede reservar.',
+          status: seen.includes('booking-settings') ? 'done' : 'pending',
+          action: 'go-booking-settings',
+          actionLabel: 'Revisar ajustes',
+        }
+      );
+    }
+    return steps;
+  }
+
+  /** Hay disponibilidad si queda al menos una hora abierta en el horario guardado. */
+  scheduleHasAvailability(schedule: TrainerSchedule | null): boolean {
+    return schedule?.weeklySchedule.some(day => day.slots.some(slot => slot.available)) ?? false;
   }
 
   pendingCount(steps: readonly OnboardingStep[]): number {
@@ -111,9 +175,54 @@ export class OnboardingModel {
     };
   }
 
-  private notificationsStep(facts: ClientOnboardingFacts): OnboardingStep | null {
+  private availabilityStep(facts: TrainerOnboardingFacts): OnboardingStep {
+    const title = 'Marca tu disponibilidad';
+    if (facts.hasAvailability) {
+      return {
+        id: 'availability',
+        title,
+        description: 'Tus clientes ya pueden reservar en las horas que marcaste. Revísala cada semana.',
+        status: 'done',
+        action: 'go-availability',
+        actionLabel: 'Ver disponibilidad',
+      };
+    }
+    return {
+      id: 'availability',
+      title,
+      description: 'Marca las horas en que atiendes. Sin disponibilidad guardada, ningún cliente te puede reservar.',
+      status: 'pending',
+      action: 'go-availability',
+      actionLabel: 'Marcar disponibilidad',
+    };
+  }
+
+  private programsStep(facts: TrainerOnboardingFacts): OnboardingStep {
+    const title = 'Registra el plan de tus clientes';
+    if (facts.programCount > 0) {
+      return {
+        id: 'programs',
+        title,
+        description: 'Ya registraste planes. En Planes ves sus sesiones y fechas.',
+        status: 'done',
+        action: 'go-programs',
+        actionLabel: 'Ver planes',
+      };
+    }
+    return {
+      id: 'programs',
+      title,
+      description:
+        'Registra el plan de cada cliente. El cliente aparece en la lista después de entrar una vez a la app con su correo.',
+      status: 'pending',
+      action: 'go-programs',
+      actionLabel: 'Ir a Planes',
+    };
+  }
+
+  private notificationsStep(status: PushStatus, about: string): OnboardingStep | null {
     const title = 'Activa los avisos';
-    switch (facts.notifications) {
+    switch (status) {
       case 'hidden':
       case 'unsupported':
         return null;
@@ -121,7 +230,7 @@ export class OnboardingModel {
         return {
           id: 'notifications',
           title,
-          description: 'Los avisos de tus citas están activos en este celular.',
+          description: `Los avisos de ${about} están activos en este celular.`,
           status: 'done',
           action: 'none',
         };
@@ -146,7 +255,7 @@ export class OnboardingModel {
         return {
           id: 'notifications',
           title,
-          description: 'Recibe en este celular los avisos de tus citas.',
+          description: `Recibe en este celular los avisos de ${about}.`,
           status: 'pending',
           action: 'enable-notifications',
           actionLabel: 'Activar avisos',

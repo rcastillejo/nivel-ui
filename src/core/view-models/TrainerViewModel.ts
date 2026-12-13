@@ -4,6 +4,9 @@ import { TrainerModel } from '../models/TrainerModel';
 import { Booking, Trainer, ZoneType, DaySchedule, TrainerSchedule, WeeklyBusinessHours } from '../types';
 import { INoticeTrigger } from '../repositories';
 
+/** Mensaje cuando la cuenta no está vinculada a la lista de entrenadores (la guía lo distingue de un error de red). */
+export const TRAINER_NOT_LINKED_ERROR = 'No se encontró un entrenador asociado a este usuario';
+
 export class TrainerViewModel {
   trainers: Trainer[] = [];
   bookings: Booking[] = [];
@@ -83,7 +86,7 @@ export class TrainerViewModel {
       runInAction(() => {
         this.trainers = trainer ? [trainer] : [];
         this.selectedTrainerId = trainer?.id ?? null;
-        this.error = trainer ? null : 'No se encontró un entrenador asociado a este usuario';
+        this.error = trainer ? null : TRAINER_NOT_LINKED_ERROR;
       });
       if (trainer) {
         await this.loadSchedule(trainer.id);
