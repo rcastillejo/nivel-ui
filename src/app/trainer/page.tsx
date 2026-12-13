@@ -56,11 +56,11 @@ const TrainerDashboard = observer(function TrainerDashboard() {
         {/* Navigation tabs */}
         <div className="bg-white rounded-xl shadow-lg mb-6">
           <div className="border-b border-gray-200">
-            <nav className="flex">
+            <nav className="flex overflow-x-auto" aria-label="Secciones del panel">
               <button
                 data-testid="tab-schedule"
                 onClick={() => setCurrentView('schedule')}
-                className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-4 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                   currentView === 'schedule'
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -71,7 +71,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
               <button
                 data-testid="tab-appointments"
                 onClick={() => setCurrentView('appointments')}
-                className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-4 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                   currentView === 'appointments'
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -82,7 +82,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
               <button
                 data-testid="tab-programs"
                 onClick={() => setCurrentView('programs')}
-                className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-4 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                   currentView === 'programs'
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -94,7 +94,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
                 <button
                   data-testid="tab-hours"
                   onClick={() => setCurrentView('hours')}
-                  className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                  className={`shrink-0 whitespace-nowrap px-4 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                     currentView === 'hours'
                       ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -107,7 +107,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
                 <button
                   data-testid="tab-settings"
                   onClick={() => setCurrentView('settings')}
-                  className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                  className={`shrink-0 whitespace-nowrap px-4 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                     currentView === 'settings'
                       ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
