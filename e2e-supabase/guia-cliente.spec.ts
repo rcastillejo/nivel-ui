@@ -26,6 +26,8 @@ test.describe('guía de primeros pasos del cliente', () => {
     const guide = page.getByRole('region', { name: 'Primeros pasos' });
     await expect(guide).toBeVisible();
     await expect(guide).toContainText('Pide a tu entrenador');
+    // Hito 3: Mi Plan explica cómo conseguir el plan en vez de desaparecer
+    await expect(page.getByTestId('client-program-none')).toContainText('Aún no tienes un plan');
 
     const toggle = page.getByTestId('onboarding-toggle');
     await expect(toggle).toContainText('pendiente');

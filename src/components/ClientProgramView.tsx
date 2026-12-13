@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -11,17 +11,34 @@ const ClientProgramView = observer(() => {
   const vm = useProgramViewModel();
   const authVM = useAuthViewModel();
 
+  // Cuenta cuyo plan ya terminó de cargar: antes de eso no se dice que no hay plan
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const userId = authVM.currentUser?.id ?? null;
+
   useEffect(() => {
-    const userId = authVM.currentUser?.id;
-    if (userId) {
-      vm.loadActiveProgram(userId);
-    }
-  }, [vm, authVM.currentUser]);
+    if (!userId) return;
+    let alive = true;
+    void Promise.resolve(vm.loadActiveProgram(userId)).finally(() => {
+      if (alive) setLoadedFor(userId);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [vm, userId]);
 
   if (!vm.hasCurrentProgram || !vm.activeProgram) {
     const expired = vm.expiredProgram;
     if (!expired) {
-      return null;
+      // Sin plan: explica qué hacer (guía de primeros pasos, hito 3), solo si la carga terminó bien
+      if (userId === null || loadedFor !== userId || vm.error) return null;
+      return (
+        <div id="mi-plan" tabIndex={-1} data-testid="client-program-none" className="bg-white rounded-xl shadow-lg p-4 sm:p-6 focus:outline-none">
+          <h2 className="text-xl font-bold text-gray-900 mb-2">Aún no tienes un plan</h2>
+          <p className="text-sm text-gray-600">
+            Pide a tu entrenador que registre tu plan. Ya estás registrado con tu correo, así que solo tiene que elegirte.
+          </p>
+        </div>
+      );
     }
     // Sin plan en curso: con el bloqueo activo no podrá reservar hasta que le registren uno
     return (

@@ -112,6 +112,7 @@ const BookingView = observer(() => {
             selectedDate={vm.selectedDate}
             trainers={vm.trainers}
             slotsByTrainer={vm.availableSlotsByTrainer}
+            isLoadingSlots={vm.isLoading}
             bookings={vm.bookings}
             selectedTrainerId={vm.selectedTrainer?.id ?? null}
             selectedTrainerName={vm.selectedTrainerName}

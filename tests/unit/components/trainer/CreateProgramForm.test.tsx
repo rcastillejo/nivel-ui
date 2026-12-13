@@ -331,4 +331,22 @@ describe('CreateProgramForm', () => {
       expect(screen.getByTestId('duo-note')).toHaveTextContent('Cada cita cuenta para los dos');
     });
   });
+
+  // Guía de primeros pasos, hito 3: ayuda en pantallas vacías
+  describe('lista de clientes vacía', () => {
+    it('explica que el cliente aparece después de entrar una vez con su correo', () => {
+      mockAuthenticatedTrainer(crypto.randomUUID());
+      mockTrainerVM(crypto.randomUUID());
+      mockProgramVM();
+      mockClientVM();
+
+      render(<CreateProgramForm />);
+
+      const empty = screen.getByTestId('clients-empty');
+      expect(empty).toHaveTextContent('Aún no hay clientes para elegir');
+      expect(empty).toHaveTextContent('entrar una vez');
+      expect(screen.queryByText('No hay clientes activos')).not.toBeInTheDocument();
+    });
+  });
 });
+

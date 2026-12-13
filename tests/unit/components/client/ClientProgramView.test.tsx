@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Program } from '@/core/types';
 
@@ -40,6 +40,7 @@ function mockProgramVM(program: Program | null, expiredProgram: Program | null =
     activeProgramProgress: program ? (program.usedSessions / program.totalSessions) * 100 : null,
     hasLowSessions: pending !== null && pending > 0 && pending < 3,
     expiredProgram,
+    error: null,
     currentOrNextFreeze: vi.fn(() => null),
     loadActiveProgram: vi.fn(),
   } as unknown as ReturnType<typeof useProgramViewModel>;
@@ -61,9 +62,30 @@ describe('ClientProgramView', () => {
     expect(vm.loadActiveProgram).toHaveBeenCalledWith('client1');
   });
 
-  it('sin plan en curso no muestra nada', () => {
+  // Guía de primeros pasos, hito 3: ayuda en pantallas vacías
+  it('sin plan en curso ni vencido, tras cargar, explica cómo conseguir el plan', async () => {
     mockProgramVM(null);
+    render(<ClientProgramView />);
+    const card = await screen.findByTestId('client-program-none');
+    expect(card).toHaveTextContent('Aún no tienes un plan');
+    expect(card).toHaveTextContent('Pide a tu entrenador');
+    expect(card).toHaveTextContent('correo');
+    expect(card).toHaveAttribute('id', 'mi-plan');
+  });
+
+  it('mientras el plan carga no muestra el aviso de que no hay plan', () => {
+    const vm = mockProgramVM(null);
+    vi.mocked(vm.loadActiveProgram).mockReturnValue(new Promise<void>(() => {}));
     const { container } = render(<ClientProgramView />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('si la carga del plan falla no dice que no hay plan', async () => {
+    const vm = mockProgramVM(null);
+    (vm as { error: string | null }).error = 'Error cargando tu plan';
+    const { container } = render(<ClientProgramView />);
+    await waitFor(() => expect(vm.loadActiveProgram).toHaveBeenCalled());
+    await Promise.resolve();
     expect(container).toBeEmptyDOMElement();
   });
 

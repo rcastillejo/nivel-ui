@@ -277,8 +277,10 @@ const CreateProgramForm = observer(function CreateProgramForm() {
                   <span className="text-sm text-gray-700 truncate">{client.name}</span>
                 </label>
               ))}
-              {clientVM.clients.filter(c => c.status === 'active').length === 0 && (
-                <p className="text-sm text-gray-400 col-span-full">No hay clientes activos</p>
+              {clientVM.clients.filter(c => c.status === 'active').length === 0 && !clientVM.error && (
+                <p data-testid="clients-empty" className="text-sm text-gray-600 col-span-full">
+                  Aún no hay clientes para elegir. Un cliente aparece aquí después de entrar una vez a la app con su correo.
+                </p>
               )}
             </>
           )}
