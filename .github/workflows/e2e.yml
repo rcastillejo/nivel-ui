@@ -81,6 +81,9 @@ jobs:
         run: npm run build
         env:
           NODE_ENV: production
+          # Clave pública VAPID solo de prueba (no existe su clave privada): muestra el botón
+          # de avisos para que la suite lo recorra (e2e-supabase/avisos-ux.spec.ts).
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: BLoDZgY95PM5TqSpaJ4ZygVachK6E3y41vtTqFfwIYffjz7tWCHuPYdYFVffcvZq_4wqGZZ0YXL9c5adVgsXGTY
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
