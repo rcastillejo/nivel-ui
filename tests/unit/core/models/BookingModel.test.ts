@@ -1577,3 +1577,81 @@ describe('BookingModel: horario de atención del gimnasio (horario hito 1)', () 
     })
   })
 })
+
+describe('BookingModel: horas que se ofrecen según el horario de atención (horario hito 2)', () => {
+  let bookingModel: BookingModel
+  // 2026-11-16 es lunes; 2026-11-22 domingo
+  const monday = new Date(2026, 10, 16)
+  const sunday = new Date(2026, 10, 22)
+  const john: Trainer = {
+    id: 'trainer1',
+    userId: 'u1',
+    name: 'John',
+    availableSlots: ['05:30', '06:00', '10:00', '20:00', '20:30'],
+  }
+
+  // Lunes a viernes 06:00–20:00, sábado 06:00–13:00, domingo cerrado
+  const GYM_HOURS: WeeklyBusinessHours = [
+    { weekday: 0, isOpen: false, opensAt: null, lastStartAt: null },
+    ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, isOpen: true, opensAt: '06:00', lastStartAt: '20:00' })),
+    { weekday: 6, isOpen: true, opensAt: '06:00', lastStartAt: '13:00' },
+  ]
+  const WITH_SUNDAY: WeeklyBusinessHours = GYM_HOURS.map(day =>
+    day.weekday === 0 ? { weekday: 0, isOpen: true, opensAt: '08:00', lastStartAt: '12:00' } : day
+  )
+
+  // Semana del entrenador: 0 = lunes … 6 = domingo
+  const day = (name: string, times: string[]) => ({ day: name, slots: times.map(time => ({ time, available: true })) })
+  const weekly = {
+    trainerId: 'trainer1',
+    trainerName: 'John',
+    weeklySchedule: [
+      day('Lunes', ['05:30', '07:00', '20:00', '21:00']),
+      day('Martes', []),
+      day('Miércoles', []),
+      day('Jueves', []),
+      day('Viernes', []),
+      day('Sábado', []),
+      day('Domingo', ['08:00', '09:00', '13:00']),
+    ],
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bookingModel = new BookingModel(mockDataService)
+    mockBusinessHoursRepository.getWeekly.mockResolvedValue(GYM_HOURS)
+    mockTrainerRepository.getById.mockResolvedValue(john)
+    mockTrainerRepository.getSchedule.mockResolvedValue(weekly)
+    mockBookingRepository.getByDate.mockResolvedValue([])
+  })
+
+  it('no ofrece las horas que el entrenador marcó fuera del horario de atención', async () => {
+    expect(await bookingModel.getAvailableSlots('trainer1', monday)).toEqual(['07:00', '20:00'])
+  })
+
+  it('no ofrece horas en un día cerrado aunque el entrenador las tenga marcadas', async () => {
+    expect(await bookingModel.getAvailableSlots('trainer1', sunday)).toEqual([])
+  })
+
+  it('ofrece el domingo cuando el gimnasio abre ese día, solo dentro de su horario', async () => {
+    mockBusinessHoursRepository.getWeekly.mockResolvedValue(WITH_SUNDAY)
+
+    expect(await bookingModel.getAvailableSlots('trainer1', sunday)).toEqual(['08:00', '09:00'])
+  })
+
+  it('sin horario del entrenador, filtra también sus horas por defecto', async () => {
+    mockTrainerRepository.getSchedule.mockResolvedValue(null)
+
+    expect(await bookingModel.getAvailableSlots('trainer1', monday)).toEqual(['06:00', '10:00', '20:00'])
+  })
+
+  it('si el horario no se puede leer, el error llega a la vista en lugar de ofrecer horas', async () => {
+    mockBusinessHoursRepository.getWeekly.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
+
+    await expect(bookingModel.getAvailableSlots('trainer1', monday)).rejects.toThrow('No se pudo leer el horario de atención')
+  })
+
+  it('entrega el horario de atención para el calendario', async () => {
+    expect(await bookingModel.getBusinessHours()).toEqual(GYM_HOURS)
+  })
+})

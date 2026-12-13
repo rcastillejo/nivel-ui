@@ -1,13 +1,24 @@
-import { Trainer, TrainerSchedule, AVAILABLE_TIME_SLOTS } from '../types';
+import { Trainer, TrainerSchedule, AVAILABLE_TIME_SLOTS, WeeklyBusinessHours } from '../types';
 import { IDataService } from '../repositories';
 import { TrainerValidationError } from '../types/errors';
+import { DEFAULT_BUSINESS_HOURS, businessDaySlots, trainerDayWeekday } from '../utils/businessHours';
+
+// Semana del entrenador: 0 = lunes … 6 = domingo
+const WEEK_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 export class TrainerModel {
   constructor(private dataService: IDataService) {}
 
   async saveSchedule(trainerId: string, schedule: TrainerSchedule): Promise<void> {
     this.validateSchedule(schedule);
+    const hours = await this.dataService.businessHours.getWeekly();
+    this.validateWithinBusinessHours(schedule, hours);
     await this.dataService.trainers.saveSchedule(schedule);
+  }
+
+  /** Horario de atención del gimnasio, para armar la grilla de disponibilidad. */
+  async getBusinessHours(): Promise<WeeklyBusinessHours> {
+    return this.dataService.businessHours.getWeekly();
   }
 
   async getSchedule(trainerId: string): Promise<TrainerSchedule | null> {
@@ -18,14 +29,18 @@ export class TrainerModel {
     return this.dataService.trainers.getByAuthUserId(authUserId);
   }
 
-  generateDefaultSchedule(trainerId: string, trainerName: string): TrainerSchedule {
-    const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  /** Semana completa con todas las horas del horario de atención disponibles. */
+  generateDefaultSchedule(
+    trainerId: string,
+    trainerName: string,
+    hours: WeeklyBusinessHours = DEFAULT_BUSINESS_HOURS
+  ): TrainerSchedule {
     return {
       trainerId,
       trainerName,
-      weeklySchedule: days.map(day => ({
+      weeklySchedule: WEEK_DAYS.map((day, index) => ({
         day,
-        slots: [...AVAILABLE_TIME_SLOTS].map(time => ({ time, available: true }))
+        slots: businessDaySlots(hours, trainerDayWeekday(index)).map(time => ({ time, available: true }))
       }))
     };
   }
@@ -59,5 +74,20 @@ export class TrainerModel {
         }
       }
     }
+  }
+
+  // Una hora disponible tiene que caer dentro del horario de atención de su día
+  private validateWithinBusinessHours(schedule: TrainerSchedule, hours: WeeklyBusinessHours): void {
+    schedule.weeklySchedule.forEach((day, index) => {
+      const allowed = new Set(businessDaySlots(hours, trainerDayWeekday(index)));
+      for (const slot of day.slots) {
+        if (slot.available && !allowed.has(slot.time)) {
+          throw new TrainerValidationError(
+            'time',
+            `El ${WEEK_DAYS[index] ?? day.day} a las ${slot.time} está fuera del horario de atención del gimnasio`
+          );
+        }
+      }
+    });
   }
 }

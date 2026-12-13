@@ -8,7 +8,7 @@ import {
   SupabaseTrainerRepository,
   SupabaseDataService,
 } from '@/core/services/SupabaseDataService';
-import { BookingDuplicateError, BookingPlanRequiredError, ProgramFreezeError } from '@/core/types/errors';
+import { BookingDuplicateError, BookingPlanRequiredError, ProgramFreezeError, TrainerValidationError } from '@/core/types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '@/core/types/supabase';
 
 // ---------------------------------------------------------------------------
@@ -621,6 +621,34 @@ describe('SupabaseTrainerRepository', () => {
       expect(rows).toHaveLength(4);
       expect(rows[0].trainer_id).toBe('t1');
       expect(rows[0].time_slot).toBe('09:00');
+    });
+
+    it('translates the database rejection of a slot outside business hours (horario hito 2)', async () => {
+      const builder = makeBuilder({ data: null, error: null });
+      builder.upsert = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: 'P0001', message: 'outside_business_hours', hint: '2026-11-22 09:00' },
+      });
+      const repo = new SupabaseTrainerRepository(makeClient(builder));
+
+      const error = await repo
+        .saveSchedule({ trainerId: 't1', trainerName: 'Diego', weeklySchedule: [{ day: 'Lunes', slots: [{ time: '09:00', available: true }] }] })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(TrainerValidationError);
+      expect(error.message).toBe(
+        'Hay horas marcadas fuera del horario de atención del gimnasio. Vuelve a cargar la página y guarda de nuevo.',
+      );
+    });
+
+    it('keeps other database errors as they are', async () => {
+      const builder = makeBuilder({ data: null, error: null });
+      builder.upsert = vi.fn().mockResolvedValue({ data: null, error: { code: '42501', message: 'permission denied' } });
+      const repo = new SupabaseTrainerRepository(makeClient(builder));
+
+      await expect(
+        repo.saveSchedule({ trainerId: 't1', trainerName: 'Diego', weeklySchedule: [{ day: 'Lunes', slots: [{ time: '09:00', available: true }] }] }),
+      ).rejects.toThrow('permission denied');
     });
   });
 });

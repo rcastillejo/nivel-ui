@@ -8,9 +8,11 @@ import 'react-datepicker/dist/react-datepicker.css';
 interface CalendarStepProps {
   selectedDate: Date | null;
   onDateSelect: (date: Date) => void;
+  /** Días que atiende el gimnasio; los demás no se pueden elegir. Sin él, todos se pueden. */
+  isDateOpen?: (date: Date) => boolean;
 }
 
-export default function CalendarStep({ selectedDate, onDateSelect }: CalendarStepProps) {
+export default function CalendarStep({ selectedDate, onDateSelect, isDateOpen }: CalendarStepProps) {
   // Controlado por el formulario: al cerrar el aviso de reserva confirmada la fecha se limpia
   // y el mismo día se puede volver a elegir (react-datepicker no avisa si se pulsa el día ya elegido).
   const handleDateChange = (date: Date | null) => {
@@ -41,6 +43,7 @@ export default function CalendarStep({ selectedDate, onDateSelect }: CalendarSte
             locale={es}
             minDate={minDate}
             maxDate={maxDate}
+            filterDate={isDateOpen}
             inline
             showMonthDropdown
             showYearDropdown

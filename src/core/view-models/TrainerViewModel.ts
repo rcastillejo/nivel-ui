@@ -1,12 +1,14 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { BookingModel } from '../models/BookingModel';
 import { TrainerModel } from '../models/TrainerModel';
-import { Booking, Trainer, ZoneType, DaySchedule, TrainerSchedule } from '../types';
+import { Booking, Trainer, ZoneType, DaySchedule, TrainerSchedule, WeeklyBusinessHours } from '../types';
 
 export class TrainerViewModel {
   trainers: Trainer[] = [];
   bookings: Booking[] = [];
   currentSchedule: TrainerSchedule | null = null;
+  // Horario de atención del gimnasio: arma la grilla de disponibilidad (null mientras carga o si falló)
+  businessHours: WeeklyBusinessHours | null = null;
   isLoading = false;
   error: string | null = null;
 
@@ -83,6 +85,7 @@ export class TrainerViewModel {
       });
       if (trainer) {
         await this.loadSchedule(trainer.id);
+        await this.loadBusinessHours();
       }
     } catch (err) {
       runInAction(() => {
@@ -90,6 +93,20 @@ export class TrainerViewModel {
       });
     } finally {
       this.setLoading(false);
+    }
+  }
+
+  async loadBusinessHours(): Promise<void> {
+    try {
+      const hours = await this.trainerModel.getBusinessHours();
+      runInAction(() => {
+        this.businessHours = hours;
+      });
+    } catch (err) {
+      runInAction(() => {
+        this.businessHours = null;
+        this.error = err instanceof Error ? err.message : 'No se pudo leer el horario de atención';
+      });
     }
   }
 

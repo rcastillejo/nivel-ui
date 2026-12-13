@@ -3,7 +3,8 @@ import { format, isSameDay } from 'date-fns';
 import { BookingModel } from '../models/BookingModel';
 import { IBookingCommands } from '../repositories';
 import { getBrowserTimeZone } from '../utils/timezone';
-import { Booking, Trainer, ZoneType } from '../types';
+import { Booking, Trainer, WeeklyBusinessHours, ZoneType } from '../types';
+import { isOpenDay } from '../utils/businessHours';
 
 /**
  * Estado de la pantalla "Reprogramar cita": cita que se mueve, destino elegido
@@ -23,6 +24,8 @@ export class RescheduleViewModel {
   isLoading = false;
   isSubmitting = false;
   error: string | null = null;
+  // Horario de atención: el calendario no deja elegir los días cerrados (null mientras carga o si falló)
+  businessHours: WeeklyBusinessHours | null = null;
 
   constructor(
     private model: BookingModel,
@@ -68,6 +71,20 @@ export class RescheduleViewModel {
     this.resetSelection();
     this.target = booking;
 
+    if (!this.businessHours) {
+      try {
+        const hours = await this.model.getBusinessHours();
+        runInAction(() => {
+          this.businessHours = hours;
+        });
+      } catch (err) {
+        runInAction(() => {
+          // Se puede seguir eligiendo fecha: el servidor rechaza igual un día cerrado
+          this.error = err instanceof Error ? err.message : 'No se pudo leer el horario de atención';
+        });
+      }
+    }
+
     if (this.trainers.length > 0) return;
     try {
       const trainers = await this.model.getTrainers();
@@ -79,6 +96,11 @@ export class RescheduleViewModel {
         this.error = err instanceof Error ? err.message : 'Error cargando entrenadores';
       });
     }
+  }
+
+  /** Si el calendario deja elegir ese día. Sin horario cargado no bloquea ninguno. */
+  isDateOpen(date: Date): boolean {
+    return this.businessHours ? isOpenDay(this.businessHours, format(date, 'yyyy-MM-dd')) : true;
   }
 
   close(): void {

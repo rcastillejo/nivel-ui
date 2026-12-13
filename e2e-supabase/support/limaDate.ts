@@ -69,3 +69,18 @@ export function limaTodayIso(now: Date = new Date()): string {
   const today = limaParts(now);
   return `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
 }
+
+/** Primer domingo después de hoy (hora de Lima). Con el horario actual el gimnasio no abre. */
+export function nextLimaSunday(now: Date = new Date()): LimaDate {
+  const today = limaParts(now);
+  const candidate = new Date(Date.UTC(today.year, today.month - 1, today.day));
+  do {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  } while (candidate.getUTCDay() !== 0);
+
+  const year = candidate.getUTCFullYear();
+  const monthIndex = candidate.getUTCMonth();
+  const day = candidate.getUTCDate();
+  const isoDate = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { isoDate, year, monthIndex, day };
+}

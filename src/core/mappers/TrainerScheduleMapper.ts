@@ -2,17 +2,17 @@ import { addDays, format, getDay, startOfWeek } from 'date-fns';
 import { DaySchedule, TimeSlot, TrainerSchedule } from '../types';
 import { TrainerScheduleInsert, TrainerScheduleRow } from '../types/supabase';
 
-// Structural note: The domain TrainerSchedule uses a weekly pattern (Mon–Sat indexed 0–5).
+// Structural note: The domain TrainerSchedule uses a weekly pattern (Mon–Sun indexed 0–6).
+// Sunday is part of the week so an opened Sunday in the gym's business hours can be used.
 // Supabase stores one row per slot per specific calendar date.
 // These mappers bridge that gap in both directions.
 
-const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;
+const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
 
-// Returns the weeklySchedule day index (0=Mon … 5=Sat) for a YYYY-MM-DD string.
-// Returns -1 for Sunday (not a working day).
+// Returns the weeklySchedule day index (0=Mon … 6=Sun) for a YYYY-MM-DD string.
 function toDayIndex(dateString: string): number {
   const jsDay = new Date(dateString + 'T12:00:00').getDay(); // midday avoids DST edge cases
-  return jsDay === 0 ? -1 : jsDay - 1;
+  return (jsDay + 6) % 7;
 }
 
 export class TrainerScheduleMapper {
@@ -28,7 +28,6 @@ export class TrainerScheduleMapper {
 
     for (const row of rows) {
       const dayIndex = toDayIndex(row.date);
-      if (dayIndex < 0) continue; // skip Sunday rows
 
       if (!slotsByDay.has(dayIndex)) {
         slotsByDay.set(dayIndex, new Map());
@@ -60,7 +59,7 @@ export class TrainerScheduleMapper {
   }
 
   // Expands a weekly TrainerSchedule into insert rows for one calendar week.
-  // weekStartDate should be a Monday; the function covers Mon–Sat (6 days).
+  // weekStartDate should be a Monday; the function covers Mon–Sun (7 days).
   static toInsertRows(
     schedule: TrainerSchedule,
     weekStartDate: Date,
@@ -69,7 +68,7 @@ export class TrainerScheduleMapper {
     const rows: TrainerScheduleInsert[] = [];
 
     schedule.weeklySchedule.forEach((daySchedule, dayIndex) => {
-      // dayIndex 0=Mon … 5=Sat
+      // dayIndex 0=Mon … 6=Sun
       const date = addDays(monday, dayIndex);
       const dateString = format(date, 'yyyy-MM-dd');
 
@@ -91,9 +90,8 @@ export class TrainerScheduleMapper {
     return DAY_NAMES[index] ?? '';
   }
 
-  // Returns the day index (0=Mon … 5=Sat, -1=Sun) for a given Date.
+  // Returns the day index (0=Mon … 6=Sun) for a given Date.
   static dayIndexFromDate(date: Date): number {
-    const jsDay = getDay(date);
-    return jsDay === 0 ? -1 : jsDay - 1;
+    return (getDay(date) + 6) % 7;
   }
 }
