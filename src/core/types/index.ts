@@ -291,3 +291,47 @@ export interface DevicePushSubscription {
  * (iPhone abierto en Safari), sin soporte, bloqueado (permiso negado), apagado o activado.
  */
 export type PushStatus = 'hidden' | 'needs-install' | 'unsupported' | 'blocked' | 'off' | 'on';
+
+/** Perfil para el que se arma la guía de primeros pasos (PRD guia-primeros-pasos). */
+export type OnboardingProfile = 'client' | 'trainer';
+
+/** Pasos de la guía de primeros pasos. */
+export type OnboardingStepId = 'plan' | 'first-booking' | 'appointments' | 'notifications';
+
+/**
+ * Estado de un paso: pendiente, hecho, en espera de otro paso (no cuenta como pendiente)
+ * o solo informativo (no cuenta para el avance).
+ */
+export type OnboardingStepStatus = 'pending' | 'done' | 'blocked' | 'info';
+
+/** Qué hace el botón de un paso: ir a una sección, a una página o activar avisos. */
+export type OnboardingAction = 'go-plan' | 'go-booking' | 'go-appointments' | 'enable-notifications' | 'none';
+
+export interface OnboardingStep {
+  id: OnboardingStepId;
+  title: string;
+  description: string;
+  status: OnboardingStepStatus;
+  action: OnboardingAction;
+  /** Texto del botón; sin acción no hay botón. */
+  actionLabel?: string;
+}
+
+/** Plan del cliente para la guía: en curso, por empezar, vencido o sin plan. */
+export type ClientPlanState = 'current' | 'pending' | 'expired' | 'none';
+
+/** Datos reales del cliente de los que sale su avance en la guía. */
+export interface ClientOnboardingFacts {
+  plan: ClientPlanState;
+  /** Citas del cliente, futuras o pasadas. */
+  bookingCount: number;
+  /** Si el gimnasio exige plan vigente para reservar. */
+  requirePlan: boolean;
+  notifications: PushStatus;
+}
+
+/** Lo que la guía recuerda en este dispositivo: si la cerró y qué pasos ya vio. */
+export interface OnboardingState {
+  dismissed: boolean;
+  seen: OnboardingStepId[];
+}

@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+import { createTestAccount, deleteTestAccount, type TestAccount } from './support/accounts';
+import { signIn } from './support/auth';
+
+/**
+ * Guía de primeros pasos del cliente (PRD guia-primeros-pasos, hito 1).
+ * Un cliente nuevo ve la guía abierta; al cerrarla no vuelve a abrirse sola en ese navegador
+ * y el acceso sigue mostrando cuántos pasos faltan.
+ */
+
+test.describe('guía de primeros pasos del cliente', () => {
+  let client: TestAccount | undefined;
+
+  test.beforeAll(async () => {
+    client = await createTestAccount('client');
+  });
+
+  test.afterAll(async () => {
+    if (client) await deleteTestAccount(client);
+  });
+
+  test('un cliente nuevo ve la guía, la cierra y la vuelve a abrir', async ({ page }) => {
+    await signIn(page, client as TestAccount);
+    await page.goto('/client');
+
+    const guide = page.getByRole('region', { name: 'Primeros pasos' });
+    await expect(guide).toBeVisible();
+    await expect(guide).toContainText('Pide a tu entrenador');
+
+    const toggle = page.getByTestId('onboarding-toggle');
+    await expect(toggle).toContainText('pendiente');
+
+    await page.getByRole('button', { name: 'Cerrar guía' }).click();
+    await expect(guide).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByTestId('onboarding-toggle')).toContainText('pendiente');
+    await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeHidden();
+
+    await page.getByTestId('onboarding-toggle').click();
+    await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeVisible();
+  });
+
+  test('ir a Mis citas desde la guía deja ese paso hecho', async ({ page }) => {
+    await signIn(page, client as TestAccount);
+    await page.goto('/client');
+    // Navegador nuevo: la guía se abre sola
+    await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Ir a Mis citas' }).click();
+    await expect(page).toHaveURL(/\/client\/citas/);
+
+    await page.goto('/client');
+    await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeVisible();
+    const step = page.getByTestId('onboarding-step-appointments');
+    await expect(step).toContainText('Hecho');
+  });
+});

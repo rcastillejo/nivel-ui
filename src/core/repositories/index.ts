@@ -12,6 +12,7 @@ import {
   BusinessHoursSchedule,
   BusinessHoursChange,
   DevicePushSubscription,
+  OnboardingState,
 } from '../types';
 
 // Interfaces de repositorios para abstracción de datos
@@ -176,6 +177,15 @@ export interface INoticeTrigger {
 }
 
 /** Celulares que reciben avisos push: una fila por celular, a nombre de quien inició sesión. */
+/**
+ * Estado de la guía de primeros pasos guardado en el dispositivo (PRD guia-primeros-pasos).
+ * La clave identifica la cuenta y el perfil. Leer o guardar nunca debe romper la pantalla.
+ */
+export interface IOnboardingStateStore {
+  load(key: string): OnboardingState;
+  save(key: string, state: OnboardingState): void;
+}
+
 export interface IPushSubscriptionRepository {
   /** Guarda o renueva este celular a nombre del usuario actual. */
   save(subscription: DevicePushSubscription): Promise<void>;

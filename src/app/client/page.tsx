@@ -5,6 +5,7 @@ import BookingView from '@/components/BookingView';
 import ClientProgramView from '@/components/ClientProgramView';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
+import { ClientOnboarding } from '@/components/client/ClientOnboarding';
 import { PageHeader } from '@/components/PageHeader';
 
 export default function ClientPage() {
@@ -42,6 +43,7 @@ export default function ClientPage() {
         />
 
         <div className="space-y-6">
+          <ClientOnboarding />
           <ClientProgramView />
           <BookingView />
         </div>
