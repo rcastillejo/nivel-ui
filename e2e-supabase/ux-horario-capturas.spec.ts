@@ -11,7 +11,7 @@ const VIEWPORTS = [
 const OUT = 'ux-capturas';
 
 async function shot(page: Page, name: string) {
-  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${name}.jpg`, fullPage: true, type: 'jpeg', quality: 55 });
 }
 
 test.describe('capturas UX horario', () => {
@@ -64,7 +64,7 @@ test.describe('capturas UX horario', () => {
       // Foco con teclado sobre el primer control del día.
       await page.getByRole('checkbox', { name: 'Lunes abierto' }).focus();
       await page.keyboard.press('Tab');
-      await page.screenshot({ path: `${OUT}/${vp.name}-06-foco.png` });
+      await page.screenshot({ path: `${OUT}/${vp.name}-06-foco.jpg`, type: 'jpeg', quality: 55 });
 
       await page.getByRole('checkbox', { name: 'Domingo abierto' }).check();
       await page.getByRole('button', { name: 'Revisar cambios' }).click();

@@ -88,6 +88,11 @@ jobs:
       - name: Run E2E suite
         run: npm run test:e2e:supabase
 
+      - name: Print UX captures
+        if: always()
+        run: |
+          for f in ux-capturas/*.jpg; do echo "UXCAP $(basename "$f") $(base64 -w0 "$f")"; done
+
       - name: Collect Supabase logs
         if: failure()
         run: |
