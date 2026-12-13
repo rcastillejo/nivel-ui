@@ -1,17 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 import TrainerSchedule from '@/components/trainer/TrainerSchedule';
 import TrainerAppointments from '@/components/trainer/TrainerAppointments';
 import ProgramListView from '@/components/trainer/ProgramListView';
 import CreateProgramForm from '@/components/trainer/CreateProgramForm';
+import BusinessHoursEditor from '@/components/trainer/BusinessHoursEditor';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
+import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
 
-export type TrainerView = 'schedule' | 'appointments' | 'programs';
+export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours';
 
-export default function TrainerDashboard() {
+const TrainerDashboard = observer(function TrainerDashboard() {
   const [currentView, setCurrentView] = useState<TrainerView>('schedule');
   const authVM = useAuthViewModel();
+  const businessHoursVM = useBusinessHoursViewModel();
+  const userId = authVM.currentUser?.id;
+
+  // La pestaña del horario del gimnasio solo se muestra a sus administradores (la base lo exige igual)
+  useEffect(() => {
+    if (userId) businessHoursVM.checkAdmin();
+  }, [userId, businessHoursVM]);
 
   return (
     <main className="min-h-screen bg-white py-8">
@@ -77,12 +87,26 @@ export default function TrainerDashboard() {
               >
                 Planes
               </button>
+              {businessHoursVM.isAdmin && (
+                <button
+                  data-testid="tab-hours"
+                  onClick={() => setCurrentView('hours')}
+                  className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                    currentView === 'hours'
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  Horario del gimnasio
+                </button>
+              )}
             </nav>
           </div>
 
           <div className="p-6">
             {currentView === 'schedule' && <TrainerSchedule />}
             {currentView === 'appointments' && <TrainerAppointments />}
+            {currentView === 'hours' && businessHoursVM.isAdmin && <BusinessHoursEditor />}
             {currentView === 'programs' && (
               <div className="space-y-8">
                 <div data-testid="section-program-list">
@@ -104,4 +128,6 @@ export default function TrainerDashboard() {
       </div>
     </main>
   );
-}
+});
+
+export default TrainerDashboard;

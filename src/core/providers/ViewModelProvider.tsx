@@ -12,6 +12,8 @@ import { ClientViewModel } from '../view-models/ClientViewModel';
 import { ClientModel } from '../models/ClientModel';
 import { ClientAppointmentsViewModel } from '../view-models/ClientAppointmentsViewModel';
 import { RescheduleViewModel } from '../view-models/RescheduleViewModel';
+import { BusinessHoursViewModel } from '../view-models/BusinessHoursViewModel';
+import { BusinessHoursModel } from '../models/BusinessHoursModel';
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
 import { IBookingCommands } from '../repositories';
 import { EdgeFunctionBookingCommands } from '../services/EdgeFunctionBookingCommands';
@@ -27,6 +29,7 @@ interface ViewModelContextType {
   clientVM: ClientViewModel;
   clientAppointmentsVM: ClientAppointmentsViewModel;
   rescheduleVM: RescheduleViewModel;
+  businessHoursVM: BusinessHoursViewModel;
 }
 
 const ViewModelContext = createContext<ViewModelContextType | null>(null);
@@ -63,8 +66,9 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
     const clientVM = new ClientViewModel(clientModel);
     const clientAppointmentsVM = new ClientAppointmentsViewModel(bookingModel, commands);
     const rescheduleVM = new RescheduleViewModel(bookingModel, commands);
+    const businessHoursVM = new BusinessHoursViewModel(new BusinessHoursModel(service));
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM };
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
@@ -118,4 +122,10 @@ export function useClientAppointmentsViewModel(): ClientAppointmentsViewModel {
 export function useRescheduleViewModel(): RescheduleViewModel {
   const { rescheduleVM } = useViewModels();
   return rescheduleVM;
+}
+
+/** Horario del gimnasio que edita el administrador (PRD horario-atencion-gym, hito 3). */
+export function useBusinessHoursViewModel(): BusinessHoursViewModel {
+  const { businessHoursVM } = useViewModels();
+  return businessHoursVM;
 }

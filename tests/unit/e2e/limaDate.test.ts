@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { nextBookableLimaDate, limaWeeksAhead, planTableDate } from '../../../e2e-supabase/support/limaDate';
+import { nextBookableLimaDate, limaWeeksAhead, planTableDate, limaMondayAfterDays } from '../../../e2e-supabase/support/limaDate';
 
 describe('nextBookableLimaDate', () => {
   it('devuelve el día siguiente en Lima cuando es de lunes a sábado', () => {
@@ -49,5 +49,19 @@ describe('planTableDate', () => {
   it('escribe la fecha como la tabla de clientes de Planes (d/M/yyyy, sin ceros)', () => {
     expect(planTableDate('2026-12-14')).toBe('14/12/2026');
     expect(planTableDate('2027-01-05')).toBe('5/1/2027');
+  });
+});
+
+describe('limaMondayAfterDays', () => {
+  it('es el primer lunes desde hoy + los días pedidos (hora de Lima)', () => {
+    // Domingo 13 dic 2026 en Lima; +35 días = domingo 17 ene → lunes 18 ene 2027
+    expect(limaMondayAfterDays(35, new Date('2026-12-14T04:00:00Z'))).toEqual({
+      isoDate: '2027-01-18', year: 2027, monthIndex: 0, day: 18,
+    });
+  });
+
+  it('si ese día ya es lunes, lo devuelve', () => {
+    // Lunes 14 dic 2026 en Lima; +35 días = lunes 18 ene 2027
+    expect(limaMondayAfterDays(35, new Date('2026-12-14T15:00:00Z')).isoDate).toBe('2027-01-18');
   });
 });

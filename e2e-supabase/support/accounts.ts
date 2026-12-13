@@ -85,3 +85,22 @@ export async function deleteTestAccount(account: Pick<TestAccount, 'userId'> | u
     throw new Error(`No se pudo borrar la cuenta temporal: ${error.message}`);
   }
 }
+
+/** Hace administrador del gimnasio a la cuenta temporal (puede editar el horario de atención). */
+export async function grantGymAdmin(account: Pick<TestAccount, 'userId'>): Promise<void> {
+  const { error } = await adminSupabase().from('gym_admins').insert({ user_id: account.userId });
+  if (error) {
+    throw new Error(`No se pudo dar el permiso de administrador: ${error.message}`);
+  }
+}
+
+/** Quita el horario que rige desde `isoDate` y su historial, para dejar la base como estaba. */
+export async function removeBusinessHoursFrom(isoDate: string): Promise<void> {
+  const admin = adminSupabase();
+  const hours = await admin.from('gym_business_hours').delete().eq('effective_from', isoDate);
+  const changes = await admin.from('gym_business_hours_changes').delete().eq('effective_from', isoDate);
+  const error = hours.error ?? changes.error;
+  if (error) {
+    throw new Error(`No se pudo quitar el horario de prueba: ${error.message}`);
+  }
+}
