@@ -169,11 +169,14 @@ test.describe('revisión de interfaz: botón de avisos', () => {
         const toggle = page.getByTestId('notifications-toggle');
         await expect(toggle).toHaveText('Activar avisos');
         await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-        // Con el teclado (Tab), como lo haría la persona: así el navegador muestra el foco
-        for (let i = 0; i < 20 && !(await toggle.evaluate((el) => el === document.activeElement)); i++) {
+        // Con el teclado (Tab) desde el título, como lo haría la persona: así el navegador muestra el foco
+        await page.getByRole('heading', { level: 1 }).click();
+        const visited: string[] = [];
+        for (let i = 0; i < 10 && !(await toggle.evaluate((el) => el === document.activeElement)); i++) {
           await page.keyboard.press('Tab');
+          visited.push(await page.evaluate(() => (document.activeElement?.textContent ?? '').trim().slice(0, 30)));
         }
-        await expect(toggle, `${who}: Tab no llega al botón de avisos`).toBeFocused();
+        await expect(toggle, `${who}: Tab no llega al botón de avisos (pasó por: ${visited.join(' | ')})`).toBeFocused();
         const focus = await toggle.evaluate((el) => {
           const s = getComputedStyle(el);
           return { visible: el.matches(':focus-visible'), style: s.outlineStyle, width: parseFloat(s.outlineWidth), shadow: s.boxShadow };
