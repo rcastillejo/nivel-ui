@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseISO } from 'date-fns';
 import { Booking, Program } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { checkPlanForDate, currentOrNextFreeze, effectiveStatus, freezeAt, freezeError, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
+import { checkPlanForDate, currentOrNextFreeze, effectiveStatus, freezeAt, freezeDaysLeft, freezeError, freezeExtensionDays, frozenDaysUsed, pickPlanForBooking, planToday, statusOnDate } from '@/core/utils/planEligibility';
 
 // Misma regla que las funciones SQL de la migración 20261213000000_programs_require_plan
 const TODAY = '2026-12-12';
@@ -374,5 +374,60 @@ describe('fecha de inicio manual (hito 10)', () => {
   it('se puede congelar en cuanto empieza, aunque la base aún lo tenga pendiente', () => {
     expect(freezeError(manual('2026-12-10', '2027-01-08', { freezeDaysAllowed: 7, freezes: [] }), TODAY, 3, TODAY)).toBeNull();
     expect(freezeError(manual('2026-12-20', '2027-01-18', { freezeDaysAllowed: 7, freezes: [] }), '2026-12-21', 3, TODAY)).toBe('not_started');
+  });
+});
+
+describe('extensión de freezing por el entrenador (hito 11)', () => {
+  // Mensual con 7 días incluidos; misma regla que freeze_program de la migración 20261219000000
+  const monthly = (overrides: Partial<Program> = {}): Program =>
+    fixed('2026-12-01', '2026-12-30', { freezeDaysAllowed: 7, freezes: [], ...overrides });
+  const NOTE = { note: 'Indicación médica' };
+
+  it('los días de extensión no gastan los días incluidos', () => {
+    const plan = monthly({ freezes: [{ start: '2026-12-13', end: '2027-01-01', extensionDays: 13, note: 'Viaje' }] });
+    expect(frozenDaysUsed(plan)).toBe(7);
+    expect(freezeDaysLeft(plan)).toBe(0);
+    const partial = monthly({ freezes: [{ start: '2026-12-13', end: '2026-12-15' }] });
+    expect(frozenDaysUsed(partial)).toBe(3);
+    expect(freezeDaysLeft(partial)).toBe(4);
+  });
+
+  it('freezeExtensionDays dice cuántos días pasan de los incluidos', () => {
+    expect(freezeExtensionDays(monthly(), 5)).toBe(0);
+    expect(freezeExtensionDays(monthly(), 7)).toBe(0);
+    expect(freezeExtensionDays(monthly(), 20)).toBe(13);
+    expect(freezeExtensionDays(monthly({ freezeDaysAllowed: 0 }), 4)).toBe(4);
+  });
+
+  it('sin extensión, pasar de los días incluidos sigue fallando', () => {
+    expect(freezeError(monthly(), TODAY, 20, TODAY)).toBe('too_many_days');
+  });
+
+  it('con extensión aprobada y nota, se puede pasar de los días incluidos', () => {
+    expect(freezeError(monthly(), TODAY, 20, TODAY, NOTE)).toBeNull();
+  });
+
+  it('la extensión pide una nota de 1 a 200 caracteres', () => {
+    expect(freezeError(monthly(), TODAY, 20, TODAY, { note: '   ' })).toBe('note_required');
+    expect(freezeError(monthly(), TODAY, 20, TODAY, { note: 'x'.repeat(201) })).toBe('note_required');
+    expect(freezeError(monthly(), TODAY, 20, TODAY, { note: ` ${'x'.repeat(200)} ` })).toBeNull();
+  });
+
+  it('dentro de los días incluidos la nota no hace falta', () => {
+    expect(freezeError(monthly(), TODAY, 5, TODAY, { note: '' })).toBeNull();
+  });
+
+  it('un plan sin días incluidos solo se congela con extensión', () => {
+    const none = monthly({ freezeDaysAllowed: 0 });
+    expect(freezeError(none, TODAY, 3, TODAY)).toBe('no_freeze_days');
+    expect(freezeError(none, TODAY, 3, TODAY, NOTE)).toBeNull();
+  });
+
+  it('las demás reglas siguen igual con extensión', () => {
+    expect(freezeError(monthly(), '2026-12-11', 20, TODAY, NOTE)).toBe('start_in_past');
+    expect(freezeError(monthly(), '2026-12-31', 20, TODAY, NOTE)).toBe('start_after_end');
+    const taken = monthly({ freezes: [{ start: '2026-12-20', end: '2026-12-22' }] });
+    expect(freezeError(taken, TODAY, 20, TODAY, NOTE)).toBe('overlap');
+    expect(freezeError(monthly(), TODAY, 0, TODAY, NOTE)).toBe('too_many_days');
   });
 });

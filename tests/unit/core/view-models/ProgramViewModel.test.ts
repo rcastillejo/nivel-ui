@@ -543,6 +543,25 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.error).toBeNull();
     });
 
+    it('pasa la extensión aprobada al modelo (hito 11)', async () => {
+      runInAction(() => {
+        programViewModel.programs = [active];
+      });
+      mockProgramModel.freezeProgram.mockResolvedValue({ program: active, cancelled: 0 });
+
+      await programViewModel.freezeProgram('program1', '2026-12-12', 20, { note: 'Indicación médica' });
+
+      expect(mockProgramModel.freezeProgram).toHaveBeenCalledWith('program1', '2026-12-12', 20, { note: 'Indicación médica' });
+    });
+
+    it('sin nota en la extensión muestra el motivo (hito 11)', async () => {
+      mockProgramModel.freezeProgram.mockRejectedValue(new ProgramFreezeError('note_required'));
+
+      await programViewModel.freezeProgram('program1', '2026-12-12', 20, { note: '' });
+
+      expect(programViewModel.error).toBe('Para pasar de los días incluidos, aprueba la extensión y escribe una nota corta.');
+    });
+
     it('si falla, devuelve null y muestra el motivo', async () => {
       mockProgramModel.freezeProgram.mockRejectedValue(new ProgramFreezeError('overlap'));
 

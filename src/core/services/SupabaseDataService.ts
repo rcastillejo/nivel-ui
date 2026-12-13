@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addWeeks, format, startOfWeek } from 'date-fns';
-import { Booking, Client, Program, RescheduleTarget, Trainer, TrainerSchedule } from '../types';
+import { Booking, Client, FreezeExtension, Program, RescheduleTarget, Trainer, TrainerSchedule } from '../types';
 import {
   IBookingRepository,
   PlanRequirement,
@@ -444,11 +444,12 @@ export class SupabaseProgramRepository implements IProgramRepository {
     return this.callSessionFunction('recompute_program_dates', id);
   }
 
-  async freeze(id: string, start: string, days: number): Promise<FreezeResult> {
+  async freeze(id: string, start: string, days: number, extension?: FreezeExtension): Promise<FreezeResult> {
     const { data, error } = await this.client.rpc('freeze_program', {
       p_program_id: id,
       p_start: start,
       p_days: days,
+      ...(extension && { p_extension: true, p_note: extension.note }),
     });
     if (error) {
       const reason = error.message.slice(FREEZE_PREFIX.length) as FreezeErrorReason;

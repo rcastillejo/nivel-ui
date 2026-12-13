@@ -347,9 +347,9 @@ ROLLBACK;
 BEGIN;
 DO $$
 BEGIN
-  PERFORM th.eq(has_function_privilege('anon', 'public.freeze_program(uuid, date, integer)', 'EXECUTE'),
+  PERFORM th.eq(has_function_privilege('anon', 'public.freeze_program(uuid, date, integer, boolean, text)', 'EXECUTE'),
                 false, 'anon no congela');
-  PERFORM th.eq(has_function_privilege('authenticated', 'public.freeze_program(uuid, date, integer)', 'EXECUTE'),
+  PERFORM th.eq(has_function_privilege('authenticated', 'public.freeze_program(uuid, date, integer, boolean, text)', 'EXECUTE'),
                 true, 'el entrenador congela desde la app');
   RAISE NOTICE 'ok: permisos de freeze_program';
 END $$;

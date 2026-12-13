@@ -1086,6 +1086,42 @@ describe('Reservas y planes en una sola operación', () => {
       expect(error.reason).toBe('overlap');
     });
 
+    it('con extensión envía p_extension y la nota (hito 11)', async () => {
+      const { client, rpc } = makeRpcClient({
+        data: {
+          program: {
+            ...programRow,
+            status: 'frozen',
+            freezes: [{ start: '2026-12-14', end: '2027-01-02', extension_days: 13, note: 'Indicación médica' }],
+          },
+          cancelled: 0,
+        },
+        error: null,
+      });
+
+      const result = await new SupabaseProgramRepository(client).freeze('p1', '2026-12-14', 20, { note: 'Indicación médica' });
+
+      expect(rpc).toHaveBeenCalledWith('freeze_program', {
+        p_program_id: 'p1',
+        p_start: '2026-12-14',
+        p_days: 20,
+        p_extension: true,
+        p_note: 'Indicación médica',
+      });
+      expect(result.program.freezes).toEqual([
+        { start: '2026-12-14', end: '2027-01-02', extensionDays: 13, note: 'Indicación médica' },
+      ]);
+    });
+
+    it('traduce freeze:note_required (hito 11)', async () => {
+      const { client } = makeRpcClient({ data: null, error: { code: 'P0001', message: 'freeze:note_required' } });
+
+      const error = await new SupabaseProgramRepository(client).freeze('p1', '2026-12-14', 20, { note: '' }).catch(e => e);
+
+      expect(error).toBeInstanceOf(ProgramFreezeError);
+      expect(error.reason).toBe('note_required');
+    });
+
     it('propaga cualquier otro error', async () => {
       const { client } = makeRpcClient({ data: null, error: { message: 'boom' } });
 

@@ -382,6 +382,30 @@ describe('Freezing en modo local (hito 4)', () => {
   });
 });
 
+describe('Extensión de freezing en modo local (hito 11)', () => {
+  const started = () =>
+    createPlan({ ...fixedDates, freezeDaysAllowed: 7, startDate: addDays(today(), -5), endDate: addDays(today(), 25) });
+
+  it('sin extensión no pasa de los días incluidos; con extensión guarda los días de más y la nota', async () => {
+    const model = new ProgramModel(service);
+    const current = await started();
+
+    await expect(model.freezeProgram(current.id, weekday(3), 10)).rejects.toMatchObject({ reason: 'too_many_days' });
+    await expect(service.programs.freeze(current.id, weekday(3), 10, { note: ' ' })).rejects.toMatchObject({
+      name: 'ProgramFreezeError',
+      reason: 'note_required',
+    });
+
+    const { program } = await model.freezeProgram(current.id, weekday(3), 10, { note: ' Indicación médica ' });
+
+    expect(program.freezes).toEqual([
+      expect.objectContaining({ start: weekday(3), extensionDays: 3, note: 'Indicación médica' }),
+    ]);
+    expect(model.freezeDaysLeft(program)).toBe(0);
+    await expect(book(weekday(4))).rejects.toMatchObject({ name: 'BookingPlanRequiredError', reason: 'frozen' });
+  });
+});
+
 describe('Plan dúo en modo local (hito 5)', () => {
   const duo = () => createPlan({ name: 'Mensual dúo · 12 sesiones', isDuo: true, companionName: 'Ana' });
 

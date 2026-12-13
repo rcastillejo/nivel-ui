@@ -1041,6 +1041,27 @@ describe('ProgramModel: freezing (hito 4)', () => {
     expect(mockProgramRepository.freeze).not.toHaveBeenCalled();
   });
 
+  it('con extensión aprobada pasa de los días incluidos y envía la nota (hito 11)', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan());
+    mockProgramRepository.freeze.mockResolvedValue({ program: plan(), cancelled: 0 });
+
+    await model.freezeProgram('p1', '2026-12-12', 20, { note: 'Indicación médica' });
+
+    expect(mockProgramRepository.freeze).toHaveBeenCalledWith('p1', '2026-12-12', 20, { note: 'Indicación médica' });
+  });
+
+  it('la extensión sin nota no llega a la base (hito 11)', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan());
+
+    expect(await reasonOf(model.freezeProgram('p1', '2026-12-12', 20, { note: ' ' }))).toBe('note_required');
+    expect(mockProgramRepository.freeze).not.toHaveBeenCalled();
+  });
+
+  it('los días de extensión ya usados no gastan los incluidos (hito 11)', () => {
+    expect(model.freezeDaysLeft(plan({ freezes: [{ start: '2026-12-02', end: '2026-12-21', extensionDays: 13 }] }))).toBe(0);
+    expect(model.freezeDaysLeft(plan({ freezes: [{ start: '2026-12-02', end: '2026-12-06', extensionDays: 3 }] }))).toBe(5);
+  });
+
   it('también congela un plan que ya está congelado si le quedan días', async () => {
     mockProgramRepository.getById.mockResolvedValue(
       plan({ status: 'frozen', freezes: [{ start: '2026-12-12', end: '2026-12-13' }] })

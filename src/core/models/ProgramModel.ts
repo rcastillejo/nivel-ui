@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import { FreezePeriod, PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, ProgramStatus, SPECIAL_PLAN } from '../types';
+import { FreezeExtension, FreezePeriod, PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, ProgramStatus, SPECIAL_PLAN } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
@@ -277,16 +277,18 @@ export class ProgramModel {
    * Congela el plan desde `start` ('yyyy-MM-dd', Lima) por `days` días. Valida con las mismas
    * reglas que la base para dar el motivo sin ir a ella; la base vuelve a validar al congelar.
    */
-  async freezeProgram(programId: string, start: string, days: number): Promise<FreezeResult> {
+  async freezeProgram(programId: string, start: string, days: number, extension?: FreezeExtension): Promise<FreezeResult> {
     const program = await this.dataService.programs.getById(programId);
     if (!program) {
       throw new ProgramNotFoundError(programId);
     }
-    const reason = freezeError(program, start, days, planToday(this.now()));
+    const reason = freezeError(program, start, days, planToday(this.now()), extension);
     if (reason) {
       throw new ProgramFreezeError(reason);
     }
-    return this.dataService.programs.freeze(programId, start, days);
+    return extension
+      ? this.dataService.programs.freeze(programId, start, days, extension)
+      : this.dataService.programs.freeze(programId, start, days);
   }
 
   /** Citas confirmadas del plan entre `start` y los `days` días siguientes, de cualquiera de sus clientes. */

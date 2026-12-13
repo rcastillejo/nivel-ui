@@ -145,6 +145,15 @@ export const PLAN_SESSION_OPTIONS = [8, 12, 16] as const;
 export interface FreezePeriod {
   start: string;
   end: string;
+  /** Días del periodo que el entrenador aprobó por encima de los incluidos (hito 11). */
+  extensionDays?: number;
+  /** Nota corta del entrenador sobre la extensión. Solo la ve el entrenador. */
+  note?: string;
+}
+
+/** Extensión de freezing aprobada por el entrenador: pide una nota de 1 a 200 caracteres. */
+export interface FreezeExtension {
+  note: string;
 }
 
 export interface Program {

@@ -54,7 +54,7 @@ function renderModal(program = makeProgram(), onSuccess = vi.fn(), onClose = vi.
 describe('FreezeProgramModal: congelar un plan (hito 4)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('propone empezar hoy con todos los días que quedan, sin permitir antes de hoy ni más días', () => {
+  it('propone empezar hoy con todos los días que quedan, sin permitir antes de hoy', () => {
     mockVMs();
     renderModal();
 
@@ -62,7 +62,7 @@ describe('FreezeProgramModal: congelar un plan (hito 4)', () => {
     expect(screen.getByTestId('freeze-input-start')).toHaveValue('2026-12-12');
     expect(screen.getByTestId('freeze-input-start')).toHaveAttribute('min', '2026-12-12');
     expect(screen.getByTestId('freeze-input-days')).toHaveValue(7);
-    expect(screen.getByTestId('freeze-input-days')).toHaveAttribute('max', '7');
+    expect(screen.getByTestId('freeze-input-end')).toHaveValue('2026-12-18');
     expect(screen.getByTestId('freeze-modal-days-left')).toHaveTextContent('Le quedan 7 días de congelamiento');
   });
 
@@ -114,17 +114,6 @@ describe('FreezeProgramModal: congelar un plan (hito 4)', () => {
     expect(screen.queryByTestId('freeze-modal-bookings')).toBeNull();
   });
 
-  it('no deja congelar más días de los que quedan', async () => {
-    mockVMs();
-    const user = userEvent.setup();
-    renderModal();
-
-    await user.clear(screen.getByTestId('freeze-input-days'));
-    await user.type(screen.getByTestId('freeze-input-days'), '8');
-
-    expect(screen.getByTestId('freeze-modal-submit')).toBeDisabled();
-  });
-
   it('no deja empezar antes de hoy', () => {
     mockVMs();
     renderModal();
@@ -161,5 +150,95 @@ describe('FreezeProgramModal: congelar un plan (hito 4)', () => {
     expect(vm.freezeProgram).toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(screen.getByTestId('freeze-modal-error')).toHaveTextContent('se cruza con otro congelamiento');
+  });
+});
+
+describe('FreezeProgramModal: extensión del entrenador (hito 11)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  async function typeDays(value: string) {
+    const user = userEvent.setup();
+    await user.clear(screen.getByTestId('freeze-input-days'));
+    await user.type(screen.getByTestId('freeze-input-days'), value);
+    return user;
+  }
+
+  it('dentro de los días incluidos no pide extensión', () => {
+    mockVMs();
+    renderModal();
+
+    expect(screen.queryByTestId('freeze-extension')).toBeNull();
+    expect(screen.getByTestId('freeze-modal-submit')).toBeEnabled();
+  });
+
+  it('elegir la fecha "Hasta" calcula los días', () => {
+    mockVMs();
+    renderModal();
+
+    fireEvent.change(screen.getByTestId('freeze-input-end'), { target: { value: '2026-12-14' } });
+
+    expect(screen.getByTestId('freeze-input-days')).toHaveValue(3);
+    expect(screen.getByTestId('freeze-modal-period')).toHaveTextContent('Congelado del 12 dic 2026 al 14 dic 2026');
+  });
+
+  it('más días que los incluidos pide aprobar la extensión con una nota', async () => {
+    mockVMs();
+    renderModal();
+
+    await typeDays('20');
+
+    expect(screen.getByTestId('freeze-extension')).toHaveTextContent('13 días pasan de los incluidos');
+    expect(screen.getByTestId('freeze-input-end')).toHaveValue('2026-12-31');
+    expect(screen.getByTestId('freeze-note-hint')).toHaveTextContent('sin detalles médicos');
+    expect(screen.getByTestId('freeze-input-note')).toHaveAttribute('maxLength', '200');
+    expect(screen.getByTestId('freeze-modal-submit')).toBeDisabled();
+  });
+
+  it('sin la aprobación o sin nota no deja congelar', async () => {
+    mockVMs();
+    renderModal();
+    const user = await typeDays('20');
+
+    await user.type(screen.getByTestId('freeze-input-note'), 'Indicación médica');
+    expect(screen.getByTestId('freeze-modal-submit')).toBeDisabled();
+
+    await user.clear(screen.getByTestId('freeze-input-note'));
+    await user.type(screen.getByTestId('freeze-input-note'), '   ');
+    await user.click(screen.getByTestId('freeze-extension-approve'));
+    expect(screen.getByTestId('freeze-modal-submit')).toBeDisabled();
+  });
+
+  it('con la aprobación y la nota congela y envía la extensión', async () => {
+    const vm = mockVMs({ freezeProgram: vi.fn().mockResolvedValue(1) });
+    const { onSuccess } = renderModal();
+    const user = await typeDays('20');
+
+    await user.click(screen.getByTestId('freeze-extension-approve'));
+    await user.type(screen.getByTestId('freeze-input-note'), '  Indicación médica ');
+    await user.click(screen.getByTestId('freeze-modal-submit'));
+
+    expect(vm.freezeProgram).toHaveBeenCalledWith('prog1', '2026-12-12', 20, { note: 'Indicación médica' });
+    expect(onSuccess).toHaveBeenCalledWith(1);
+  });
+
+  it('muestra el periodo y avisa las citas aunque falte aprobar la extensión', async () => {
+    const vm = mockVMs({ countBookingsInRange: vi.fn().mockResolvedValue(2) });
+    renderModal();
+    await typeDays('20');
+
+    expect(screen.getByTestId('freeze-modal-period')).toHaveTextContent('Congelado del 12 dic 2026 al 31 dic 2026');
+    expect(screen.getByTestId('freeze-modal-new-end')).toHaveTextContent('El plan terminará el 20 ene 2027');
+    await waitFor(() => expect(vm.countBookingsInRange).toHaveBeenLastCalledWith('prog1', '2026-12-12', 20));
+  });
+
+  it('sin días incluidos que queden, empieza en un día y pide la extensión', () => {
+    mockVMs({ freezeDaysLeft: vi.fn(() => 0) });
+    renderModal();
+
+    expect(screen.getByTestId('freeze-modal-days-left')).toHaveTextContent(
+      'No le quedan días incluidos de congelamiento. Puedes aprobar una extensión.'
+    );
+    expect(screen.getByTestId('freeze-input-days')).toHaveValue(1);
+    expect(screen.getByTestId('freeze-extension')).toHaveTextContent('1 día pasa de los incluidos');
   });
 });

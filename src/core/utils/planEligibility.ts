@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
-import { Booking, FreezePeriod, Program, ProgramStatus, ZoneType } from '../types';
+import { Booking, FreezeExtension, FreezePeriod, Program, ProgramStatus, ZoneType } from '../types';
 import { BookingPlanRequiredError, FreezeErrorReason, PlanRequiredReason, PlanWindow } from '../types/errors';
 import { programEndDate } from './planDates';
 import { formatDateInTimeZone } from './timezone';
@@ -35,10 +35,14 @@ export function currentOrNextFreeze(plan: Pick<Program, 'freezes'>, today: strin
     .find(f => f.end >= today);
 }
 
-/** Días ya congelados del plan, sumando todos sus periodos. */
+/**
+ * Días incluidos ya congelados del plan, sumando todos sus periodos. Los días de extensión que
+ * aprobó el entrenador (hito 11) no cuentan.
+ */
 export function frozenDaysUsed(plan: Pick<Program, 'freezes'>): number {
   return (plan.freezes ?? []).reduce(
-    (total, f) => total + differenceInCalendarDays(parseISO(f.end), parseISO(f.start)) + 1,
+    (total, f) =>
+      total + differenceInCalendarDays(parseISO(f.end), parseISO(f.start)) + 1 - (f.extensionDays ?? 0),
     0
   );
 }
@@ -48,6 +52,20 @@ export function freezeDaysLeft(plan: Pick<Program, 'freezes' | 'freezeDaysAllowe
   return Math.max(0, (plan.freezeDaysAllowed ?? 0) - frozenDaysUsed(plan));
 }
 
+/** Días de un congelamiento de `days` días que pasan de los incluidos que le quedan al plan. */
+export function freezeExtensionDays(plan: Pick<Program, 'freezes' | 'freezeDaysAllowed'>, days: number): number {
+  return Math.max(0, days - freezeDaysLeft(plan));
+}
+
+/** Largo máximo de la nota de una extensión (como freeze_program). */
+export const MAX_EXTENSION_NOTE = 200;
+
+/** Nota válida de una extensión: de 1 a 200 caracteres sin los espacios de los extremos. */
+export function validExtensionNote(note: string | undefined): boolean {
+  const trimmed = (note ?? '').trim();
+  return trimmed.length >= 1 && trimmed.length <= MAX_EXTENSION_NOTE;
+}
+
 /** Último día ('yyyy-MM-dd') de un congelamiento de `days` días desde `start`. */
 export function freezeEnd(start: string, days: number): string {
   return ymd(addDays(parseISO(start), days - 1));
@@ -55,18 +73,27 @@ export function freezeEnd(start: string, days: number): string {
 
 /**
  * Motivo por el que no se puede congelar el plan desde `start` por `days` días, o null si se
- * puede. Mismo orden de validaciones que freeze_program.
+ * puede. Con `extension` el entrenador aprueba pasar de los días incluidos. Mismo orden de
+ * validaciones que freeze_program.
  */
-export function freezeError(plan: Program, start: string, days: number, today: string): FreezeErrorReason | null {
+export function freezeError(
+  plan: Program,
+  start: string,
+  days: number,
+  today: string,
+  extension?: FreezeExtension
+): FreezeErrorReason | null {
   const startDate = plan.startDate ? ymd(plan.startDate) : null;
   const status = baseStatus(plan, today);
   if (status === 'pending' || (STARTED.includes(status) && (startDate === null || startDate > today))) {
     return 'not_started';
   }
   if (!STARTED.includes(status) || !plan.endDate) return 'not_ongoing';
-  if ((plan.freezeDaysAllowed ?? 0) <= 0) return 'no_freeze_days';
-  if (!Number.isInteger(days) || days < 1 || frozenDaysUsed(plan) + days > (plan.freezeDaysAllowed ?? 0)) {
-    return 'too_many_days';
+  if (!extension && (plan.freezeDaysAllowed ?? 0) <= 0) return 'no_freeze_days';
+  if (!Number.isInteger(days) || days < 1) return 'too_many_days';
+  if (freezeExtensionDays(plan, days) > 0) {
+    if (!extension) return 'too_many_days';
+    if (!validExtensionNote(extension.note)) return 'note_required';
   }
   if (start < today) return 'start_in_past';
   if (start > ymd(plan.endDate)) return 'start_after_end';

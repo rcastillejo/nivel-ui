@@ -1,7 +1,7 @@
 // Row types that match exactly the Supabase PostgreSQL schema columns.
 // Used exclusively by mappers — domain code never imports these directly.
 
-import { FreezePeriod, PlanType, ProgramStatus, UserRole } from '.';
+import { PlanType, ProgramStatus, UserRole } from '.';
 
 export interface TrainerRow {
   id: string;               // UUID, PK
@@ -48,6 +48,14 @@ export interface UserProfileRow {
   created_at: string;
 }
 
+/** Periodo congelado tal como lo guarda programs.freezes (JSONB). */
+export interface FreezePeriodRow {
+  start: string;              // YYYY-MM-DD
+  end: string;                // YYYY-MM-DD, inclusivo
+  extension_days?: number;    // días aprobados por encima de los incluidos (hito 11)
+  note?: string;              // nota del entrenador sobre la extensión
+}
+
 export interface ProgramRow {
   id: string;               // UUID, PK
   name: string;
@@ -67,7 +75,7 @@ export interface ProgramRow {
   purchased_at: string;       // YYYY-MM-DD
   auto_dates: boolean;
   ended_early_on?: string | null;  // YYYY-MM-DD; día en que el entrenador terminó el plan antes de tiempo
-  freezes?: FreezePeriod[] | null;  // periodos congelados {start, end} (YYYY-MM-DD, inclusivos)
+  freezes?: FreezePeriodRow[] | null;  // periodos congelados {start, end} (YYYY-MM-DD, inclusivos)
   is_duo?: boolean;                 // plan dúo: representante + acompañante sin cuenta, solo gym
   companion_name?: string | null;   // nombre del acompañante (1 a 80 caracteres)
   created_at: string;
