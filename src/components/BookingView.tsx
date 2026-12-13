@@ -58,7 +58,7 @@ const BookingView = observer(() => {
   // No renderizar estado de loading inicial para evitar hydration mismatch
   if (vm.isLoading && vm.trainers.length === 0) {
     return (
-      <div className="bg-white rounded-xl shadow-lg p-6">
+      <div id="reservar" tabIndex={-1} className="bg-white rounded-xl shadow-lg p-6 focus:outline-none">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
           <p className="text-gray-600">Cargando...</p>
@@ -68,7 +68,7 @@ const BookingView = observer(() => {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6">
+    <div id="reservar" tabIndex={-1} className="bg-white rounded-xl shadow-lg p-6 focus:outline-none">
       {/* Error Display */}
       {vm.error && (
         <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">

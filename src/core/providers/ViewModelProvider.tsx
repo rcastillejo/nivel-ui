@@ -17,6 +17,9 @@ import { BusinessHoursModel } from '../models/BusinessHoursModel';
 import { GymSettingsViewModel } from '../view-models/GymSettingsViewModel';
 import { GymSettingsModel } from '../models/GymSettingsModel';
 import { NotificationsViewModel } from '../view-models/NotificationsViewModel';
+import { OnboardingViewModel } from '../view-models/OnboardingViewModel';
+import { OnboardingModel } from '../models/OnboardingModel';
+import { LocalOnboardingStateStore } from '../services/LocalOnboardingStateStore';
 import { SupabasePushSubscriptionRepository } from '../services/SupabasePushSubscriptionRepository';
 import { LocalPushSubscriptionRepository } from '../services/LocalPushSubscriptionRepository';
 import { BrowserPushDevice } from '../services/BrowserPushDevice';
@@ -39,6 +42,7 @@ interface ViewModelContextType {
   businessHoursVM: BusinessHoursViewModel;
   gymSettingsVM: GymSettingsViewModel;
   notificationsVM: NotificationsViewModel;
+  onboardingVM: OnboardingViewModel;
 }
 
 const ViewModelContext = createContext<ViewModelContextType | null>(null);
@@ -84,7 +88,9 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
         : new LocalPushSubscriptionRepository();
     const notificationsVM = new NotificationsViewModel(pushSubscriptions, new BrowserPushDevice(), getVapidPublicKey());
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM, notificationsVM };
+    const onboardingVM = new OnboardingViewModel(new OnboardingModel(), new LocalOnboardingStateStore());
+
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM, notificationsVM, onboardingVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
@@ -160,4 +166,9 @@ export function useGymSettingsViewModel(): GymSettingsViewModel {
 export function useNotificationsViewModel(): NotificationsViewModel {
   const { notificationsVM } = useViewModels();
   return notificationsVM;
+}
+
+export function useOnboardingViewModel(): OnboardingViewModel {
+  const { onboardingVM } = useViewModels();
+  return onboardingVM;
 }

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { OnboardingGuide } from '@/components/onboarding/OnboardingGuide';
 import type { OnboardingStep } from '@/core/types';
 
@@ -13,7 +14,7 @@ const STEPS: OnboardingStep[] = [
   { id: 'notifications', title: 'Activa los avisos', description: 'Bloqueados en este celular.', status: 'info', action: 'none' },
 ];
 
-function renderGuide(overrides: Partial<React.ComponentProps<typeof OnboardingGuide>> = {}) {
+function renderGuide(overrides: Partial<ComponentProps<typeof OnboardingGuide>> = {}) {
   const props = {
     steps: STEPS,
     pendingCount: 2,

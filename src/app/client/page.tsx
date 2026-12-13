@@ -5,6 +5,7 @@ import BookingView from '@/components/BookingView';
 import ClientProgramView from '@/components/ClientProgramView';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
+import { ClientOnboarding } from '@/components/client/ClientOnboarding';
 
 export default function ClientPage() {
   const authVM = useAuthViewModel();
@@ -44,6 +45,7 @@ export default function ClientPage() {
           </div>
         </div>
 
+        <ClientOnboarding />
         <ClientProgramView />
         <BookingView />
       </div>
