@@ -14,6 +14,8 @@ import { ClientAppointmentsViewModel } from '../view-models/ClientAppointmentsVi
 import { RescheduleViewModel } from '../view-models/RescheduleViewModel';
 import { BusinessHoursViewModel } from '../view-models/BusinessHoursViewModel';
 import { BusinessHoursModel } from '../models/BusinessHoursModel';
+import { GymSettingsViewModel } from '../view-models/GymSettingsViewModel';
+import { GymSettingsModel } from '../models/GymSettingsModel';
 import { NotificationsViewModel } from '../view-models/NotificationsViewModel';
 import { SupabasePushSubscriptionRepository } from '../services/SupabasePushSubscriptionRepository';
 import { LocalPushSubscriptionRepository } from '../services/LocalPushSubscriptionRepository';
@@ -35,6 +37,7 @@ interface ViewModelContextType {
   clientAppointmentsVM: ClientAppointmentsViewModel;
   rescheduleVM: RescheduleViewModel;
   businessHoursVM: BusinessHoursViewModel;
+  gymSettingsVM: GymSettingsViewModel;
   notificationsVM: NotificationsViewModel;
 }
 
@@ -73,13 +76,15 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
     const clientAppointmentsVM = new ClientAppointmentsViewModel(bookingModel, commands);
     const rescheduleVM = new RescheduleViewModel(bookingModel, commands);
     const businessHoursVM = new BusinessHoursViewModel(new BusinessHoursModel(service));
+    const gymSettingsVM = new GymSettingsViewModel(new GymSettingsModel(service));
+
     const pushSubscriptions =
       supabase && !isLocalStorageFallback
         ? new SupabasePushSubscriptionRepository(supabase)
         : new LocalPushSubscriptionRepository();
     const notificationsVM = new NotificationsViewModel(pushSubscriptions, new BrowserPushDevice(), getVapidPublicKey());
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, notificationsVM };
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM, notificationsVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
@@ -145,6 +150,11 @@ export function useRescheduleViewModel(): RescheduleViewModel {
 export function useBusinessHoursViewModel(): BusinessHoursViewModel {
   const { businessHoursVM } = useViewModels();
   return businessHoursVM;
+}
+
+export function useGymSettingsViewModel(): GymSettingsViewModel {
+  const { gymSettingsVM } = useViewModels();
+  return gymSettingsVM;
 }
 
 export function useNotificationsViewModel(): NotificationsViewModel {

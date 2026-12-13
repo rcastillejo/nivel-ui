@@ -104,3 +104,14 @@ export async function removeBusinessHoursFrom(isoDate: string): Promise<void> {
     throw new Error(`No se pudo quitar el horario de prueba: ${error.message}`);
   }
 }
+
+/** Deja el ajuste "Exigir plan para reservar" como se indica (por defecto apagado, como nace en la base). */
+export async function setGymRequirePlan(enabled = false): Promise<void> {
+  const { error } = await adminSupabase()
+    .from('gym_settings')
+    .update({ require_plan: enabled, updated_at: new Date().toISOString() })
+    .eq('id', true);
+  if (error) {
+    throw new Error(`No se pudo dejar el ajuste de reservas: ${error.message}`);
+  }
+}

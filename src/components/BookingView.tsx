@@ -26,11 +26,10 @@ const BookingView = observer(() => {
     void vm.setDate(date);
   };
 
-  const handleTimeSelect = (trainerName: string, time: string) => {
-    // Extraer el ID del entrenador basado en el nombre
-    const trainer = vm.trainers.find(t => `Entrenador ${t.name}` === trainerName);
-    if (trainer) {
-      vm.setTrainer(trainer.id);
+  // Por id y no por nombre: dos entrenadores pueden llamarse igual
+  const handleTimeSelect = (trainerId: string, time: string) => {
+    if (vm.trainers.some(t => t.id === trainerId)) {
+      vm.setTrainer(trainerId);
       vm.setTime(time);
     }
   };
@@ -109,6 +108,7 @@ const BookingView = observer(() => {
             trainers={vm.trainers}
             slotsByTrainer={vm.availableSlotsByTrainer}
             bookings={vm.bookings}
+            selectedTrainerId={vm.selectedTrainer?.id ?? null}
             selectedTrainerName={vm.selectedTrainerName}
             selectedTime={vm.selectedTime}
             selectedZone={vm.selectedZone}

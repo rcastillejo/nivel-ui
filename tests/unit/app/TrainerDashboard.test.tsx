@@ -8,6 +8,7 @@ vi.mock('@/components/trainer/TrainerAppointments', () => ({ default: () => <div
 vi.mock('@/components/trainer/ProgramListView', () => ({ default: () => <div>planes</div> }));
 vi.mock('@/components/trainer/CreateProgramForm', () => ({ default: () => <div>nuevo plan</div> }));
 vi.mock('@/components/trainer/BusinessHoursEditor', () => ({ default: () => <div>editor del horario</div> }));
+vi.mock('@/components/trainer/GymSettingsPanel', () => ({ default: () => <div>ajustes de reservas</div> }));
 vi.mock('@/components/NotificationsToggle', () => ({ NotificationsToggle: () => null }));
 
 vi.mock('@/core/providers/AuthProvider', () => ({ useAuthViewModel: vi.fn() }));
@@ -49,5 +50,19 @@ describe('Panel del entrenador: pestaña del horario del gimnasio', () => {
     render(<TrainerDashboard />);
     fireEvent.click(screen.getByRole('button', { name: 'Horario del gimnasio' }));
     expect(screen.getByText('editor del horario')).toBeInTheDocument();
+  });
+
+  // Planes hito 12: exigir plan para reservar, en su propia pestaña para administradores
+  it('un entrenador que no es administrador no ve la pestaña de ajustes', () => {
+    setup(false);
+    render(<TrainerDashboard />);
+    expect(screen.queryByRole('button', { name: 'Ajustes de reservas' })).toBeNull();
+  });
+
+  it('el administrador abre los ajustes de reservas', () => {
+    setup(true);
+    render(<TrainerDashboard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustes de reservas' }));
+    expect(screen.getByText('ajustes de reservas')).toBeInTheDocument();
   });
 });
