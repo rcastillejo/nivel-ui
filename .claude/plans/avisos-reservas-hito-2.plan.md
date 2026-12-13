@@ -80,6 +80,6 @@ npm run build
 | Un cambio con `service_role` fuera de la función se atribuye al cliente | Baja | Bajo | Solo la función de reservas escribe con `service_role` hoy; documentado en la migración |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

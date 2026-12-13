@@ -62,7 +62,7 @@ We'll know we're right when **los 2 entrenadores tienen el push activo y cada re
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
 | 1 | App instalable y avisos activables | Cliente y entrenador pueden instalar la app en el celular y activar o apagar los avisos en ese celular; iPhone muestra cómo agregarla a la pantalla de inicio | complete | `.claude/plans/avisos-reservas-hito-1.plan.md` |
-| 2 | Aviso al entrenador por cambios de citas | Todo cambio de cita queda registrado sin afectar la reserva, y el entrenador recibe un push cuando un cliente reserva, cancela o reprograma en su horario (a los dos si cambia de entrenador), con registro de cada aviso | in-progress | `.claude/plans/avisos-reservas-hito-2.plan.md` |
+| 2 | Aviso al entrenador por cambios de citas | Todo cambio de cita queda registrado sin afectar la reserva, y el entrenador recibe un push cuando un cliente reserva, cancela o reprograma en su horario (a los dos si cambia de entrenador), con registro de cada aviso | complete | `.claude/plans/avisos-reservas-hito-2.plan.md` |
 | 3 | Aviso al cliente por citas canceladas por el gym | El cliente recibe un push cuando el entrenador le cancela una cita o le congela el plan | pending | — |
 | 4 | Correo de respaldo | Quien no tiene el push activo recibe el mismo aviso por correo | pending | — |
 
