@@ -296,7 +296,17 @@ export type PushStatus = 'hidden' | 'needs-install' | 'unsupported' | 'blocked' 
 export type OnboardingProfile = 'client' | 'trainer';
 
 /** Pasos de la guía de primeros pasos. */
-export type OnboardingStepId = 'plan' | 'first-booking' | 'appointments' | 'notifications';
+export type OnboardingStepId =
+  | 'plan'
+  | 'first-booking'
+  | 'appointments'
+  | 'notifications'
+  // Entrenador y administrador (hito 2)
+  | 'availability'
+  | 'programs'
+  | 'gym-hours'
+  | 'booking-settings'
+  | 'trainer-link';
 
 /**
  * Estado de un paso: pendiente, hecho, en espera de otro paso (no cuenta como pendiente)
@@ -305,7 +315,20 @@ export type OnboardingStepId = 'plan' | 'first-booking' | 'appointments' | 'noti
 export type OnboardingStepStatus = 'pending' | 'done' | 'blocked' | 'info';
 
 /** Qué hace el botón de un paso: ir a una sección, a una página o activar avisos. */
-export type OnboardingAction = 'go-plan' | 'go-booking' | 'go-appointments' | 'enable-notifications' | 'none';
+export type OnboardingAction =
+  | 'go-plan'
+  | 'go-booking'
+  | 'go-appointments'
+  | 'enable-notifications'
+  // Pestañas del panel del entrenador (hito 2)
+  | 'go-availability'
+  | 'go-programs'
+  | 'go-gym-hours'
+  | 'go-booking-settings'
+  | 'none';
+
+/** Pestañas del panel del entrenador; la guía las abre por nombre. */
+export type TrainerPanelView = 'schedule' | 'appointments' | 'programs' | 'hours' | 'settings';
 
 export interface OnboardingStep {
   id: OnboardingStepId;
@@ -321,6 +344,19 @@ export interface OnboardingStep {
 export type ClientPlanState = 'current' | 'pending' | 'expired' | 'none';
 
 /** Datos reales del cliente de los que sale su avance en la guía. */
+/** Datos reales del entrenador que deciden su guía (hito 2). */
+export interface TrainerOnboardingFacts {
+  /** La cuenta está vinculada a la lista de entrenadores. */
+  linked: boolean;
+  /** Tiene al menos una hora disponible guardada desde esta semana. */
+  hasAvailability: boolean;
+  /** Planes registrados por este entrenador. */
+  programCount: number;
+  /** Está en gym_admins: revisa el horario del gimnasio y el ajuste de reservas. */
+  isAdmin: boolean;
+  notifications: PushStatus;
+}
+
 export interface ClientOnboardingFacts {
   plan: ClientPlanState;
   /** Citas del cliente, futuras o pasadas. */
