@@ -59,7 +59,7 @@ We'll know we're right when **no se registran reservas fuera del horario de aten
 |---|---|---|---|---|
 | 1 | Una sola fuente del horario, cumplida en el servidor | El horario de atención se guarda en un solo lugar con el horario actual cargado, y el servidor rechaza reservas y movimientos de citas fuera de él (en hora de Lima); los clientes no notan cambios | complete | .claude/plans/horario-atencion-gym-hito-1.plan.md |
 | 2 | Calendario y disponibilidad según el horario | El calendario no deja elegir días cerrados y solo ofrece horas de atención; el entrenador solo marca disponibilidad dentro del horario | complete | .claude/plans/horario-atencion-gym-hito-2.plan.md |
-| 3 | Horario editable por el administrador | Diego y JP ven y editan el horario semanal desde la app, con historial de quién lo cambió y desde cuándo rige | pending | — |
+| 3 | Horario editable por el administrador | Diego y JP ven y editan el horario semanal desde la app, con historial de quién lo cambió y desde cuándo rige | in-progress | .claude/plans/horario-atencion-gym-hito-3.plan.md |
 
 ## Open Questions
 - [ ] ¿El administrador es un rol nuevo o un permiso dentro de las cuentas de entrenador de Diego y JP?

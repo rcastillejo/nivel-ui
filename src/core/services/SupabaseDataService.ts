@@ -3,6 +3,8 @@ import { addWeeks, format, startOfWeek } from 'date-fns';
 import {
   Booking,
   BusinessDayHours,
+  BusinessHoursChange,
+  BusinessHoursSchedule,
   Client,
   FreezeExtension,
   Program,
@@ -31,6 +33,8 @@ import {
 import {
   BookingDuplicateError,
   BookingPlanRequiredError,
+  BusinessHoursSaveError,
+  BusinessHoursSaveReason,
   FREEZE_ERROR_REASONS,
   FreezeErrorReason,
   PlanRequiredReason,
@@ -38,6 +42,7 @@ import {
   TrainerValidationError,
 } from '../types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '../types/supabase';
+import { hoursOn, isWithinBusinessHours } from '../utils/businessHours';
 
 // Number of rolling calendar weeks written on each saveSchedule() call
 const SCHEDULE_WEEKS = 4;
@@ -195,11 +200,19 @@ export class SupabaseTrainerRepository implements ITrainerRepository {
     if (error) throw new Error(error.message);
   }
 
-  async saveSchedule(schedule: TrainerSchedule): Promise<void> {
+  async saveSchedule(schedule: TrainerSchedule, businessHours?: BusinessHoursSchedule): Promise<void> {
     const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
     const rows = Array.from({ length: SCHEDULE_WEEKS }, (_, i) =>
       TrainerScheduleMapper.toInsertRows(schedule, addWeeks(weekStart, i)),
-    ).flat();
+    )
+      .flat()
+      // Un cambio de horario ya programado (horario hito 3) puede cerrar una hora en semanas
+      // futuras: esas fechas se guardan como no disponibles en vez de que la base rechace todo
+      .map(row =>
+        businessHours && row.is_available && !isWithinBusinessHours(hoursOn(businessHours, row.date), row.date, row.time_slot)
+          ? { ...row, is_available: false }
+          : row,
+      );
 
     const { error } = await this.client
       .from('trainer_schedules')
@@ -504,42 +517,118 @@ export class SupabaseProgramRepository implements IProgramRepository {
 }
 
 interface BusinessHoursRow {
+  effective_from: string;
   weekday: number;
   is_open: boolean;
   opens_at: string | null;
   last_start_at: string | null;
 }
 
+/** Un día como lo reciben y devuelven las funciones del horario (jsonb). */
+interface BusinessDayJson {
+  weekday: number;
+  is_open: boolean;
+  opens_at: string | null;
+  last_start_at: string | null;
+}
+
+interface BusinessHoursChangeRow {
+  id: string;
+  changed_at: string;
+  effective_from: string;
+  changed_by_name: string | null;
+  days: BusinessDayJson[];
+}
+
 const BUSINESS_HOURS_READ_ERROR = 'No se pudo leer el horario de atención';
+const BUSINESS_HOURS_SAVE_ERROR = 'No se pudo guardar el horario de atención';
+const BUSINESS_HOURS_PREFIX = 'business_hours:';
+const BUSINESS_HOURS_SAVE_REASONS: readonly BusinessHoursSaveReason[] = ['not_admin', 'past_date', 'invalid'];
 
 /** 'HH:mm:ss' de Postgres a 'HH:mm'. */
 const toHourMinute = (time: string | null): string | null => (time ? time.slice(0, 5) : null);
 
+const toDay = (row: { weekday: number; is_open: boolean; opens_at: string | null; last_start_at: string | null }): BusinessDayHours => ({
+  weekday: row.weekday,
+  isOpen: row.is_open,
+  opensAt: toHourMinute(row.opens_at),
+  lastStartAt: toHourMinute(row.last_start_at),
+});
+
+const toDayJson = (day: BusinessDayHours): BusinessDayJson => ({
+  weekday: day.weekday,
+  is_open: day.isOpen,
+  opens_at: day.opensAt,
+  last_start_at: day.lastStartAt,
+});
+
+/** P0001 'business_hours:<motivo>' de las funciones del horario a BusinessHoursSaveError. */
+function toBusinessHoursError(error: { code?: string; message: string }, fallback: string): Error {
+  if (error.code === 'P0001' && error.message.startsWith(BUSINESS_HOURS_PREFIX)) {
+    const reason = error.message.slice(BUSINESS_HOURS_PREFIX.length) as BusinessHoursSaveReason;
+    if (BUSINESS_HOURS_SAVE_REASONS.includes(reason)) return new BusinessHoursSaveError(reason);
+  }
+  return new Error(`${fallback}: ${error.message}`);
+}
+
 export class SupabaseBusinessHoursRepository implements IBusinessHoursRepository {
   constructor(private readonly client: SupabaseClient) {}
 
-  async getWeekly(): Promise<WeeklyBusinessHours> {
+  async getSchedule(): Promise<BusinessHoursSchedule> {
     const { data, error } = await this.client
       .from('gym_business_hours')
-      .select('weekday, is_open, opens_at, last_start_at')
+      .select('effective_from, weekday, is_open, opens_at, last_start_at')
+      .order('effective_from')
       .order('weekday');
     if (error) throw new Error(`${BUSINESS_HOURS_READ_ERROR}: ${error.message}`);
 
-    const rows = (data ?? []) as BusinessHoursRow[];
-    const weekly: BusinessDayHours[] = [];
-    for (const row of rows) {
-      weekly[row.weekday] = {
-        weekday: row.weekday,
-        isOpen: row.is_open,
-        opensAt: toHourMinute(row.opens_at),
-        lastStartAt: toHourMinute(row.last_start_at),
-      };
+    const byDate = new Map<string, BusinessDayHours[]>();
+    for (const row of (data ?? []) as BusinessHoursRow[]) {
+      const weekly = byDate.get(row.effective_from) ?? [];
+      weekly[row.weekday] = toDay(row);
+      byDate.set(row.effective_from, weekly);
     }
     // Sin un día no hay forma segura de decidir: mejor avisar que asumir que está cerrado o abierto
-    if (weekly.length !== 7 || [...weekly].some(day => !day)) {
+    if (byDate.size === 0 || [...byDate.values()].some(weekly => weekly.length !== 7 || [...weekly].some(day => !day))) {
       throw new Error(`${BUSINESS_HOURS_READ_ERROR}: faltan días`);
     }
-    return weekly;
+    return [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([effectiveFrom, hours]) => ({ effectiveFrom, hours }));
+  }
+
+  async isAdmin(): Promise<boolean> {
+    const { data, error } = await this.client.rpc('is_gym_admin');
+    return !error && data === true;
+  }
+
+  async countBookingsOutside(effectiveFrom: string, hours: WeeklyBusinessHours): Promise<number> {
+    const { data, error } = await this.client.rpc('count_bookings_outside_business_hours', {
+      p_effective_from: effectiveFrom,
+      p_days: hours.map(toDayJson),
+    });
+    if (error) throw toBusinessHoursError(error, BUSINESS_HOURS_READ_ERROR);
+    return Number(data ?? 0);
+  }
+
+  async save(effectiveFrom: string, hours: WeeklyBusinessHours): Promise<void> {
+    const { error } = await this.client.rpc('save_gym_business_hours', {
+      p_effective_from: effectiveFrom,
+      p_days: hours.map(toDayJson),
+    });
+    if (error) throw toBusinessHoursError(error, BUSINESS_HOURS_SAVE_ERROR);
+  }
+
+  async listChanges(): Promise<BusinessHoursChange[]> {
+    const { data, error } = await this.client.rpc('list_gym_business_hours_changes');
+    if (error) throw toBusinessHoursError(error, BUSINESS_HOURS_READ_ERROR);
+    return ((data ?? []) as BusinessHoursChangeRow[]).map(row => ({
+      id: row.id,
+      changedAt: row.changed_at,
+      effectiveFrom: row.effective_from,
+      changedByName: row.changed_by_name,
+      hours: [...row.days].sort((a, b) => a.weekday - b.weekday).map(toDay),
+    }));
   }
 }
 

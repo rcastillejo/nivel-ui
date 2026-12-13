@@ -4,7 +4,7 @@ import { BookingModel } from '@/core/models/BookingModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Trainer, ZoneType } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
-import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
+import { DEFAULT_BUSINESS_HOURS, scheduleFrom } from '@/core/utils/businessHours';
 
 // Mock de BookingModel
 const mockBookingModel = {
@@ -338,7 +338,7 @@ describe('BookingViewModel', () => {
     });
 
     it('al iniciar carga el horario y deshabilita los días cerrados', async () => {
-      mockBookingModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+      mockBookingModel.getBusinessHours.mockResolvedValue(scheduleFrom(DEFAULT_BUSINESS_HOURS));
 
       await vm.loadBusinessHours();
 
@@ -346,8 +346,23 @@ describe('BookingViewModel', () => {
       expect(vm.isDateOpen(sunday)).toBe(false);
     });
 
+    it('usa el horario vigente en cada fecha del calendario (horario hito 3)', async () => {
+      const withSunday = DEFAULT_BUSINESS_HOURS.map(d =>
+        d.weekday === 0 ? { weekday: 0, isOpen: true, opensAt: '08:00', lastStartAt: '12:00' } : { ...d },
+      );
+      mockBookingModel.getBusinessHours.mockResolvedValue([
+        { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+        { effectiveFrom: '2026-11-22', hours: withSunday },
+      ]);
+
+      await vm.loadBusinessHours();
+
+      expect(vm.isDateOpen(new Date(2026, 10, 15))).toBe(false);
+      expect(vm.isDateOpen(sunday)).toBe(true);
+    });
+
     it('initialize pide el horario una sola vez', async () => {
-      mockBookingModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+      mockBookingModel.getBusinessHours.mockResolvedValue(scheduleFrom(DEFAULT_BUSINESS_HOURS));
 
       vm.initialize();
       await vi.waitFor(() => expect(vm.isDateOpen(sunday)).toBe(false));

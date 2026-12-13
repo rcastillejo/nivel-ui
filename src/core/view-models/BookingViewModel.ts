@@ -3,8 +3,8 @@ import { BookingModel } from '../models/BookingModel';
 import { IBookingCommands } from '../repositories';
 import { getBrowserTimeZone } from '../utils/timezone';
 import { format } from 'date-fns';
-import { Booking, Trainer, WeeklyBusinessHours, ZoneType, ZONE_CONFIG } from '../types';
-import { isOpenDay } from '../utils/businessHours';
+import { Booking, Trainer, BusinessHoursSchedule, ZoneType, ZONE_CONFIG } from '../types';
+import { hoursOn, isOpenDay } from '../utils/businessHours';
 import { BookingCapacityError } from '../types/errors';
 
 interface ZoneCapacity {
@@ -28,7 +28,7 @@ export class BookingViewModel {
   isSubmitting = false;
   error: string | null = null;
   // Horario de atención: el calendario no deja elegir los días cerrados (null mientras carga o si falló)
-  businessHours: WeeklyBusinessHours | null = null;
+  businessHours: BusinessHoursSchedule | null = null;
   private businessHoursRequested = false;
   
   // Cache para capacidades (para acceso síncrono desde UI)
@@ -82,7 +82,9 @@ export class BookingViewModel {
 
   /** Si el calendario deja elegir ese día. Sin horario cargado no bloquea ninguno. */
   isDateOpen(date: Date): boolean {
-    return this.businessHours ? isOpenDay(this.businessHours, format(date, 'yyyy-MM-dd')) : true;
+    if (!this.businessHours) return true;
+    const day = format(date, 'yyyy-MM-dd');
+    return isOpenDay(hoursOn(this.businessHours, day), day);
   }
 
   // Acciones

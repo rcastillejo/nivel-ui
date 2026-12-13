@@ -1,7 +1,7 @@
 import { addDays, format, parseISO } from 'date-fns';
-import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod, WeeklyBusinessHours } from '../types';
+import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod, BusinessHoursChange, BusinessHoursSchedule } from '../types';
 import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IBusinessHoursRepository, IDataService, PlanRequirement, FreezeResult } from './index';
-import { DEFAULT_BUSINESS_HOURS } from '../utils/businessHours';
+import { DEFAULT_BUSINESS_HOURS, scheduleFrom } from '../utils/businessHours';
 import { programEndDate } from '../utils/planDates';
 import {
   checkPlanWindow,
@@ -16,7 +16,7 @@ import {
   sessionDay,
   planToday,
 } from '../utils/planEligibility';
-import { BookingPlanRequiredError, ProgramFreezeError } from '../types/errors';
+import { BookingPlanRequiredError, BusinessHoursSaveError, ProgramFreezeError } from '../types/errors';
 
 // Horarios preestablecidos por día (Lunes a Sábado)
 const getDefaultScheduleForDay = (dayIndex: number) => {
@@ -728,8 +728,24 @@ function refreshPlan(programs: Program[], bookings: Booking[], index: number, to
 
 /** En el modo de demostración el horario no se edita: es el horario actual del gimnasio. */
 class LocalStorageBusinessHoursRepository implements IBusinessHoursRepository {
-  async getWeekly(): Promise<WeeklyBusinessHours> {
-    return DEFAULT_BUSINESS_HOURS.map(day => ({ ...day }));
+  async getSchedule(): Promise<BusinessHoursSchedule> {
+    return scheduleFrom(DEFAULT_BUSINESS_HOURS.map(day => ({ ...day })));
+  }
+
+  async isAdmin(): Promise<boolean> {
+    return false;
+  }
+
+  async countBookingsOutside(): Promise<number> {
+    throw new BusinessHoursSaveError('not_admin');
+  }
+
+  async save(): Promise<void> {
+    throw new BusinessHoursSaveError('not_admin');
+  }
+
+  async listChanges(): Promise<BusinessHoursChange[]> {
+    return [];
   }
 }
 

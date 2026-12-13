@@ -4,7 +4,7 @@ import {
   ClientAppointments,
   RescheduleTarget,
   Trainer,
-  WeeklyBusinessHours,
+  BusinessHoursSchedule,
   ZoneType,
   ZONE_CONFIG,
 } from '../types';
@@ -21,7 +21,7 @@ import {
 } from '../types/errors';
 import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
-import { businessHoursCheck, isWithinBusinessHours } from '../utils/businessHours';
+import { businessHoursCheck, hoursOn, isWithinBusinessHours } from '../utils/businessHours';
 import { pickPlanForBooking, planToday, sessionDay } from '../utils/planEligibility';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
 
@@ -239,19 +239,20 @@ export class BookingModel {
     return slots.filter(time => this.getBookingStart({ date, time }).getTime() > now.getTime());
   }
 
-  /** Horario de atención del gimnasio, para que el calendario no deje elegir días cerrados. */
-  async getBusinessHours(): Promise<WeeklyBusinessHours> {
-    return this.dataService.businessHours.getWeekly();
+  /** Horario de atención del gimnasio con sus fechas de vigencia, para que el calendario no deje elegir días cerrados. */
+  async getBusinessHours(): Promise<BusinessHoursSchedule> {
+    return this.dataService.businessHours.getSchedule();
   }
 
   private async listOpenSlots(trainerId: string, date: Date, ignoreBookingId?: string): Promise<string[]> {
     const trainer = await this.getTrainerById(trainerId);
     if (!trainer) return [];
 
-    const [trainerSchedule, hours] = await Promise.all([
+    const [trainerSchedule, businessHours] = await Promise.all([
       this.dataService.trainers.getSchedule(trainerId),
-      this.dataService.businessHours.getWeekly(),
+      this.dataService.businessHours.getSchedule(),
     ]);
+    const hours = hoursOn(businessHours, format(date, 'yyyy-MM-dd'));
 
     // Horas que el entrenador marcó para ese día; sin horario configurado, sus horas por defecto
     let trainerSlots: string[];
@@ -338,8 +339,8 @@ export class BookingModel {
 
   private async checkAvailability(trainerId: string, date: Date, time: string, ignoreBookingId?: string): Promise<void> {
     // Primero el horario del gimnasio: aunque el entrenador tenga la hora libre, fuera de horario no se reserva
-    const hours = await this.dataService.businessHours.getWeekly();
-    const check = businessHoursCheck(hours, format(date, 'yyyy-MM-dd'), time);
+    const day = format(date, 'yyyy-MM-dd');
+    const check = businessHoursCheck(hoursOn(await this.dataService.businessHours.getSchedule(), day), day, time);
     if (check !== 'open') {
       throw new BookingOutsideBusinessHoursError(check);
     }

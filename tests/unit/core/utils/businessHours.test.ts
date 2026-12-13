@@ -5,8 +5,11 @@ import {
   businessDaySlots,
   businessHoursCheck,
   isOpenDay,
+  hoursOn,
   isWithinBusinessHours,
+  scheduleFrom,
   trainerDayWeekday,
+  weeklyHoursProblem,
 } from '@/core/utils/businessHours';
 import { WeeklyBusinessHours } from '@/core/types';
 
@@ -112,5 +115,81 @@ describe('horario de atención', () => {
     it('lleva el día de la semana del entrenador (0 = lunes … 6 = domingo) al del horario (0 = domingo)', () => {
       expect([0, 1, 2, 3, 4, 5, 6].map(trainerDayWeekday)).toEqual([1, 2, 3, 4, 5, 6, 0]);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Horario con fecha de vigencia (horario hito 3)
+// ---------------------------------------------------------------------------
+
+describe('horario con fecha de vigencia (horario hito 3)', () => {
+  const SATURDAY_CLOSED: WeeklyBusinessHours = DEFAULT_BUSINESS_HOURS.map(day =>
+    day.weekday === 6 ? { weekday: 6, isOpen: false, opensAt: null, lastStartAt: null } : { ...day },
+  );
+
+  it('scheduleFrom arma una sola versión vigente desde siempre', () => {
+    expect(scheduleFrom(DEFAULT_BUSINESS_HOURS)).toEqual([
+      { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+    ]);
+    expect(scheduleFrom(SATURDAY_CLOSED, '2026-12-20')).toEqual([{ effectiveFrom: '2026-12-20', hours: SATURDAY_CLOSED }]);
+  });
+
+  it('hoursOn usa la última versión que ya rige en esa fecha', () => {
+    const schedule = [
+      { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+      { effectiveFrom: '2026-12-20', hours: SATURDAY_CLOSED },
+    ];
+
+    expect(hoursOn(schedule, '2026-12-19')).toBe(DEFAULT_BUSINESS_HOURS);
+    expect(hoursOn(schedule, '2026-12-20')).toBe(SATURDAY_CLOSED);
+    expect(hoursOn(schedule, '2027-03-01')).toBe(SATURDAY_CLOSED);
+  });
+
+  it('hoursOn ordena las versiones aunque lleguen desordenadas', () => {
+    const schedule = [
+      { effectiveFrom: '2026-12-20', hours: SATURDAY_CLOSED },
+      { effectiveFrom: '2000-01-01', hours: DEFAULT_BUSINESS_HOURS },
+    ];
+
+    expect(hoursOn(schedule, '2026-12-19')).toBe(DEFAULT_BUSINESS_HOURS);
+    expect(hoursOn(schedule, '2026-12-21')).toBe(SATURDAY_CLOSED);
+  });
+
+  it('hoursOn usa la versión más antigua para una fecha anterior a todas', () => {
+    const schedule = [{ effectiveFrom: '2026-12-20', hours: SATURDAY_CLOSED }];
+
+    expect(hoursOn(schedule, '2026-01-01')).toBe(SATURDAY_CLOSED);
+  });
+
+  it('hoursOn sin versiones cae en el horario actual del gimnasio', () => {
+    expect(hoursOn([], '2026-12-20')).toEqual(DEFAULT_BUSINESS_HOURS);
+  });
+
+  it('acepta un horario semanal completo y correcto', () => {
+    expect(weeklyHoursProblem(DEFAULT_BUSINESS_HOURS)).toBeNull();
+    expect(weeklyHoursProblem(SATURDAY_CLOSED)).toBeNull();
+  });
+
+  it('rechaza un horario al que le falta un día o lo repite', () => {
+    expect(weeklyHoursProblem(DEFAULT_BUSINESS_HOURS.slice(0, 6))).toBe('Faltan días en el horario');
+    const repeated = DEFAULT_BUSINESS_HOURS.map(day => (day.weekday === 0 ? { ...DEFAULT_BUSINESS_HOURS[1] } : { ...day }));
+    expect(weeklyHoursProblem(repeated)).toBe('Faltan días en el horario');
+  });
+
+  it('pide apertura y último inicio en un día abierto', () => {
+    const missing = DEFAULT_BUSINESS_HOURS.map(day => (day.weekday === 2 ? { ...day, lastStartAt: null } : { ...day }));
+    expect(weeklyHoursProblem(missing)).toBe('Martes: indica la hora de apertura y la del último inicio');
+  });
+
+  it('rechaza una apertura después del último inicio', () => {
+    const inverted = DEFAULT_BUSINESS_HOURS.map(day =>
+      day.weekday === 3 ? { ...day, opensAt: '20:00', lastStartAt: '06:00' } : { ...day },
+    );
+    expect(weeklyHoursProblem(inverted)).toBe('Miércoles: la apertura debe ser antes o igual al último inicio');
+  });
+
+  it('solo acepta horas en punto o y media', () => {
+    const quarter = DEFAULT_BUSINESS_HOURS.map(day => (day.weekday === 1 ? { ...day, opensAt: '06:15' } : { ...day }));
+    expect(weeklyHoursProblem(quarter)).toBe('Lunes: usa horas en punto o y media');
   });
 });

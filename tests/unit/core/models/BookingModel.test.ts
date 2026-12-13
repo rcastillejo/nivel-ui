@@ -13,6 +13,7 @@ import {
   BookingRescheduleNoticeError,
   BookingValidationError,
 } from '@/core/types/errors'
+import { scheduleFrom } from '@/core/utils/businessHours'
 
 // Mock del data service
 const mockTrainerRepository = {
@@ -64,7 +65,11 @@ const ALL_DAY_OPEN: WeeklyBusinessHours = [0, 1, 2, 3, 4, 5, 6].map(weekday => (
 }))
 
 const mockBusinessHoursRepository = {
-  getWeekly: vi.fn()
+  getSchedule: vi.fn(),
+  isAdmin: vi.fn(),
+  countBookingsOutside: vi.fn(),
+  save: vi.fn(),
+  listChanges: vi.fn()
 }
 
 const mockDataService: IDataService = {
@@ -84,8 +89,8 @@ const mockDataService: IDataService = {
 }
 
 beforeEach(() => {
-  mockBusinessHoursRepository.getWeekly.mockReset()
-  mockBusinessHoursRepository.getWeekly.mockResolvedValue(ALL_DAY_OPEN)
+  mockBusinessHoursRepository.getSchedule.mockReset()
+  mockBusinessHoursRepository.getSchedule.mockResolvedValue(scheduleFrom(ALL_DAY_OPEN))
 })
 
 describe('BookingModel', () => {
@@ -1502,7 +1507,7 @@ describe('BookingModel: horario de atención del gimnasio (horario hito 1)', () 
   beforeEach(() => {
     vi.clearAllMocks()
     bookingModel = new BookingModel(mockDataService)
-    mockBusinessHoursRepository.getWeekly.mockResolvedValue(GYM_HOURS)
+    mockBusinessHoursRepository.getSchedule.mockResolvedValue(scheduleFrom(GYM_HOURS))
     mockTrainerRepository.getById.mockResolvedValue(john)
     mockTrainerRepository.getSchedule.mockResolvedValue(null)
     mockBookingRepository.getByDate.mockResolvedValue([])
@@ -1535,7 +1540,7 @@ describe('BookingModel: horario de atención del gimnasio (horario hito 1)', () 
   })
 
   it('no asume un horario si no se puede leer: el error llega a la vista', async () => {
-    mockBusinessHoursRepository.getWeekly.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
+    mockBusinessHoursRepository.getSchedule.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
 
     await expect(bookingModel.createBooking(newBooking({}), now)).rejects.toThrow('No se pudo leer el horario de atención')
     expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
@@ -1619,7 +1624,7 @@ describe('BookingModel: horas que se ofrecen según el horario de atención (hor
   beforeEach(() => {
     vi.clearAllMocks()
     bookingModel = new BookingModel(mockDataService)
-    mockBusinessHoursRepository.getWeekly.mockResolvedValue(GYM_HOURS)
+    mockBusinessHoursRepository.getSchedule.mockResolvedValue(scheduleFrom(GYM_HOURS))
     mockTrainerRepository.getById.mockResolvedValue(john)
     mockTrainerRepository.getSchedule.mockResolvedValue(weekly)
     mockBookingRepository.getByDate.mockResolvedValue([])
@@ -1634,7 +1639,7 @@ describe('BookingModel: horas que se ofrecen según el horario de atención (hor
   })
 
   it('ofrece el domingo cuando el gimnasio abre ese día, solo dentro de su horario', async () => {
-    mockBusinessHoursRepository.getWeekly.mockResolvedValue(WITH_SUNDAY)
+    mockBusinessHoursRepository.getSchedule.mockResolvedValue(scheduleFrom(WITH_SUNDAY))
 
     expect(await bookingModel.getAvailableSlots('trainer1', sunday)).toEqual(['08:00', '09:00'])
   })
@@ -1646,12 +1651,23 @@ describe('BookingModel: horas que se ofrecen según el horario de atención (hor
   })
 
   it('si el horario no se puede leer, el error llega a la vista en lugar de ofrecer horas', async () => {
-    mockBusinessHoursRepository.getWeekly.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
+    mockBusinessHoursRepository.getSchedule.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
 
     await expect(bookingModel.getAvailableSlots('trainer1', monday)).rejects.toThrow('No se pudo leer el horario de atención')
   })
 
   it('entrega el horario de atención para el calendario', async () => {
-    expect(await bookingModel.getBusinessHours()).toEqual(GYM_HOURS)
+    expect(await bookingModel.getBusinessHours()).toEqual(scheduleFrom(GYM_HOURS))
+  })
+
+  it('usa el horario vigente en la fecha de la cita (horario hito 3)', async () => {
+    // Desde el 2026-11-22 abre el domingo; el domingo 2026-11-15 sigue cerrado
+    mockBusinessHoursRepository.getSchedule.mockResolvedValue([
+      { effectiveFrom: '2000-01-01', hours: GYM_HOURS },
+      { effectiveFrom: '2026-11-22', hours: WITH_SUNDAY },
+    ])
+
+    expect(await bookingModel.getAvailableSlots('trainer1', new Date(2026, 10, 15))).toEqual([])
+    expect(await bookingModel.getAvailableSlots('trainer1', sunday)).toEqual(['08:00', '09:00'])
   })
 })
