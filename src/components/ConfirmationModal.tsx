@@ -56,7 +56,7 @@ export default function ConfirmationModal({
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-gray-600">Fecha:</span>
-                <span className="font-medium text-gray-900 capitalize">{formattedDate}</span>
+                <span className="inline-block font-medium text-gray-900 first-letter:uppercase">{formattedDate}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-600">Entrenador:</span>
@@ -72,7 +72,7 @@ export default function ConfirmationModal({
                   <span className="text-lg">
                     {ZONE_CONFIG[selectedZone].icon}
                   </span>
-                  <span className="font-medium text-gray-900 capitalize">
+                  <span className="inline-block font-medium text-gray-900 first-letter:uppercase">
                     {ZONE_CONFIG[selectedZone].name}
                   </span>
                 </div>

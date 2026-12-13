@@ -72,7 +72,7 @@ export default function CalendarStep({ selectedDate, onDateSelect, isDateOpen }:
             <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
-            <span className="text-green-800 font-medium capitalize">
+            <span className="inline-block text-green-800 font-medium first-letter:uppercase">
               {format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}
             </span>
           </div>

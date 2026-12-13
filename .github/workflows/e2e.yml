@@ -88,6 +88,16 @@ jobs:
       - name: Run E2E suite
         run: npm run test:e2e:supabase
 
+      - name: Upload UX captures
+        # Capturas de la revisión de interfaz (e2e-supabase/ux-revision.spec.ts), siempre.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-capturas
+          path: ux-capturas
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Collect Supabase logs
         if: failure()
         run: |
