@@ -4,7 +4,10 @@
 // necesita resolver imports sin extensión ni descargar paquetes de npm.
 import { build } from 'esbuild';
 
-const functions = [{ name: 'bookings', entry: 'src/server/edge/bookings.ts' }];
+const functions = [
+  { name: 'bookings', entry: 'src/server/edge/bookings.ts' },
+  { name: 'notices', entry: 'src/server/edge/notices.ts' },
+];
 
 for (const { name, entry } of functions) {
   const outfile = `supabase/functions/${name}/index.js`;

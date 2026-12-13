@@ -18,6 +18,19 @@ export interface PendingTrainerNotice {
   eventAt: Date;
 }
 
+/** Aviso pendiente para un cliente: el gym canceló su cita (pending_client_notices). */
+export interface PendingClientNotice {
+  eventId: string;
+  bookingId: string;
+  kind: 'cancelled';
+  recipientId: string;
+  /** Primer nombre del entrenador de la cita; null si no tiene. */
+  trainerName: string | null;
+  startsAt: Date;
+  zone: string;
+  eventAt: Date;
+}
+
 export interface NoticeMessage {
   title: string;
   body: string;
@@ -30,6 +43,7 @@ export type NoticeChannel = 'push' | 'email';
 /** Acceso del servidor a los avisos y a los celulares (clave de servicio). */
 export interface NoticeStore {
   pendingTrainerNotices(limit: number): Promise<PendingTrainerNotice[]>;
+  pendingClientNotices(limit: number): Promise<PendingClientNotice[]>;
   /** Reserva el aviso; false si ya lo reservó otro envío. */
   claim(eventId: string, recipientId: string, channel: NoticeChannel): Promise<boolean>;
   finish(

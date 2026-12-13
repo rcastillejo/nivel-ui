@@ -1,6 +1,6 @@
 name: Supabase Functions Deploy
 
-# Despliega la Edge Function `bookings` cuando se mergea a main y cambia el código
+# Despliega las Edge Functions `bookings` y `notices` cuando se mergea a main y cambia el código
 # que empaqueta (src/core, src/server) o su configuración.
 #
 # La función se empaqueta con esbuild (npm run build:functions): src/core se reutiliza
@@ -29,7 +29,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    name: Deploy bookings function
+    name: Deploy edge functions
     needs: validate
     runs-on: ubuntu-latest
     environment: production
@@ -58,5 +58,10 @@ jobs:
       - name: Deploy bookings
         # --yes: el CLI 3.x pide confirmación para cambios en un proyecto hospedado y un runner no tiene terminal.
         run: supabase functions deploy bookings --project-ref ${{ secrets.SUPABASE_PROJECT_ID }} --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+      - name: Deploy notices
+        run: supabase functions deploy notices --project-ref ${{ secrets.SUPABASE_PROJECT_ID }} --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

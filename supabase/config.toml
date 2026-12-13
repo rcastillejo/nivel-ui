@@ -48,6 +48,12 @@ verify_jwt = true
 # Se genera con `npm run build:functions` (esbuild empaqueta src/core + dependencias)
 entrypoint = "./functions/bookings/index.js"
 
+# Envía los avisos pendientes (avisos hito 3); la app la llama tras cancelar o congelar.
+[functions.notices]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/notices/index.js"
+
 # Ajustes por ambiente (ver docs/ambientes.md, "Configuración por código").
 # Solo existe el bloque de staging: producción no se configura desde el repo.
 # El ref real de staging lo entrega el flujo supabase-staging.yml con

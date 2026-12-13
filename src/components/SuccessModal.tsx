@@ -50,13 +50,13 @@ export default function SuccessModal({
             <div className="text-center">
               <div className="text-lg font-semibold text-green-900 mb-2">{selectedTrainer}</div>
               <div className="text-green-800">
-                <div className="capitalize">{format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}</div>
+                <div className="first-letter:uppercase">{format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}</div>
                 <div className="text-xl font-bold text-green-800 mt-1">{selectedTime}</div>
                 <div className="flex items-center justify-center gap-2 mt-2">
                   <span className="text-lg">
                     {ZONE_CONFIG[selectedZone].icon}
                   </span>
-                  <span className="font-medium text-green-900 capitalize">
+                  <span className="inline-block font-medium text-green-900 first-letter:uppercase">
                     {ZONE_CONFIG[selectedZone].name}
                   </span>
                 </div>

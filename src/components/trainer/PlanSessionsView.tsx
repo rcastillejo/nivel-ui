@@ -150,10 +150,10 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
           <table data-testid="plan-clients-table" className="min-w-full divide-y divide-gray-200 text-sm">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left font-medium text-gray-600">Cliente</th>
-                <th className="px-4 py-3 text-left font-medium text-gray-600">Fecha inicio</th>
-                <th className="px-4 py-3 text-left font-medium text-gray-600">Fecha fin</th>
-                <th className="px-4 py-3 text-right font-medium text-gray-600">Sesiones</th>
+                <th className="px-3 sm:px-4 py-3 text-left font-medium text-gray-600">Cliente</th>
+                <th className="hidden sm:table-cell px-3 sm:px-4 py-3 text-left font-medium text-gray-600">Fecha inicio</th>
+                <th className="px-3 sm:px-4 py-3 text-left font-medium text-gray-600">Fecha fin</th>
+                <th className="px-3 sm:px-4 py-3 text-right font-medium text-gray-600">Sesiones</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-100">
@@ -167,23 +167,24 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
                       onClick={() => toggleRow(row.programId)}
                       className="cursor-pointer hover:bg-gray-50"
                     >
-                      <td className="px-4 py-3 text-gray-900">
+                      <td className="px-3 sm:px-4 py-3 text-gray-900">
                         {clientVM.getClientNames(row.clientIds)}
                         {row.companionName && ` con ${row.companionName}`}
+                        <span className="block text-xs text-gray-500 mt-0.5 sm:hidden">Inicio: {planDate(row.startDate)}</span>
                       </td>
-                      <td data-testid={`plan-client-start-${row.programId}`} className="px-4 py-3 text-gray-600">
+                      <td data-testid={`plan-client-start-${row.programId}`} className="hidden sm:table-cell px-3 sm:px-4 py-3 text-gray-600">
                         {planDate(row.startDate)}
                       </td>
-                      <td data-testid={`plan-client-end-${row.programId}`} className="px-4 py-3 text-gray-600">
+                      <td data-testid={`plan-client-end-${row.programId}`} className="px-3 sm:px-4 py-3 text-gray-600">
                         {planDate(row.endDate)}
                       </td>
-                      <td className="px-4 py-3 text-right text-gray-900 font-medium">
+                      <td className="px-3 sm:px-4 py-3 text-right text-gray-900 font-medium">
                         {row.usedSessions}/{row.totalSessions}
                       </td>
                     </tr>
                     {isOpen && (
                       <tr data-testid={`plan-client-details-${row.programId}`} className="bg-gray-50">
-                        <td colSpan={4} className="px-4 py-3">
+                        <td colSpan={4} className="px-3 sm:px-4 py-3">
                           {renderDetails?.(row.programId)}
                         </td>
                       </tr>

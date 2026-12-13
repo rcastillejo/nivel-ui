@@ -1,9 +1,10 @@
 # Avisos push: puesta en marcha
 
-Guía de los hitos 1 y 2 del PRD `.claude/prds/avisos-reservas.prd.md`. El hito 1
+Guía de los hitos 1 a 3 del PRD `.claude/prds/avisos-reservas.prd.md`. El hito 1
 deja la app instalable y el botón **Activar avisos** en la cabecera del cliente y
 del entrenador. El hito 2 envía el aviso al entrenador cuando un cliente reserva,
-cancela o mueve su cita.
+cancela o mueve su cita. El hito 3 avisa al cliente cuando el gym le cancela una
+cita.
 
 ## Qué hace la app
 
@@ -38,8 +39,8 @@ cancela o mueve su cita.
 4. Vuelve a desplegar producción (Deployments > Redeploy) para que la clave
    pública entre al build.
 
-5. Guarda los tres secretos de la función `bookings` en Supabase (proyecto de
-   producción). En tu computadora, con la CLI de Supabase enlazada al proyecto:
+5. Guarda los tres secretos de las funciones `bookings` y `notices` en Supabase
+   (proyecto de producción; los secretos valen para todas las funciones). En tu computadora, con la CLI de Supabase enlazada al proyecto:
 
    ```bash
    supabase secrets set VAPID_PUBLIC_KEY=<clave pública> VAPID_SUBJECT=mailto:<correo del gym>
@@ -56,14 +57,27 @@ cancela o mueve su cita.
 - Al entrenador de la cita, cuando el **cliente** reserva, cancela o la mueve
   (de hora, de zona o de entrenador). Si cambia de entrenador, el anterior
   recibe "Cita movida" y el nuevo "Nueva reserva".
-- Lo que hace el propio entrenador no le avisa a nadie todavía: el aviso al
-  cliente llega en el hito 3.
 - El aviso muestra solo el primer nombre del cliente, la fecha y hora de Lima y
   la zona. Tocarlo abre la pestaña del entrenador.
 - Cada cambio queda en `booking_events`; cada intento de envío, en
   `notification_log`. Un cambio de hace más de 2 horas ya no se envía.
 - Si el entrenador no tiene celulares activos, el intento queda como `failed`
   con `sin_celulares` (el hito 4 lo enviará por correo).
+
+## Qué avisa el hito 3
+
+- Al cliente, cuando el **gym** le cancela una cita: el entrenador la cancela
+  desde su pestaña, o congela el plan del cliente y eso cancela citas.
+- Lo que hace el propio cliente nunca le avisa a él.
+- Varias citas canceladas a la vez van en un solo aviso ("Diego canceló 3 de tus
+  citas, la primera el …"). Si las canceló más de un entrenador, dice "El gym".
+  Tocarlo abre **Mis citas**.
+- El entrenador no espera el envío: tras cancelar o congelar, su app llama a la
+  función `notices`, que responde enseguida y envía en segundo plano. Las
+  reservas del cliente también envían lo pendiente del otro lado.
+- Si esa llamada falla, el aviso queda pendiente y sale con la siguiente
+  cancelación o reserva, siempre que no hayan pasado 2 horas.
+- Sin celulares activos del cliente queda `failed` con `sin_celulares`.
 
 ## Cómo probar
 

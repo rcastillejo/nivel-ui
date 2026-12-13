@@ -86,7 +86,7 @@ export function OnboardingGuide({
   const progress = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
   return (
-    <div className="bg-white rounded-xl shadow-lg mb-6" data-testid="onboarding-guide">
+    <div className="bg-white rounded-xl shadow-lg" data-testid="onboarding-guide">
       <button
         ref={toggleRef}
         type="button"

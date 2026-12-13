@@ -168,6 +168,14 @@ export interface IDataService {
   clear(): Promise<void>;
 }
 
+/**
+ * Pide al servidor enviar los avisos pendientes (por ejemplo, tras una cancelación del entrenador).
+ * No espera ni lanza: un aviso que no sale no debe impedir la acción.
+ */
+export interface INoticeTrigger {
+  flush(): void;
+}
+
 /** Celulares que reciben avisos push: una fila por celular, a nombre de quien inició sesión. */
 /**
  * Estado de la guía de primeros pasos guardado en el dispositivo (PRD guia-primeros-pasos).

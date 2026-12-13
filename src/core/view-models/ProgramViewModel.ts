@@ -2,6 +2,7 @@ import { makeAutoObservable, runInAction } from 'mobx';
 import { parseISO } from 'date-fns';
 import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
 import { FreezeExtension, FreezePeriod, PLAN_SESSION_OPTIONS, PlanType, Program } from '../types';
+import { INoticeTrigger } from '../repositories';
 import {
   PlanCategory,
   PlanClientRow,
@@ -88,9 +89,13 @@ export class ProgramViewModel {
   /** Número de la última carga del plan del cliente pedida (no observable). */
   private activeProgramRequest = 0;
 
-  constructor(private model: ProgramModel) {
+  constructor(private model: ProgramModel, private notices?: INoticeTrigger) {
     // today depende del reloj, no de observables: no se cachea como computed
-    makeAutoObservable<ProgramViewModel, 'activeProgramRequest'>(this, { today: false, activeProgramRequest: false });
+    makeAutoObservable<ProgramViewModel, 'activeProgramRequest' | 'notices'>(this, {
+      today: false,
+      activeProgramRequest: false,
+      notices: false,
+    });
   }
 
   // Acciones
@@ -289,6 +294,9 @@ export class ProgramViewModel {
       const { program, cancelled } = extension
         ? await this.model.freezeProgram(programId, start, days, extension)
         : await this.model.freezeProgram(programId, start, days);
+      if (cancelled > 0) {
+        this.notices?.flush();
+      }
 
       runInAction(() => {
         this.error = null;
