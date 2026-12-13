@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import { FreezePeriod, PLAN_CATALOG, PlanType, Program, ProgramStatus } from '../types';
+import { FreezePeriod, PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, ProgramStatus, SPECIAL_PLAN } from '../types';
 import {
   ProgramNotFoundError,
   ProgramExpiredError,
@@ -25,9 +25,8 @@ export interface CreatePlanInput {
   trainerId: string;
   clientIds: string[];
   planType: PlanType;
+  /** 8, 12 o 16 en los planes del catálogo (y dúo); cualquier número desde 1 en el Especial. */
   totalSessions: number;
-  /** Solo para "Otro": cuántos días dura el plan contando el de inicio. */
-  durationDays?: number | null;
   /** Opcional: si está vacío se usa el nombre sugerido ("Mensual · 12 sesiones"). */
   name?: string;
   description?: string;
@@ -56,19 +55,11 @@ export const COMPANION_NAME_MAX = 80;
 
 /**
  * Nombre sugerido según los desplegables: "Mensual · 12 sesiones", "Mensual dúo · 12 sesiones"
- * u "Otro (45 días) · 10 sesiones".
+ * o "Especial · 10 sesiones".
  */
-export function defaultPlanName(
-  planType: PlanType,
-  totalSessions: number,
-  durationDays?: number | null,
-  isDuo = false
-): string {
-  const sessions = `${totalSessions} sesiones`;
-  if (planType === 'custom') {
-    return durationDays ? `Otro (${durationDays} días) · ${sessions}` : `Otro · ${sessions}`;
-  }
-  return `${PLAN_CATALOG[planType].label}${isDuo ? ' dúo' : ''} · ${sessions}`;
+export function defaultPlanName(planType: PlanType, totalSessions: number, isDuo = false): string {
+  const label = planType === 'custom' ? SPECIAL_PLAN.label : PLAN_CATALOG[planType].label;
+  return `${label}${isDuo ? ' dúo' : ''} · ${totalSessions} sesiones`;
 }
 
 export class ProgramModel {
@@ -98,12 +89,11 @@ export class ProgramModel {
     await this.validateNoPendingProgram(data.clientIds);
 
     const catalog = data.planType === 'custom' ? null : PLAN_CATALOG[data.planType];
-    const durationDays = catalog ? null : data.durationDays!;
     const isDuo = data.isDuo === true;
     const companionName = isDuo ? data.companionName?.trim() : undefined;
 
     return this.dataService.programs.create({
-      name: data.name?.trim() || defaultPlanName(data.planType, data.totalSessions, durationDays, isDuo),
+      name: data.name?.trim() || defaultPlanName(data.planType, data.totalSessions, isDuo),
       description: data.description?.trim() ?? '',
       trainerId: data.trainerId,
       clientIds: data.clientIds,
@@ -114,8 +104,8 @@ export class ProgramModel {
       status: 'pending',
       planType: data.planType,
       durationMonths: catalog?.months ?? null,
-      durationDays,
-      freezeDaysAllowed: catalog?.freezeDays ?? 0,
+      durationDays: catalog ? null : SPECIAL_PLAN.days,
+      freezeDaysAllowed: catalog?.freezeDays ?? SPECIAL_PLAN.freezeDays,
       purchasedAt: new Date(),
       autoDates: true,
       ...(isDuo && { isDuo: true }),
@@ -124,17 +114,11 @@ export class ProgramModel {
     });
   }
 
-  /**
-   * Fin del plan si empezara en `startDate` (vista previa del formulario).
-   * Misma regla que la base de datos; null si un plan "Otro" aún no tiene días.
-   */
-  computeEndDate(startDate: Date, planType: PlanType, durationDays?: number | null): Date | null {
-    if (planType === 'custom' && !(durationDays && durationDays > 0)) {
-      return null;
-    }
+  /** Fin del plan si empezara en `startDate` (vista previa del formulario). Misma regla que la base de datos. */
+  computeEndDate(startDate: Date, planType: PlanType): Date {
     const months = planType === 'custom' ? null : PLAN_CATALOG[planType].months;
-    const end = programEndDate(format(startDate, 'yyyy-MM-dd'), planType, months, durationDays ?? null);
-    return parseISO(end);
+    const days = planType === 'custom' ? SPECIAL_PLAN.days : null;
+    return parseISO(programEndDate(format(startDate, 'yyyy-MM-dd'), planType, months, days));
   }
 
   /** Plan en curso del cliente: el vigente, si no el congelado, si no el pendiente. */
@@ -407,11 +391,8 @@ export class ProgramModel {
       throw new ProgramValidationError('totalSessions', 'El plan debe tener al menos 1 sesión');
     }
 
-    if (
-      data.planType === 'custom' &&
-      !(Number.isInteger(data.durationDays) && (data.durationDays as number) > 0)
-    ) {
-      throw new ProgramValidationError('durationDays', 'Indica cuántos días dura el plan');
+    if (data.planType !== 'custom' && !(PLAN_SESSION_OPTIONS as readonly number[]).includes(data.totalSessions)) {
+      throw new ProgramValidationError('totalSessions', 'Elige 8, 12 o 16 sesiones');
     }
 
     if (data.isDuo) {

@@ -204,10 +204,11 @@ ROLLBACK;
 
 DO $$
 BEGIN
-  PERFORM th.eq(public.program_end_date('2027-01-15', 'monthly', 1, NULL), '2027-02-14'::date, 'mensual');
-  PERFORM th.eq(public.program_end_date('2027-01-15', 'bimonthly', 2, NULL), '2027-03-14'::date, 'bimestral');
-  PERFORM th.eq(public.program_end_date('2027-01-15', 'quarterly', 3, NULL), '2027-04-14'::date, 'trimestral');
-  PERFORM th.eq(public.program_end_date('2027-01-31', 'monthly', 1, NULL), '2027-02-27'::date, 'mensual desde fin de mes');
+  -- Bloques de 30, 60 y 90 días contando el día de inicio (hito 9)
+  PERFORM th.eq(public.program_end_date('2027-01-15', 'monthly', 1, NULL), '2027-02-13'::date, 'mensual: 30 días');
+  PERFORM th.eq(public.program_end_date('2027-01-15', 'bimonthly', 2, NULL), '2027-03-15'::date, 'bimensual: 60 días');
+  PERFORM th.eq(public.program_end_date('2027-01-15', 'quarterly', 3, NULL), '2027-04-14'::date, 'trimestral: 90 días');
+  PERFORM th.eq(public.program_end_date('2027-01-31', 'monthly', 1, NULL), '2027-03-01'::date, 'mensual desde fin de mes: 30 días');
   PERFORM th.eq(public.program_end_date('2027-01-15', 'custom', NULL, 20), '2027-02-03'::date, 'otro: 20 días');
   PERFORM th.eq(public.program_end_date('2027-01-15', 'custom', NULL, 1), '2027-01-15'::date, 'otro: 1 día');
   RAISE NOTICE 'ok: cálculo del fin del plan';

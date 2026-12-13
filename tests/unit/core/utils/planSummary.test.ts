@@ -48,7 +48,7 @@ describe('planCategoryOf', () => {
     expect(planCategoryOf(program({ planType: 'bimonthly' }))).toBe('bimonthly');
   });
 
-  it('un plan "Otro" o un programa anterior al catálogo cuentan como "Otro"', () => {
+  it('un plan Especial o un programa anterior al catálogo cuentan como Especial', () => {
     expect(planCategoryOf(program({ planType: 'custom' }))).toBe('custom');
     expect(planCategoryOf(program({ planType: undefined }))).toBe('custom');
   });
@@ -103,7 +103,7 @@ describe('sessionGroups', () => {
     ]);
   });
 
-  it('"Otro" también se agrupa por su total de sesiones', () => {
+  it('Especial también se agrupa por su total de sesiones', () => {
     const programs = [
       program({ planType: 'custom', totalSessions: 10 }),
       program({ planType: undefined, totalSessions: 10 }),

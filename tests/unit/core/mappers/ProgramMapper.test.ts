@@ -137,7 +137,7 @@ describe('ProgramMapper: planes por catálogo', () => {
     })
   })
 
-  it('un programa sin datos de catálogo se escribe como "Otro" con fechas fijas, igual que antes', () => {
+  it('un programa sin datos de catálogo se escribe como Especial con fechas fijas, igual que antes', () => {
     const insert = ProgramMapper.toInsert(baseDomain)
 
     expect(insert).toMatchObject({

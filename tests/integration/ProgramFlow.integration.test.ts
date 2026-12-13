@@ -145,13 +145,13 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       await expect(model.createProgram(validPlanData())).resolves.toMatchObject({ status: 'pending' });
     });
 
-    it('un plan "Otro" guarda sus días de duración', async () => {
+    it('un plan Especial se guarda con 30 días y 7 días de congelamiento', async () => {
       const program = await model.createProgram(
-        validPlanData({ planType: 'custom', durationDays: 45, totalSessions: 10 })
+        validPlanData({ planType: 'custom', totalSessions: 10 })
       );
 
       const saved = await dataService.programs.getById(program.id);
-      expect(saved).toMatchObject({ planType: 'custom', durationDays: 45, durationMonths: null, freezeDaysAllowed: 0 });
+      expect(saved).toMatchObject({ planType: 'custom', durationDays: 30, durationMonths: null, freezeDaysAllowed: 7 });
     });
 
     it('lanza ProgramValidationError si no hay clientes', async () => {
@@ -160,9 +160,9 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       ).rejects.toThrow(ProgramValidationError);
     });
 
-    it('lanza ProgramValidationError si un plan "Otro" no tiene días', async () => {
+    it('lanza ProgramValidationError si un plan del catálogo no tiene 8, 12 o 16 sesiones', async () => {
       await expect(
-        model.createProgram(validPlanData({ planType: 'custom' }))
+        model.createProgram(validPlanData({ planType: 'monthly', totalSessions: 10 }))
       ).rejects.toThrow(ProgramValidationError);
     });
 
@@ -200,11 +200,11 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
     it('registra el siguiente plan pendiente y el actual sigue vigente (hito 3)', async () => {
       const original = await seedActiveProgram();
 
-      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 20 });
+      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 16 });
 
       expect(renewed.id).not.toBe(original.id);
       expect(renewed).toMatchObject({
-        totalSessions: 20,
+        totalSessions: 16,
         usedSessions: 0,
         status: 'pending',
         startDate: null,
@@ -217,25 +217,25 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
 
     it('el siguiente plan es para los mismos clientes y el mismo entrenador', async () => {
       const original = await seedActiveProgram();
-      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 });
+      const renewed = await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 8 });
 
-      expect(renewed.name).toBe('Mensual · 10 sesiones');
+      expect(renewed.name).toBe('Mensual · 8 sesiones');
       expect(renewed.trainerId).toBe(original.trainerId);
       expect(renewed.clientIds).toEqual(original.clientIds);
     });
 
     it('no registra un segundo plan siguiente', async () => {
       const original = await seedActiveProgram();
-      await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 });
+      await model.renewProgram(original.id, { planType: 'monthly', totalSessions: 8 });
 
       await expect(
-        model.renewProgram(original.id, { planType: 'monthly', totalSessions: 10 })
+        model.renewProgram(original.id, { planType: 'monthly', totalSessions: 8 })
       ).rejects.toThrow(NextProgramAlreadyExistsError);
     });
 
     it('lanza ProgramNotFoundError si el programa no existe', async () => {
       await expect(
-        model.renewProgram('programa_inexistente', { planType: 'monthly', totalSessions: 10 })
+        model.renewProgram('programa_inexistente', { planType: 'monthly', totalSessions: 8 })
       ).rejects.toThrow(ProgramNotFoundError);
     });
 
@@ -244,7 +244,7 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       await model.expireProgram(program.id);
 
       await expect(
-        model.renewProgram(program.id, { planType: 'monthly', totalSessions: 10 })
+        model.renewProgram(program.id, { planType: 'monthly', totalSessions: 8 })
       ).rejects.toThrow(ProgramExpiredError);
     });
   });
@@ -397,9 +397,9 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       expect(full?.usedSessions).toBe(10);
 
       // 3. Registrar el siguiente plan: queda pendiente, el actual sigue
-      const renewed = await model.renewProgram(program.id, { planType: 'monthly', totalSessions: 15 });
+      const renewed = await model.renewProgram(program.id, { planType: 'monthly', totalSessions: 16 });
       expect(renewed.usedSessions).toBe(0);
-      expect(renewed.totalSessions).toBe(15);
+      expect(renewed.totalSessions).toBe(16);
       expect(renewed.status).toBe('pending');
       expect(renewed.previousProgramId).toBe(program.id);
       await expect(model.getNextProgram('client1')).resolves.toMatchObject({ id: renewed.id });
@@ -443,7 +443,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     expect(result).toBe(true);
     expect(viewModel.error).toBeNull();
     expect(viewModel.programs).toHaveLength(1);
-    expect(viewModel.programs[0]).toMatchObject({ name: 'Bimestral · 8 sesiones', status: 'pending' });
+    expect(viewModel.programs[0]).toMatchObject({ name: 'Bimensual · 8 sesiones', status: 'pending' });
 
     // Verificar persistencia real en localStorage
     const saved = await dataService.programs.getAll();
@@ -476,7 +476,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     const original = await seedActiveProgram(({ clientIds: ['client1'] }));
     await viewModel.loadPrograms('trainer1');
 
-    const result = await viewModel.renewProgram(original.id, { planType: 'monthly', totalSessions: 20 });
+    const result = await viewModel.renewProgram(original.id, { planType: 'monthly', totalSessions: 16 });
 
     expect(result).toBe(true);
 
@@ -486,7 +486,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     // El siguiente plan está en la lista, pendiente
     const renewed = viewModel.programs.find(p => p.previousProgramId === original.id);
     expect(renewed).toBeDefined();
-    expect(renewed?.totalSessions).toBe(20);
+    expect(renewed?.totalSessions).toBe(16);
     expect(renewed?.status).toBe('pending');
 
     // Verificar en localStorage

@@ -32,9 +32,9 @@ async function fillCreateProgramForm(
   opts: {
     name?: string;
     planType?: 'monthly' | 'bimonthly' | 'quarterly' | 'custom';
-    sessions?: '8' | '12' | '16' | 'other';
+    sessions?: '8' | '12' | '16';
+    /** Solo para el plan Especial: número de sesiones escrito. */
     customSessions?: number;
-    durationDays?: number;
     description?: string;
     clientCheckboxTestId?: string;
   } = {}
@@ -44,18 +44,15 @@ async function fillCreateProgramForm(
     planType = 'monthly',
     sessions = '12',
     customSessions,
-    durationDays,
     description,
     clientCheckboxTestId,
   } = opts;
 
   await page.selectOption('[data-testid="select-plan-type"]', planType);
-  if (planType === 'custom' && durationDays) {
-    await page.fill('[data-testid="input-duration-days"]', String(durationDays));
-  }
-  await page.selectOption('[data-testid="select-sessions"]', sessions);
-  if (sessions === 'other' && customSessions) {
-    await page.fill('[data-testid="input-total-sessions"]', String(customSessions));
+  if (planType === 'custom') {
+    await page.fill('[data-testid="input-total-sessions"]', String(customSessions ?? 10));
+  } else {
+    await page.selectOption('[data-testid="select-sessions"]', sessions);
   }
   if (name) {
     await page.fill('[data-testid="input-program-name"]', name);
@@ -128,10 +125,11 @@ test.describe('Create Program - Happy Path', () => {
     await expect(page.locator('[data-testid="plan-end-preview"]')).toContainText('vencería el');
   });
 
-  test('el plan Otro pide los días de duración', async ({ page }) => {
-    await expect(page.locator('[data-testid="input-duration-days"]')).toHaveCount(0);
+  test('el plan Especial pide el número de sesiones y no los días', async ({ page }) => {
+    await expect(page.locator('[data-testid="input-total-sessions"]')).toHaveCount(0);
     await page.selectOption('[data-testid="select-plan-type"]', 'custom');
-    await expect(page.locator('[data-testid="input-duration-days"]')).toBeVisible();
+    await expect(page.locator('[data-testid="input-total-sessions"]')).toBeVisible();
+    await expect(page.locator('[data-testid="input-duration-days"]')).toHaveCount(0);
   });
 
   test('el botón Limpiar resetea los campos', async ({ page }) => {
@@ -162,7 +160,7 @@ test.describe('Create Program - Happy Path', () => {
     await page.click('[data-testid="btn-submit-program"]');
 
     await expect(page.locator('[data-testid="create-program-success"]')).toContainText(
-      'Bimestral · 8 sesiones'
+      'Bimensual · 8 sesiones'
     );
   });
 
@@ -196,14 +194,9 @@ test.describe('Create Program - Form Validation', () => {
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });
 
-  test('el botón Registrar plan está deshabilitado si Otro no tiene días', async ({ page }) => {
+  test('el botón Registrar plan está deshabilitado si el plan Especial no tiene sesiones', async ({ page }) => {
     await page.selectOption('[data-testid="select-plan-type"]', 'custom');
-    await selectFirstClient(page);
-    await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
-  });
-
-  test('el botón Registrar plan está deshabilitado si Otro no tiene sesiones', async ({ page }) => {
-    await page.selectOption('[data-testid="select-sessions"]', 'other');
+    await page.fill('[data-testid="input-total-sessions"]', '');
     await selectFirstClient(page);
     await expect(page.locator('[data-testid="btn-submit-program"]')).toBeDisabled();
   });

@@ -1,6 +1,6 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
-import { FreezePeriod, PlanType, Program } from '../types';
+import { FreezePeriod, PLAN_SESSION_OPTIONS, PlanType, Program } from '../types';
 import {
   PlanCategory,
   PlanClientRow,
@@ -18,8 +18,12 @@ import {
   InvalidSessionCountError
 } from '../types/errors';
 
-/** Opción del desplegable de sesiones: 8, 12 o 16, u "Otro" para escribir el número. */
-export type SessionsOption = '8' | '12' | '16' | 'other';
+/** Opción del desplegable de sesiones de los planes del catálogo; el Especial escribe el número. */
+export type SessionsOption = '8' | '12' | '16';
+
+function sessionsOptionOf(total: number): SessionsOption | null {
+  return (PLAN_SESSION_OPTIONS as readonly number[]).includes(total) ? (String(total) as SessionsOption) : null;
+}
 
 export interface ProgramFormData {
   name: string;
@@ -29,8 +33,6 @@ export interface ProgramFormData {
   planType: PlanType;
   sessionsOption: SessionsOption;
   totalSessions: number;
-  /** Solo para un plan "Otro". */
-  durationDays: number;
   /** Plan dúo: el cliente es el representante y entrena con un acompañante (solo mensual o trimestral). */
   isDuo: boolean;
   /** Nombre opcional del acompañante del plan dúo. */
@@ -46,7 +48,6 @@ function emptyForm(): ProgramFormData {
     planType: 'monthly',
     sessionsOption: '12',
     totalSessions: 12,
-    durationDays: 0,
     isDuo: false,
     companionName: ''
   };
@@ -172,7 +173,7 @@ export class ProgramViewModel {
     }
     this.setLoading(true);
     try {
-      const { name, description, trainerId, clientIds, planType, totalSessions, durationDays, isDuo } = this.formData;
+      const { name, description, trainerId, clientIds, planType, totalSessions, isDuo } = this.formData;
       const companionName = this.formData.companionName.trim();
       const programData = {
         name,
@@ -181,7 +182,6 @@ export class ProgramViewModel {
         clientIds,
         planType,
         totalSessions,
-        durationDays: planType === 'custom' ? durationDays : null,
         ...(isDuo && { isDuo: true }),
         ...(isDuo && companionName && { companionName })
       };
@@ -416,7 +416,12 @@ export class ProgramViewModel {
 
   setFormPlanType(planType: PlanType) {
     this.formData.planType = planType;
-    // Bimestral y "Otro" no admiten dúo
+    // El catálogo solo se vende con 8, 12 o 16: si el Especial tenía otro número, vuelve a 12
+    if (planType !== 'custom') {
+      const option = sessionsOptionOf(this.formData.totalSessions) ?? '12';
+      this.setFormSessionsOption(option);
+    }
+    // Bimensual y Especial no admiten dúo
     if (!DUO_PLAN_TYPES.includes(planType)) {
       this.setFormIsDuo(false);
     }
@@ -434,16 +439,13 @@ export class ProgramViewModel {
     this.formData.companionName = companionName;
   }
 
-  /** 8, 12 o 16 fijan las sesiones; "Otro" deja el número para escribirlo. */
+  /** 8, 12 o 16 sesiones en los planes del catálogo. */
   setFormSessionsOption(option: SessionsOption) {
     this.formData.sessionsOption = option;
-    this.formData.totalSessions = option === 'other' ? 0 : Number(option);
+    this.formData.totalSessions = Number(option);
   }
 
-  setFormDurationDays(days: number) {
-    this.formData.durationDays = days;
-  }
-
+  /** Número de sesiones escrito en el plan Especial. */
   setFormTotalSessions(sessions: number) {
     this.formData.totalSessions = sessions;
   }
@@ -503,7 +505,7 @@ export class ProgramViewModel {
 
   // Computed values
   get canCreateProgram(): boolean {
-    const { trainerId, clientIds, totalSessions, planType, durationDays, isDuo } = this.formData;
+    const { trainerId, clientIds, totalSessions, planType, isDuo } = this.formData;
     return (
       !!trainerId.trim() &&
       clientIds.length > 0 &&
@@ -511,14 +513,14 @@ export class ProgramViewModel {
       (!isDuo || clientIds.length === 1) &&
       Number.isInteger(totalSessions) &&
       totalSessions > 0 &&
-      (planType !== 'custom' || (Number.isInteger(durationDays) && durationDays > 0))
+      (planType === 'custom' || sessionsOptionOf(totalSessions) !== null)
     );
   }
 
   /** Nombre que se usa si el entrenador no escribe uno. */
   get suggestedName(): string {
-    const { planType, totalSessions, durationDays, isDuo } = this.formData;
-    return defaultPlanName(planType, totalSessions, planType === 'custom' ? durationDays : null, isDuo);
+    const { planType, totalSessions, isDuo } = this.formData;
+    return defaultPlanName(planType, totalSessions, isDuo);
   }
 
   /** Los seis planes con sus clientes en el alcance elegido (en curso o historial). */
@@ -543,9 +545,8 @@ export class ProgramViewModel {
   }
 
   /** Fin del plan si la primera sesión fuera hoy (vista previa). */
-  get endDatePreview(): Date | null {
-    const { planType, durationDays } = this.formData;
-    return this.model.computeEndDate(new Date(), planType, planType === 'custom' ? durationDays : null);
+  get endDatePreview(): Date {
+    return this.model.computeEndDate(new Date(), this.formData.planType);
   }
 
   get activeProgramPendingSessions(): number | null {
