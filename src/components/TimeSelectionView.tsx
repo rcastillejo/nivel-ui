@@ -77,6 +77,8 @@ export interface TimeSelectionViewProps {
   showProgramInfo?: boolean;
   /** Zonas que se ofrecen; un cliente con plan dúo solo puede reservar en el gym. */
   zones?: readonly ZoneType[];
+  /** Mientras cargan las horas no se dice que el día no tiene horas. */
+  isLoadingSlots?: boolean;
 }
 
 const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
@@ -99,7 +101,8 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
   confirmLabel = 'Confirmar Reserva',
   submittingLabel = 'Confirmando...',
   showProgramInfo = true,
-  zones = ALL_ZONES
+  zones = ALL_ZONES,
+  isLoadingSlots = false,
 }) => {
   const offersGabinete = zones.includes('gabinete');
 
@@ -144,6 +147,17 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
           {title}
         </h2>
       </div>
+
+      {!isLoadingSlots && !trainers.some(trainer => (slotsByTrainer[trainer.id] ?? []).length > 0) && (
+        <p
+          role="status"
+          data-testid="no-slots-message"
+          className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-700"
+        >
+          <span className="block font-semibold text-gray-900">No hay horas disponibles este día.</span>
+          Puede que el gimnasio esté cerrado o que los entrenadores aún no marquen su disponibilidad. Elige otro día en el calendario.
+        </p>
+      )}
 
       <div className="space-y-6">
         {trainers.map((trainer) => {
