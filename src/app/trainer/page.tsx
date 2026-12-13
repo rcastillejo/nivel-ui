@@ -38,7 +38,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
           actions={
             <>
               {authVM.currentUser && (
-                <span className="text-sm text-gray-500 max-w-full truncate" title={authVM.currentUser.email}>
+                <span className="basis-full text-sm text-gray-500 truncate sm:text-right" title={authVM.currentUser.email}>
                   {authVM.currentUser.email}
                 </span>
               )}

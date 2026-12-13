@@ -5,6 +5,12 @@ import { observer } from 'mobx-react-lite';
 import { useNotificationsViewModel } from '@/core/providers/ViewModelProvider';
 
 /**
+ * Ayuda, error o estado de los avisos: ocupa su propia fila debajo de los botones de la cuenta,
+ * para que «Cerrar sesión» no cambie de lugar cuando aparece el texto.
+ */
+const NOTE_CLASS = 'basis-full order-last text-xs sm:text-right';
+
+/**
  * Botón de la cabecera para activar o apagar los avisos en este celular.
  * En iPhone con la app abierta en Safari explica cómo agregarla a la pantalla de inicio.
  */
@@ -20,7 +26,7 @@ export const NotificationsToggle = observer(function NotificationsToggle() {
 
   if (vm.status === 'blocked' || vm.status === 'unsupported') {
     return (
-      <p data-testid="notifications-status" className="text-xs text-gray-500 max-w-xs sm:text-right">
+      <p data-testid="notifications-status" className={`${NOTE_CLASS} text-gray-500`}>
         {vm.status === 'blocked'
           ? 'Avisos bloqueados: actívalos en los ajustes del navegador'
           : 'Este navegador no recibe avisos'}
@@ -36,7 +42,7 @@ export const NotificationsToggle = observer(function NotificationsToggle() {
   };
 
   return (
-    <div className="flex flex-col items-start sm:items-end gap-1 max-w-xs">
+    <>
       <button
         type="button"
         onClick={onClick}
@@ -52,16 +58,16 @@ export const NotificationsToggle = observer(function NotificationsToggle() {
         {isOn ? 'Avisos activados' : 'Activar avisos'}
       </button>
       {showInstallHelp && vm.status === 'needs-install' && (
-        <p data-testid="notifications-install-help" className="text-xs text-gray-600 sm:text-right">
+        <p data-testid="notifications-install-help" className={`${NOTE_CLASS} text-gray-600`}>
           Para recibir avisos en iPhone, toca Compartir y luego Agregar a inicio. Abre Nivel desde ese ícono y
           vuelve a tocar Activar avisos.
         </p>
       )}
       {vm.error && (
-        <p role="alert" className="text-xs text-red-700 sm:text-right">
+        <p role="alert" className={`${NOTE_CLASS} text-red-700`}>
           {vm.error}
         </p>
       )}
-    </div>
+    </>
   );
 });
