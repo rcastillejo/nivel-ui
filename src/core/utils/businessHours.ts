@@ -141,3 +141,15 @@ export function normalizeWeeklyHours(hours: WeeklyBusinessHours): WeeklyBusiness
         : { weekday: day.weekday, isOpen: false, opensAt: null, lastStartAt: null },
     );
 }
+
+/**
+ * Filtro de días del calendario para un horario: sin horario cargado no bloquea ninguno
+ * (el servidor rechaza igual un día cerrado). La fecha se lee con su día local, como la muestra el calendario.
+ */
+export function openDateFilter(schedule: BusinessHoursSchedule | null): (date: Date) => boolean {
+  if (!schedule) return () => true;
+  return (date: Date) => {
+    const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return isOpenDay(hoursOn(schedule, day), day);
+  };
+}

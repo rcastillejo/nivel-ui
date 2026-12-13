@@ -84,3 +84,21 @@ export function nextLimaSunday(now: Date = new Date()): LimaDate {
   const isoDate = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   return { isoDate, year, monthIndex, day };
 }
+
+/**
+ * Primer lunes desde hoy + `days` (hora de Lima). Sirve para programar un horario
+ * lejano que no choque con las reservas de las otras pruebas, dentro de los 2 meses del calendario.
+ */
+export function limaMondayAfterDays(days: number, now: Date = new Date()): LimaDate {
+  const today = limaParts(now);
+  const candidate = new Date(Date.UTC(today.year, today.month - 1, today.day + days));
+  while (candidate.getUTCDay() !== 1) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
+
+  const year = candidate.getUTCFullYear();
+  const monthIndex = candidate.getUTCMonth();
+  const day = candidate.getUTCDate();
+  const isoDate = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { isoDate, year, monthIndex, day };
+}
