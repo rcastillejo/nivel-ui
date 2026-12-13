@@ -280,3 +280,11 @@ export class GymSettingsSaveError extends Error {
     this.name = 'GymSettingsSaveError';
   }
 }
+
+/** No se pudo activar o apagar los avisos push en este celular. */
+export class PushSubscriptionError extends Error {
+  constructor(message = 'No se pudieron activar los avisos en este celular') {
+    super(message);
+    this.name = 'PushSubscriptionError';
+  }
+}

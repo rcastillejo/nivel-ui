@@ -41,5 +41,7 @@ export function buildContentSecurityPolicy({ supabaseUrl, isProduction }: CspOpt
       ...vercelLive,
     ]),
     withHosts("frame-src 'self'", vercelLive),
+    "worker-src 'self'",
+    "manifest-src 'self'",
   ].join('; ');
 }

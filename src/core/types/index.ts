@@ -277,3 +277,17 @@ export interface BookingDto {
   programId: string | null;
   isDuo?: boolean;
 }
+
+/** Suscripción push de un celular: dónde enviar y con qué claves cifrar (PRD avisos-reservas). */
+export interface DevicePushSubscription {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent: string | null;
+}
+
+/**
+ * Estado de los avisos en este celular: oculto (la app no tiene clave de avisos), falta instalar
+ * (iPhone abierto en Safari), sin soporte, bloqueado (permiso negado), apagado o activado.
+ */
+export type PushStatus = 'hidden' | 'needs-install' | 'unsupported' | 'blocked' | 'off' | 'on';

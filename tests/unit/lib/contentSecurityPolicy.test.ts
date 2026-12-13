@@ -45,4 +45,10 @@ describe('buildContentSecurityPolicy', () => {
     expect(directive(csp, 'script-src')).toContain('https://vercel.live');
     expect(directive(csp, 'connect-src')).toContain('https://*.vercel.live');
   });
+
+  it('deja registrar el service worker y leer el manifest solo desde la app', () => {
+    const csp = buildContentSecurityPolicy({ supabaseUrl: 'https://abcd.supabase.co', isProduction: true });
+    expect(directive(csp, 'worker-src')).toBe("worker-src 'self'");
+    expect(directive(csp, 'manifest-src')).toBe("manifest-src 'self'");
+  });
 });

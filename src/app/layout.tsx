@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
@@ -11,6 +11,15 @@ import { LocalStorageFallbackBanner } from "@/components/LocalStorageFallbackBan
 export const metadata: Metadata = {
   title: "Nivel Gym - Sistema de Reservas",
   description: "Sistema de reservas para Nivel Gym",
+  appleWebApp: {
+    capable: true,
+    title: "Nivel",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2563eb",
 };
 
 export default function RootLayout({
