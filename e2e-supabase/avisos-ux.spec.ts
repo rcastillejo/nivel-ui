@@ -103,34 +103,30 @@ async function checkHeader(page: Page): Promise<string[]> {
       if (button) {
         const r = button.getBoundingClientRect();
         if (r.height < minTarget || r.width < minTarget) problems.push(`botón de avisos pequeño (${r.width}x${r.height})`);
-        // En el teléfono el encabezado se alinea a la izquierda: el botón no salta a la derecha
-        const help = document.querySelector(
-          '[data-testid="notifications-install-help"], [data-testid="page-header"] [role="alert"]',
-        );
-        if (help && vw < smBreakpoint) {
-          const h = help.getBoundingClientRect();
-          if (Math.abs(r.left - h.left) > 1) {
-            problems.push(`en el teléfono el botón (${r.left}) no empieza donde su texto (${h.left})`);
-          }
-        }
       }
-      // Los botones de la cuenta quedan en una sola fila; la ayuda o el error van debajo de todos
+      // Los botones de la cuenta quedan en una sola fila; la ayuda, el error o el estado van debajo de todos
       const signOut = header
         ? Array.from(header.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cerrar sesión')
         : undefined;
-      const anchor = button ?? document.querySelector('[data-testid="notifications-status"]');
-      if (signOut && anchor) {
-        const a = anchor.getBoundingClientRect();
+      const note = document.querySelector(
+        '[data-testid="notifications-install-help"], [data-testid="page-header"] [role="alert"], [data-testid="notifications-status"]',
+      );
+      if (signOut && button) {
+        const a = button.getBoundingClientRect();
         const s = signOut.getBoundingClientRect();
         if (Math.abs(a.top + a.height / 2 - (s.top + s.height / 2)) > 2) {
           problems.push(`"Cerrar sesión" no queda en la fila del botón de avisos (${a.top} vs ${s.top})`);
         }
-        const note = document.querySelector(
-          '[data-testid="notifications-install-help"], [data-testid="page-header"] [role="alert"]',
-        );
-        if (note && note.getBoundingClientRect().top < s.bottom - 0.5) {
-          problems.push('la ayuda o el error de avisos no va debajo de los botones');
-        }
+      }
+      if (signOut && note && note.getBoundingClientRect().top < signOut.getBoundingClientRect().bottom - 0.5) {
+        problems.push('la ayuda, el error o el estado de avisos no va debajo de los botones');
+      }
+      // En el teléfono el encabezado se alinea a la izquierda: el texto empieza en el borde del título
+      const title = header?.querySelector('h1');
+      if (note && title && vw < smBreakpoint) {
+        const n = note.getBoundingClientRect().left;
+        const t = title.getBoundingClientRect().left;
+        if (Math.abs(n - t) > 1) problems.push(`en el teléfono el texto de avisos (${n}) no empieza donde el título (${t})`);
       }
       return problems;
     },
