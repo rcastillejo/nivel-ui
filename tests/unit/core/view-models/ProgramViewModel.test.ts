@@ -45,7 +45,6 @@ const EMPTY_FORM = {
   planType: 'monthly',
   sessionsOption: '12',
   totalSessions: 12,
-  durationDays: 0,
   isDuo: false,
   companionName: ''
 };
@@ -90,24 +89,34 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormPlanType('quarterly');
       expect(programViewModel.formData.planType).toBe('quarterly');
 
-      programViewModel.setFormDurationDays(45);
-      expect(programViewModel.formData.durationDays).toBe(45);
-
       programViewModel.setFormTotalSessions(20);
       expect(programViewModel.formData.totalSessions).toBe(20);
     });
 
-    it('el desplegable de sesiones fija 8, 12 o 16; "Otro" deja escribir el número', () => {
+    it('el desplegable de sesiones fija 8, 12 o 16', () => {
       programViewModel.setFormSessionsOption('16');
       expect(programViewModel.formData.sessionsOption).toBe('16');
       expect(programViewModel.formData.totalSessions).toBe(16);
+    });
 
-      programViewModel.setFormSessionsOption('other');
-      expect(programViewModel.formData.sessionsOption).toBe('other');
-      expect(programViewModel.formData.totalSessions).toBe(0);
-
+    it('al volver del plan Especial a uno del catálogo con sesiones fuera de 8, 12 o 16, vuelve a 12', () => {
+      programViewModel.setFormPlanType('custom');
       programViewModel.setFormTotalSessions(20);
-      expect(programViewModel.formData.totalSessions).toBe(20);
+
+      programViewModel.setFormPlanType('monthly');
+
+      expect(programViewModel.formData.sessionsOption).toBe('12');
+      expect(programViewModel.formData.totalSessions).toBe(12);
+    });
+
+    it('al volver del plan Especial con 8, 12 o 16 sesiones las conserva en el desplegable', () => {
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormTotalSessions(16);
+
+      programViewModel.setFormPlanType('quarterly');
+
+      expect(programViewModel.formData.sessionsOption).toBe('16');
+      expect(programViewModel.formData.totalSessions).toBe(16);
     });
 
     it('should reset form to initial state', () => {
@@ -116,8 +125,6 @@ describe('ProgramViewModel', () => {
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
       programViewModel.setFormPlanType('custom');
-      programViewModel.setFormDurationDays(30);
-      programViewModel.setFormSessionsOption('other');
       programViewModel.setFormTotalSessions(10);
 
       programViewModel.resetForm();
@@ -141,10 +148,11 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.canCreateProgram).toBe(false);
     });
 
-    it('no se puede registrar con "Otro" en sesiones sin escribir el número', () => {
+    it('el plan Especial se registra con el número de sesiones escrito, sin pedir días', () => {
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormSessionsOption('other');
+      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormTotalSessions(0);
 
       expect(programViewModel.canCreateProgram).toBe(false);
 
@@ -152,15 +160,12 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.canCreateProgram).toBe(true);
     });
 
-    it('un plan "Otro" necesita los días de duración', () => {
+    it('un plan del catálogo no se registra con sesiones fuera de 8, 12 o 16', () => {
       programViewModel.setFormTrainerId('trainer1');
       programViewModel.setFormClientIds(['client1']);
-      programViewModel.setFormPlanType('custom');
+      programViewModel.setFormTotalSessions(10);
 
       expect(programViewModel.canCreateProgram).toBe(false);
-
-      programViewModel.setFormDurationDays(30);
-      expect(programViewModel.canCreateProgram).toBe(true);
     });
 
     it('sugiere el nombre del plan según los desplegables', () => {
@@ -168,11 +173,11 @@ describe('ProgramViewModel', () => {
 
       programViewModel.setFormPlanType('bimonthly');
       programViewModel.setFormSessionsOption('8');
-      expect(programViewModel.suggestedName).toBe('Bimestral · 8 sesiones');
+      expect(programViewModel.suggestedName).toBe('Bimensual · 8 sesiones');
 
       programViewModel.setFormPlanType('custom');
-      programViewModel.setFormDurationDays(45);
-      expect(programViewModel.suggestedName).toBe('Otro (45 días) · 8 sesiones');
+      programViewModel.setFormTotalSessions(10);
+      expect(programViewModel.suggestedName).toBe('Especial · 10 sesiones');
     });
 
     it('la vista previa del fin supone que la primera sesión es hoy', () => {
@@ -180,12 +185,11 @@ describe('ProgramViewModel', () => {
       mockProgramModel.computeEndDate.mockReturnValue(preview);
 
       expect(programViewModel.endDatePreview).toBe(preview);
-      expect(mockProgramModel.computeEndDate).toHaveBeenCalledWith(expect.any(Date), 'monthly', null);
+      expect(mockProgramModel.computeEndDate).toHaveBeenCalledWith(expect.any(Date), 'monthly');
 
       programViewModel.setFormPlanType('custom');
-      programViewModel.setFormDurationDays(30);
       void programViewModel.endDatePreview;
-      expect(mockProgramModel.computeEndDate).toHaveBeenLastCalledWith(expect.any(Date), 'custom', 30);
+      expect(mockProgramModel.computeEndDate).toHaveBeenLastCalledWith(expect.any(Date), 'custom');
     });
 
     it('should calculate activeProgramPendingSessions correctly', () => {
@@ -314,8 +318,7 @@ describe('ProgramViewModel', () => {
         trainerId: 'trainer1',
         clientIds: ['client1'],
         planType: 'monthly',
-        totalSessions: 12,
-        durationDays: null
+        totalSessions: 12
       });
       expect(programViewModel.programs).toContainEqual(newProgram);
       expect(programViewModel.error).toBeNull();
@@ -324,18 +327,16 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.formData).toEqual(EMPTY_FORM);
     });
 
-    it('envía los días solo cuando el plan es "Otro"', async () => {
+    it('registra un plan Especial con las sesiones escritas', async () => {
       fillForm();
       programViewModel.setFormPlanType('custom');
-      programViewModel.setFormDurationDays(45);
-      programViewModel.setFormSessionsOption('other');
       programViewModel.setFormTotalSessions(10);
       mockProgramModel.createProgram.mockResolvedValue(newProgram);
 
       await programViewModel.createProgram();
 
       expect(mockProgramModel.createProgram).toHaveBeenCalledWith(
-        expect.objectContaining({ planType: 'custom', durationDays: 45, totalSessions: 10 })
+        expect.objectContaining({ planType: 'custom', totalSessions: 10 })
       );
     });
 
@@ -388,7 +389,7 @@ describe('ProgramViewModel', () => {
     const next: Program = {
       ...current,
       id: 'program2',
-      name: 'Bimestral · 16 sesiones',
+      name: 'Bimensual · 16 sesiones',
       startDate: null,
       endDate: null,
       totalSessions: 16,
@@ -832,7 +833,7 @@ describe('ProgramViewModel', () => {
         clientIds: ['client1'],
         startDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
         endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        totalSessions: 10,
+        totalSessions: 12,
         usedSessions: 0,
         status: 'active'
       };
@@ -933,7 +934,7 @@ describe('ProgramViewModel: plan dúo en el formulario (hito 5)', () => {
     expect(vm.canBeDuo).toBe(false);
   });
 
-  it('cambiar a Bimestral u Otro quita el dúo y el acompañante', () => {
+  it('cambiar a Bimensual o Especial quita el dúo y el acompañante', () => {
     fillDuo();
     vm.setFormCompanionName('Ana');
 
@@ -991,7 +992,6 @@ describe('ProgramViewModel: plan dúo en el formulario (hito 5)', () => {
       clientIds: ['client1'],
       planType: 'monthly',
       totalSessions: 12,
-      durationDays: null,
       isDuo: true,
       companionName: 'Ana Pérez'
     });

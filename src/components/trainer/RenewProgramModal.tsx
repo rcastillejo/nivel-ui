@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
-import { PLAN_CATALOG, PlanType, Program } from '@/core/types';
+import { PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, SPECIAL_PLAN } from '@/core/types';
 import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
 
 interface RenewProgramModalProps {
@@ -20,18 +20,22 @@ const PLAN_OPTIONS: { value: PlanType; label: string }[] = [
   { value: 'monthly', label: PLAN_CATALOG.monthly.label },
   { value: 'bimonthly', label: PLAN_CATALOG.bimonthly.label },
   { value: 'quarterly', label: PLAN_CATALOG.quarterly.label },
-  { value: 'custom', label: 'Otro' }
+  { value: 'custom', label: SPECIAL_PLAN.label }
 ];
 
 const SESSION_OPTIONS: { value: SessionsOption; label: string }[] = [
   { value: '8', label: '8 sesiones' },
   { value: '12', label: '12 sesiones' },
-  { value: '16', label: '16 sesiones' },
-  { value: 'other', label: 'Otro' }
+  { value: '16', label: '16 sesiones' }
 ];
 
-function sessionsOptionFor(total: number): SessionsOption {
-  return ['8', '12', '16'].includes(String(total)) ? (String(total) as SessionsOption) : 'other';
+function isCatalogSessions(total: number): boolean {
+  return (PLAN_SESSION_OPTIONS as readonly number[]).includes(total);
+}
+
+/** Plan que se propone: el mismo; un programa anterior al catálogo se renueva como Especial. */
+function initialPlanType(program: Program): PlanType {
+  return program.planType ?? 'custom';
 }
 
 /** Registra el siguiente plan del cliente; queda pendiente y empieza cuando termine el actual. */
@@ -42,26 +46,27 @@ const RenewProgramModal = observer(function RenewProgramModal({
 }: RenewProgramModalProps) {
   const programVM = useProgramViewModel();
   const clientVM = useClientViewModel();
-  const [planType, setPlanType] = useState<PlanType>(program.planType ?? 'monthly');
-  const [sessionsOption, setSessionsOption] = useState<SessionsOption>(sessionsOptionFor(program.totalSessions));
-  const [customSessions, setCustomSessions] = useState(program.totalSessions);
-  const [durationDays, setDurationDays] = useState(
-    program.planType === 'custom' ? program.durationDays ?? 0 : 0
+  const [planType, setPlanType] = useState<PlanType>(initialPlanType(program));
+  const [sessionsOption, setSessionsOption] = useState<SessionsOption>(
+    isCatalogSessions(program.totalSessions) ? (String(program.totalSessions) as SessionsOption) : '12'
   );
+  const [customSessions, setCustomSessions] = useState(program.totalSessions);
 
   const clientNames = clientVM.getClientNames(program.clientIds);
   const isCustomPlan = planType === 'custom';
-  const totalSessions = sessionsOption === 'other' ? customSessions : parseInt(sessionsOption, 10);
-  const isValid =
-    Number.isInteger(totalSessions) && totalSessions > 0 &&
-    (!isCustomPlan || (Number.isInteger(durationDays) && durationDays > 0));
+  const totalSessions = isCustomPlan ? customSessions : parseInt(sessionsOption, 10);
+  const isValid = Number.isInteger(totalSessions) && totalSessions > 0;
+
+  const handlePlanTypeChange = (next: PlanType) => {
+    // Al pasar del Especial al catálogo se conservan 8, 12 o 16 sesiones; otro número vuelve a 12
+    if (next !== 'custom' && isCustomPlan) {
+      setSessionsOption(isCatalogSessions(customSessions) ? (String(customSessions) as SessionsOption) : '12');
+    }
+    setPlanType(next);
+  };
 
   const handleRenew = async () => {
-    const success = await programVM.renewProgram(program.id, {
-      planType,
-      totalSessions,
-      durationDays: isCustomPlan ? durationDays : null
-    });
+    const success = await programVM.renewProgram(program.id, { planType, totalSessions });
     if (success) {
       onSuccess();
     }
@@ -103,7 +108,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
               id="renew-select-plan-type"
               data-testid="renew-select-plan-type"
               value={planType}
-              onChange={e => setPlanType(e.target.value as PlanType)}
+              onChange={e => handlePlanTypeChange(e.target.value as PlanType)}
               className={inputClass}
             >
               {PLAN_OPTIONS.map(o => (
@@ -112,40 +117,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
             </select>
           </div>
 
-          {isCustomPlan && (
-            <div>
-              <label htmlFor="renew-input-duration-days" className="block text-sm font-medium text-gray-700 mb-1">
-                Duración en días
-              </label>
-              <input
-                id="renew-input-duration-days"
-                data-testid="renew-input-duration-days"
-                type="number"
-                min={1}
-                value={durationDays || ''}
-                onChange={e => setDurationDays(parseInt(e.target.value, 10) || 0)}
-                placeholder="Ej. 45"
-                className={inputClass}
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="renew-select-sessions" className="block text-sm font-medium text-gray-700 mb-1">Sesiones</label>
-            <select
-              id="renew-select-sessions"
-              data-testid="renew-select-sessions"
-              value={sessionsOption}
-              onChange={e => setSessionsOption(e.target.value as SessionsOption)}
-              className={inputClass}
-            >
-              {SESSION_OPTIONS.map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          </div>
-
-          {sessionsOption === 'other' && (
+          {isCustomPlan ? (
             <div>
               <label htmlFor="renew-input-total-sessions" className="block text-sm font-medium text-gray-700 mb-1">
                 Número de sesiones
@@ -159,6 +131,21 @@ const RenewProgramModal = observer(function RenewProgramModal({
                 onChange={e => setCustomSessions(parseInt(e.target.value, 10) || 0)}
                 className={inputClass}
               />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="renew-select-sessions" className="block text-sm font-medium text-gray-700 mb-1">Sesiones</label>
+              <select
+                id="renew-select-sessions"
+                data-testid="renew-select-sessions"
+                value={sessionsOption}
+                onChange={e => setSessionsOption(e.target.value as SessionsOption)}
+                className={inputClass}
+              >
+                {SESSION_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
             </div>
           )}
         </div>

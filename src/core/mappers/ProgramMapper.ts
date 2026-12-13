@@ -32,7 +32,7 @@ export class ProgramMapper {
     };
   }
 
-  // Sin datos de catálogo se escribe como "Otro" con fechas fijas: los mismos valores
+  // Sin datos de catálogo se escribe como Especial con fechas fijas: los mismos valores
   // por defecto que la migración 20261212000000 da a los programas anteriores.
   static toInsert(program: Omit<Program, 'id'>): ProgramInsert {
     return {

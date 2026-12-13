@@ -140,11 +140,11 @@ describe('ClientProgramView: siguiente plan (hito 3)', () => {
   }
 
   it('con un plan siguiente registrado lo muestra bajo el plan actual', () => {
-    withNext(makeProgram({ id: 'next', name: 'Bimestral · 16 sesiones' }));
+    withNext(makeProgram({ id: 'next', name: 'Bimensual · 16 sesiones' }));
 
     render(<ClientProgramView />);
 
-    expect(screen.getByTestId('client-next-program')).toHaveTextContent('Siguiente plan: Bimestral · 16 sesiones');
+    expect(screen.getByTestId('client-next-program')).toHaveTextContent('Siguiente plan: Bimensual · 16 sesiones');
     expect(screen.getByTestId('client-next-program')).toHaveTextContent('empieza cuando termine el actual');
   });
 

@@ -114,17 +114,32 @@ export interface TimeSlotWithCapacity {
   bookings: Booking[];
 }
 
-/** Planes que vende el gimnasio. "custom" es "Otro": duración en días, o fechas fijas (programas anteriores). */
+/**
+ * Planes que vende el gimnasio. "custom" es el plan Especial: personal, con las sesiones que
+ * fija el entrenador y 30 días (o fechas fijas, en los programas anteriores al catálogo).
+ */
 export type PlanType = 'monthly' | 'bimonthly' | 'quarterly' | 'custom';
 
 export type ProgramStatus = 'pending' | 'active' | 'frozen' | 'inactive' | 'expired';
 
-/** Duración en meses calendario y días de congelamiento permitidos de cada plan del catálogo. */
+/**
+ * Planes del catálogo: duran bloques de 30 días por mes (30, 60 y 90) contando el día de inicio,
+ * con sus días de congelamiento permitidos.
+ */
 export const PLAN_CATALOG: Record<Exclude<PlanType, 'custom'>, { label: string; months: number; freezeDays: number }> = {
   monthly: { label: 'Mensual', months: 1, freezeDays: 7 },
-  bimonthly: { label: 'Bimestral', months: 2, freezeDays: 10 },
+  bimonthly: { label: 'Bimensual', months: 2, freezeDays: 10 },
   quarterly: { label: 'Trimestral', months: 3, freezeDays: 14 },
 };
+
+/** Días que dura cada mes de un plan del catálogo (Mensual 30, Bimensual 60, Trimestral 90). */
+export const PLAN_DAYS_PER_MONTH = 30;
+
+/** Plan Especial ("custom"): dura 30 días y se congela como el mensual (supuesto hasta que el gimnasio confirme). */
+export const SPECIAL_PLAN = { label: 'Especial', days: 30, freezeDays: 7 } as const;
+
+/** Sesiones con que se venden los planes del catálogo y los dúo; el Especial admite cualquier número. */
+export const PLAN_SESSION_OPTIONS = [8, 12, 16] as const;
 
 /** Periodo congelado de un plan, con días 'yyyy-MM-dd' (Lima) inclusivos. */
 export interface FreezePeriod {

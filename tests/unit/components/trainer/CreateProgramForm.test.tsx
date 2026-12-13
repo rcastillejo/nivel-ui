@@ -30,7 +30,6 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
       planType: 'monthly',
       sessionsOption: '12',
       totalSessions: 12,
-      durationDays: 0,
       isDuo: false,
       companionName: '',
     },
@@ -48,7 +47,6 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     setFormClientIds: vi.fn(),
     setFormPlanType: vi.fn(),
     setFormSessionsOption: vi.fn(),
-    setFormDurationDays: vi.fn(),
     setFormTotalSessions: vi.fn(),
     setFormIsDuo: vi.fn(),
     setFormCompanionName: vi.fn(),
@@ -175,20 +173,21 @@ describe('CreateProgramForm', () => {
       return programVM;
     }
 
-    it('ofrece Mensual, Bimestral, Trimestral u Otro', () => {
+    it('ofrece Mensual, Bimensual, Trimestral o Especial', () => {
       renderForm();
       const options = Array.from(
         (screen.getByTestId('select-plan-type') as HTMLSelectElement).options
       ).map(o => o.textContent);
-      expect(options).toEqual(['Mensual', 'Bimestral', 'Trimestral', 'Otro']);
+      expect(options).toEqual(['Mensual', 'Bimensual', 'Trimestral', 'Especial']);
     });
 
-    it('ofrece 8, 12 o 16 sesiones u Otro', () => {
+    it('los planes del catálogo ofrecen solo 8, 12 o 16 sesiones', () => {
       renderForm();
       const options = Array.from(
         (screen.getByTestId('select-sessions') as HTMLSelectElement).options
       ).map(o => o.textContent);
-      expect(options).toEqual(['8 sesiones', '12 sesiones', '16 sesiones', 'Otro']);
+      expect(options).toEqual(['8 sesiones', '12 sesiones', '16 sesiones']);
+      expect(screen.queryByTestId('input-total-sessions')).toBeNull();
     });
 
     it('no pide fechas: el plan empieza con la primera sesión reservada', () => {
@@ -216,35 +215,26 @@ describe('CreateProgramForm', () => {
       expect(programVM.setFormSessionsOption).toHaveBeenCalledWith('16');
     });
 
-    it('pide los días solo para un plan "Otro"', () => {
-      renderForm();
+    it('no pide días de duración: todos los planes tienen su duración fija', () => {
+      renderForm({
+        formData: {
+          name: '', description: '', trainerId: '', clientIds: [],
+          planType: 'custom', sessionsOption: '12', totalSessions: 12,
+        },
+      } as never);
       expect(screen.queryByTestId('input-duration-days')).toBeNull();
     });
 
-    it('con plan "Otro" se escriben los días de duración', async () => {
+    it('con el plan Especial se escribe el número de sesiones en lugar del desplegable', async () => {
       const programVM = renderForm({
         formData: {
           name: '', description: '', trainerId: '', clientIds: [],
-          planType: 'custom', sessionsOption: '12', totalSessions: 12, durationDays: 0,
+          planType: 'custom', sessionsOption: '12', totalSessions: 0,
         },
       } as never);
       const user = userEvent.setup();
 
-      await user.type(screen.getByTestId('input-duration-days'), '4');
-
-      expect(programVM.setFormDurationDays).toHaveBeenCalledWith(4);
-    });
-
-    it('con "Otro" en sesiones se escribe el número de sesiones', async () => {
-      const programVM = renderForm({
-        formData: {
-          name: '', description: '', trainerId: '', clientIds: [],
-          planType: 'monthly', sessionsOption: 'other', totalSessions: 0, durationDays: 0,
-        },
-      } as never);
-      const user = userEvent.setup();
-
-      expect(screen.getByTestId('input-total-sessions')).toBeInTheDocument();
+      expect(screen.queryByTestId('select-sessions')).toBeNull();
       await user.type(screen.getByTestId('input-total-sessions'), '9');
 
       expect(programVM.setFormTotalSessions).toHaveBeenCalledWith(9);
@@ -259,7 +249,7 @@ describe('CreateProgramForm', () => {
     const duoForm = (extra: Record<string, unknown> = {}) => ({
       formData: {
         name: '', description: '', trainerId: '', clientIds: [],
-        planType: 'monthly', sessionsOption: '12', totalSessions: 12, durationDays: 0,
+        planType: 'monthly', sessionsOption: '12', totalSessions: 12,
         isDuo: true, companionName: '', ...extra,
       },
     }) as never;
@@ -285,7 +275,7 @@ describe('CreateProgramForm', () => {
       expect(programVM.setFormIsDuo).toHaveBeenCalledWith(true);
     });
 
-    it('la casilla dúo queda deshabilitada con Bimestral u Otro', () => {
+    it('la casilla dúo queda deshabilitada con Bimensual o Especial', () => {
       renderForm({ canBeDuo: false } as never);
       expect(screen.getByTestId('checkbox-duo')).toBeDisabled();
     });

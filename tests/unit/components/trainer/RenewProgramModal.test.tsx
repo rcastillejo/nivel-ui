@@ -63,12 +63,44 @@ describe('RenewProgramModal: registrar el siguiente plan por catálogo (hito 3)'
     expect(screen.getByTestId('renew-select-sessions')).toHaveValue('16');
   });
 
-  it('con sesiones fuera del catálogo propone "Otro" con su número', () => {
+  it('ofrece Mensual, Bimensual, Trimestral o Especial; el catálogo solo con 8, 12 o 16 sesiones', () => {
     mockVMs();
-    render(<RenewProgramModal program={makeProgram({ totalSessions: 10 })} onClose={vi.fn()} onSuccess={vi.fn()} />);
+    render(<RenewProgramModal program={makeProgram()} onClose={vi.fn()} onSuccess={vi.fn()} />);
 
-    expect(screen.getByTestId('renew-select-sessions')).toHaveValue('other');
+    const plans = Array.from((screen.getByTestId('renew-select-plan-type') as HTMLSelectElement).options).map(o => o.textContent);
+    const sessions = Array.from((screen.getByTestId('renew-select-sessions') as HTMLSelectElement).options).map(o => o.textContent);
+    expect(plans).toEqual(['Mensual', 'Bimensual', 'Trimestral', 'Especial']);
+    expect(sessions).toEqual(['8 sesiones', '12 sesiones', '16 sesiones']);
+    expect(screen.queryByTestId('renew-input-duration-days')).toBeNull();
+  });
+
+  it('un plan Especial propone Especial con su número de sesiones', () => {
+    mockVMs();
+    render(<RenewProgramModal program={makeProgram({ planType: 'custom', totalSessions: 10 })} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    expect(screen.getByTestId('renew-select-plan-type')).toHaveValue('custom');
+    expect(screen.queryByTestId('renew-select-sessions')).toBeNull();
     expect(screen.getByTestId('renew-input-total-sessions')).toHaveValue(10);
+  });
+
+  it('un programa anterior al catálogo se renueva como Especial con sus sesiones', () => {
+    mockVMs();
+    render(<RenewProgramModal program={makeProgram({ planType: undefined, totalSessions: 10 })} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    expect(screen.getByTestId('renew-select-plan-type')).toHaveValue('custom');
+    expect(screen.getByTestId('renew-input-total-sessions')).toHaveValue(10);
+  });
+
+  it('al pasar de Especial a un plan del catálogo con sesiones fuera de 8, 12 o 16 propone 12', async () => {
+    const vm = mockVMs();
+    const user = userEvent.setup();
+    render(<RenewProgramModal program={makeProgram({ planType: 'custom', totalSessions: 10 })} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    await user.selectOptions(screen.getByTestId('renew-select-plan-type'), 'monthly');
+    expect(screen.getByTestId('renew-select-sessions')).toHaveValue('12');
+    await user.click(screen.getByTestId('renew-modal-submit'));
+
+    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'monthly', totalSessions: 12 });
   });
 
   it('registra el siguiente plan con lo elegido en el catálogo', async () => {
@@ -81,35 +113,23 @@ describe('RenewProgramModal: registrar el siguiente plan por catálogo (hito 3)'
     await user.selectOptions(screen.getByTestId('renew-select-sessions'), '8');
     await user.click(screen.getByTestId('renew-modal-submit'));
 
-    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'quarterly', totalSessions: 8, durationDays: null });
+    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'quarterly', totalSessions: 8 });
     expect(onSuccess).toHaveBeenCalled();
   });
 
-  it('con plan "Otro" pide los días y no deja registrar sin ellos', async () => {
+  it('con plan Especial se escribe el número de sesiones y no deja registrar sin él', async () => {
     const vm = mockVMs();
     const user = userEvent.setup();
     render(<RenewProgramModal program={makeProgram()} onClose={vi.fn()} onSuccess={vi.fn()} />);
 
     await user.selectOptions(screen.getByTestId('renew-select-plan-type'), 'custom');
+    await user.clear(screen.getByTestId('renew-input-total-sessions'));
     expect(screen.getByTestId('renew-modal-submit')).toBeDisabled();
 
-    await user.type(screen.getByTestId('renew-input-duration-days'), '45');
-    await user.click(screen.getByTestId('renew-modal-submit'));
-
-    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'custom', totalSessions: 12, durationDays: 45 });
-  });
-
-  it('con sesiones "Otro" usa el número escrito', async () => {
-    const vm = mockVMs();
-    const user = userEvent.setup();
-    render(<RenewProgramModal program={makeProgram()} onClose={vi.fn()} onSuccess={vi.fn()} />);
-
-    await user.selectOptions(screen.getByTestId('renew-select-sessions'), 'other');
-    await user.clear(screen.getByTestId('renew-input-total-sessions'));
     await user.type(screen.getByTestId('renew-input-total-sessions'), '20');
     await user.click(screen.getByTestId('renew-modal-submit'));
 
-    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'monthly', totalSessions: 20, durationDays: null });
+    expect(vm.renewProgram).toHaveBeenCalledWith('prog1', { planType: 'custom', totalSessions: 20 });
   });
 
   it('si falla, muestra el aviso y no cierra', async () => {

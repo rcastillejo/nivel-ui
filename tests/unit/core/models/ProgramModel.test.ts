@@ -141,10 +141,10 @@ describe('ProgramModel', () => {
       );
     });
 
-    it('bimestral dura 2 meses con 10 días de congelamiento; trimestral 3 meses con 14', async () => {
+    it('bimensual dura 2 meses con 10 días de congelamiento; trimestral 3 meses con 14', async () => {
       await programModel.createProgram({ ...basePlan, planType: 'bimonthly', totalSessions: 16 });
       expect(mockProgramRepository.create).toHaveBeenLastCalledWith(
-        expect.objectContaining({ name: 'Bimestral · 16 sesiones', durationMonths: 2, freezeDaysAllowed: 10 })
+        expect.objectContaining({ name: 'Bimensual · 16 sesiones', durationMonths: 2, freezeDaysAllowed: 10 })
       );
 
       await programModel.createProgram({ ...basePlan, planType: 'quarterly', totalSessions: 8 });
@@ -153,30 +153,40 @@ describe('ProgramModel', () => {
       );
     });
 
-    it('"Otro" guarda los días indicados, sin meses ni congelamiento', async () => {
-      await programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 10, durationDays: 45 });
+    it('el plan Especial dura 30 días, tiene 7 días de congelamiento y las sesiones que escribe el entrenador', async () => {
+      await programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 10 });
 
       expect(mockProgramRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: 'Otro (45 días) · 10 sesiones',
+          name: 'Especial · 10 sesiones',
           planType: 'custom',
+          totalSessions: 10,
           durationMonths: null,
-          durationDays: 45,
-          freezeDaysAllowed: 0,
+          durationDays: 30,
+          freezeDaysAllowed: 7,
           status: 'pending',
           autoDates: true
         })
       );
     });
 
-    it('rechaza "Otro" sin días de duración', async () => {
+    it('los planes del catálogo solo se registran con 8, 12 o 16 sesiones', async () => {
       await expect(
-        programModel.createProgram({ ...basePlan, planType: 'custom', durationDays: null })
-      ).rejects.toThrow('Indica cuántos días dura el plan');
+        programModel.createProgram({ ...basePlan, planType: 'monthly', totalSessions: 10 })
+      ).rejects.toThrow('Elige 8, 12 o 16 sesiones');
       await expect(
-        programModel.createProgram({ ...basePlan, planType: 'custom', durationDays: 0 })
+        programModel.createProgram({ ...basePlan, planType: 'quarterly', totalSessions: 20 })
       ).rejects.toThrow(ProgramValidationError);
       expect(mockProgramRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('el plan Especial acepta cualquier número entero de sesiones desde 1', async () => {
+      await programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 1 });
+      await programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 20 });
+      expect(mockProgramRepository.create).toHaveBeenCalledTimes(2);
+      await expect(
+        programModel.createProgram({ ...basePlan, planType: 'custom', totalSessions: 0 })
+      ).rejects.toThrow('El plan debe tener al menos 1 sesión');
     });
 
     it('rechaza un tipo de plan que no está en el catálogo', async () => {
@@ -250,25 +260,24 @@ describe('ProgramModel', () => {
   });
 
   describe('computeEndDate (vista previa del fin)', () => {
-    it('mensual: del 15 de enero al 14 de febrero', () => {
+    it('mensual: 30 días, del 15 de enero al 13 de febrero', () => {
       const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'monthly');
-      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-14');
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-13');
     });
 
-    it('mensual desde el 31 de enero termina el 27 de febrero, igual que en la base de datos', () => {
+    it('mensual desde el 31 de enero termina el 1 de marzo, igual que en la base de datos', () => {
       const end = programModel.computeEndDate(new Date(2027, 0, 31, 12), 'monthly');
-      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-27');
+      expect(format(end!, 'yyyy-MM-dd')).toBe('2027-03-01');
     });
 
-    it('trimestral suma 3 meses', () => {
+    it('trimestral dura 90 días', () => {
       const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'quarterly');
       expect(format(end!, 'yyyy-MM-dd')).toBe('2027-04-14');
     });
 
-    it('"Otro" cuenta los días desde el inicio; sin días no hay fin', () => {
-      const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'custom', 30);
+    it('el plan Especial dura 30 días', () => {
+      const end = programModel.computeEndDate(new Date(2027, 0, 15, 12), 'custom');
       expect(format(end!, 'yyyy-MM-dd')).toBe('2027-02-13');
-      expect(programModel.computeEndDate(new Date(2027, 0, 15, 12), 'custom', null)).toBeNull();
     });
   });
 
@@ -371,7 +380,7 @@ describe('ProgramModel', () => {
 
       expect(mockProgramRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: 'Bimestral · 16 sesiones',
+          name: 'Bimensual · 16 sesiones',
           trainerId: 'trainer1',
           clientIds: ['client1'],
           totalSessions: 16,
@@ -389,15 +398,15 @@ describe('ProgramModel', () => {
       expect(mockProgramRepository.save).not.toHaveBeenCalled();
     });
 
-    it('un plan "Otro" siguiente guarda sus días', async () => {
+    it('un plan Especial siguiente dura 30 días', async () => {
       mockProgramRepository.getById.mockResolvedValue(previousProgram);
       mockProgramRepository.getByClient.mockResolvedValue([previousProgram]);
       mockProgramRepository.create.mockImplementation(async (data: Omit<Program, 'id'>) => ({ ...data, id: 'program2' }));
 
-      await programModel.renewProgram('program1', { planType: 'custom', totalSessions: 10, durationDays: 45 });
+      await programModel.renewProgram('program1', { planType: 'custom', totalSessions: 10 });
 
       expect(mockProgramRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ planType: 'custom', durationDays: 45, previousProgramId: 'program1' })
+        expect.objectContaining({ planType: 'custom', durationDays: 30, freezeDaysAllowed: 7, previousProgramId: 'program1' })
       );
     });
 
@@ -1107,10 +1116,10 @@ describe('ProgramModel: plan dúo (hito 5)', () => {
   });
 
   it('el trimestral también puede ser dúo', async () => {
-    await model.createProgram({ ...duoPlan, planType: 'quarterly', totalSessions: 36 });
+    await model.createProgram({ ...duoPlan, planType: 'quarterly', totalSessions: 16 });
 
     expect(mockProgramRepository.create).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Trimestral dúo · 36 sesiones', isDuo: true })
+      expect.objectContaining({ name: 'Trimestral dúo · 16 sesiones', isDuo: true })
     );
   });
 
@@ -1122,11 +1131,11 @@ describe('ProgramModel: plan dúo (hito 5)', () => {
     expect(created.companionName).toBeUndefined();
   });
 
-  it('el bimestral y el "Otro" no pueden ser dúo', async () => {
+  it('el bimensual y el Especial no pueden ser dúo', async () => {
     await expect(model.createProgram({ ...duoPlan, planType: 'bimonthly' })).rejects.toThrow(
       'El plan dúo solo puede ser mensual o trimestral'
     );
-    await expect(model.createProgram({ ...duoPlan, planType: 'custom', durationDays: 30 })).rejects.toThrow(
+    await expect(model.createProgram({ ...duoPlan, planType: 'custom' })).rejects.toThrow(
       ProgramValidationError
     );
     expect(mockProgramRepository.create).not.toHaveBeenCalled();
@@ -1176,10 +1185,10 @@ describe('ProgramModel: plan dúo (hito 5)', () => {
     });
 
     it('el siguiente plan sigue siendo dúo con el mismo acompañante', async () => {
-      await model.renewProgram('duo1', { planType: 'quarterly', totalSessions: 36 });
+      await model.renewProgram('duo1', { planType: 'quarterly', totalSessions: 16 });
 
       expect(mockProgramRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ isDuo: true, companionName: 'Ana', previousProgramId: 'duo1', name: 'Trimestral dúo · 36 sesiones' })
+        expect.objectContaining({ isDuo: true, companionName: 'Ana', previousProgramId: 'duo1', name: 'Trimestral dúo · 16 sesiones' })
       );
     });
 

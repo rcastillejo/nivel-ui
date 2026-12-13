@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { PLAN_CATALOG, PlanType } from '@/core/types';
+import { PLAN_CATALOG, PlanType, SPECIAL_PLAN } from '@/core/types';
 import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
 import { COMPANION_NAME_MAX } from '@/core/models/ProgramModel';
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
@@ -17,14 +17,14 @@ const PLAN_OPTIONS: { value: PlanType; label: string }[] = [
   { value: 'monthly', label: PLAN_CATALOG.monthly.label },
   { value: 'bimonthly', label: PLAN_CATALOG.bimonthly.label },
   { value: 'quarterly', label: PLAN_CATALOG.quarterly.label },
-  { value: 'custom', label: 'Otro' }
+  { value: 'custom', label: SPECIAL_PLAN.label }
 ];
 
+// Los planes del catálogo (y los dúo) se venden con 8, 12 o 16 sesiones; el Especial escribe el número
 const SESSION_OPTIONS: { value: SessionsOption; label: string }[] = [
   { value: '8', label: '8 sesiones' },
   { value: '12', label: '12 sesiones' },
-  { value: '16', label: '16 sesiones' },
-  { value: 'other', label: 'Otro' }
+  { value: '16', label: '16 sesiones' }
 ];
 
 const CreateProgramForm = observer(function CreateProgramForm() {
@@ -105,42 +105,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
           </select>
         </div>
 
-        <div>
-          <label htmlFor="select-sessions" className="block text-sm font-medium text-gray-700 mb-1">
-            Sesiones <span className="text-red-500">*</span>
-          </label>
-          <select
-            id="select-sessions"
-            data-testid="select-sessions"
-            value={formData.sessionsOption}
-            onChange={e => programVM.setFormSessionsOption(e.target.value as SessionsOption)}
-            className={inputClass}
-          >
-            {SESSION_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-
-        {isCustomPlan && (
-          <div>
-            <label htmlFor="input-duration-days" className="block text-sm font-medium text-gray-700 mb-1">
-              Duración en días <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="input-duration-days"
-              data-testid="input-duration-days"
-              type="number"
-              min={1}
-              value={formData.durationDays || ''}
-              onChange={e => programVM.setFormDurationDays(parseInt(e.target.value, 10) || 0)}
-              placeholder="Ej. 45"
-              className={inputClass}
-            />
-          </div>
-        )}
-
-        {formData.sessionsOption === 'other' && (
+        {isCustomPlan ? (
           <div>
             <label htmlFor="input-total-sessions" className="block text-sm font-medium text-gray-700 mb-1">
               Número de sesiones <span className="text-red-500">*</span>
@@ -155,6 +120,23 @@ const CreateProgramForm = observer(function CreateProgramForm() {
               placeholder="Ej. 10"
               className={inputClass}
             />
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="select-sessions" className="block text-sm font-medium text-gray-700 mb-1">
+              Sesiones <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="select-sessions"
+              data-testid="select-sessions"
+              value={formData.sessionsOption}
+              onChange={e => programVM.setFormSessionsOption(e.target.value as SessionsOption)}
+              className={inputClass}
+            >
+              {SESSION_OPTIONS.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
           </div>
         )}
       </div>

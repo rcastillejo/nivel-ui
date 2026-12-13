@@ -1,4 +1,4 @@
-import { PLAN_CATALOG, Program } from '../types';
+import { PLAN_CATALOG, Program, SPECIAL_PLAN } from '../types';
 
 /**
  * Sección Planes del entrenador: Plan → Sesiones → Clientes (hitos 6 y 8 de planes de entrenamiento).
@@ -11,12 +11,11 @@ export type PlanCategory = 'monthly' | 'bimonthly' | 'quarterly' | 'duo-monthly'
 /** Los seis planes que ve el entrenador, en el orden en que se muestran. */
 export const PLAN_CATEGORIES: { category: PlanCategory; label: string }[] = [
   { category: 'monthly', label: PLAN_CATALOG.monthly.label },
-  // El catálogo lo llama "Bimestral" en los nombres guardados; la sección usa la palabra del gimnasio
-  { category: 'bimonthly', label: 'Bimensual' },
+  { category: 'bimonthly', label: PLAN_CATALOG.bimonthly.label },
   { category: 'quarterly', label: PLAN_CATALOG.quarterly.label },
   { category: 'duo-monthly', label: `Dúo ${PLAN_CATALOG.monthly.label}` },
   { category: 'duo-quarterly', label: `Dúo ${PLAN_CATALOG.quarterly.label}` },
-  { category: 'custom', label: 'Especial' }
+  { category: 'custom', label: SPECIAL_PLAN.label }
 ];
 
 /** Qué planes cuentan en la sección: los que siguen en curso o los ya terminados o vencidos. */
@@ -27,7 +26,7 @@ const ONGOING: Program['status'][] = ['pending', 'active', 'frozen'];
 const inScope = (program: Program, scope: PlanScope) =>
   ONGOING.includes(program.status) === (scope === 'ongoing');
 
-/** Plan del catálogo al que pertenece un programa; sin `planType` (anterior al catálogo) es "Otro". */
+/** Plan del catálogo al que pertenece un programa; sin `planType` (anterior al catálogo) es Especial. */
 export function planCategoryOf(program: Program): PlanCategory {
   switch (program.planType) {
     case 'monthly':
