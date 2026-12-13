@@ -1,8 +1,9 @@
 # Avisos push: puesta en marcha
 
-Guía del hito 1 del PRD `.claude/prds/avisos-reservas.prd.md`. Este hito deja la
-app instalable y el botón **Activar avisos** en la cabecera del cliente y del
-entrenador. Todavía no se envía ningún aviso: eso llega en el hito 2.
+Guía de los hitos 1 y 2 del PRD `.claude/prds/avisos-reservas.prd.md`. El hito 1
+deja la app instalable y el botón **Activar avisos** en la cabecera del cliente y
+del entrenador. El hito 2 envía el aviso al entrenador cuando un cliente reserva,
+cancela o mueve su cita.
 
 ## Qué hace la app
 
@@ -30,12 +31,39 @@ entrenador. Todavía no se envía ningún aviso: eso llega en el hito 2.
    `NEXT_PUBLIC_VAPID_PUBLIC_KEY` con la clave **pública**, para Production
    (y Preview si quieres probar en previews).
 
-3. Guarda la clave **privada** en tu gestor de contraseñas. En el hito 2 irá
-   como variable secreta del servidor (`VAPID_PRIVATE_KEY`), nunca con el
-   prefijo `NEXT_PUBLIC_`.
+3. Guarda la clave **privada** en tu gestor de contraseñas. Va solo como
+   secreto de la función de Supabase (paso 5), nunca con el prefijo
+   `NEXT_PUBLIC_` ni en Vercel.
 
 4. Vuelve a desplegar producción (Deployments > Redeploy) para que la clave
    pública entre al build.
+
+5. Guarda los tres secretos de la función `bookings` en Supabase (proyecto de
+   producción). En tu computadora, con la CLI de Supabase enlazada al proyecto:
+
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY=<clave pública> VAPID_SUBJECT=mailto:<correo del gym>
+   supabase secrets set VAPID_PRIVATE_KEY=<clave privada>
+   ```
+
+   O en el panel: Edge Functions > Secrets. `VAPID_SUBJECT` debe empezar con
+   `mailto:` o `https://`. Si falta cualquiera de los tres, la función no envía
+   avisos y las reservas siguen igual. Los secretos rigen en la siguiente
+   llamada; no hace falta volver a desplegar la función.
+
+## Qué avisa el hito 2
+
+- Al entrenador de la cita, cuando el **cliente** reserva, cancela o la mueve
+  (de hora, de zona o de entrenador). Si cambia de entrenador, el anterior
+  recibe "Cita movida" y el nuevo "Nueva reserva".
+- Lo que hace el propio entrenador no le avisa a nadie todavía: el aviso al
+  cliente llega en el hito 3.
+- El aviso muestra solo el primer nombre del cliente, la fecha y hora de Lima y
+  la zona. Tocarlo abre la pestaña del entrenador.
+- Cada cambio queda en `booking_events`; cada intento de envío, en
+  `notification_log`. Un cambio de hace más de 2 horas ya no se envía.
+- Si el entrenador no tiene celulares activos, el intento queda como `failed`
+  con `sin_celulares` (el hito 4 lo enviará por correo).
 
 ## Cómo probar
 
@@ -48,6 +76,16 @@ entrenador. Todavía no se envía ningún aviso: eso llega en el hito 2.
 
    ```sql
    SELECT count(*) FROM public.push_subscriptions WHERE disabled_at IS NULL;
+   ```
+
+4. Para ver los últimos avisos y cómo terminaron:
+
+   ```sql
+   SELECT e.kind, e.starts_at, l.status, l.devices, l.detail, l.created_at
+   FROM public.notification_log l
+   JOIN public.booking_events e ON e.id = l.event_id
+   ORDER BY l.created_at DESC
+   LIMIT 20;
    ```
 
 ## Si cambias las claves

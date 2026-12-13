@@ -9,6 +9,10 @@ import { BookingModel } from '../../core/models/BookingModel';
 import { ProgramModel } from '../../core/models/ProgramModel';
 import { SupabaseDataService } from '../../core/services/SupabaseDataService';
 import { handleBookingsRequest } from '../bookingsHandler';
+import { dispatchTrainerNotices } from '../notifications/dispatchNotices';
+import { runAfterResponse, vapidKeysFromEnv, type BackgroundRuntime } from '../notifications/edgeDispatch';
+import { SupabaseNoticeStore } from '../notifications/supabaseNoticeStore';
+import { createPushSender } from '../push/webPush';
 import { createSupabaseAuthenticator } from '../supabaseAuthenticator';
 
 interface DenoRuntime {
@@ -16,6 +20,7 @@ interface DenoRuntime {
   env: { get(name: string): string | undefined };
 }
 declare const Deno: DenoRuntime;
+declare const EdgeRuntime: BackgroundRuntime | undefined;
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -58,6 +63,15 @@ const commands = new BookingCommandsModel(new BookingModel(dataService), new Pro
 });
 const authenticate = createSupabaseAuthenticator(admin);
 
+// Avisos al entrenador (avisos hito 2). Solo con los secretos VAPID_*; sin ellos no se envía nada.
+const vapidKeys = vapidKeysFromEnv((name) => Deno.env.get(name));
+const noticeStore = new SupabaseNoticeStore(admin);
+const sendPush = vapidKeys ? createPushSender(vapidKeys, (url, init) => fetch(url, init)) : null;
+
+function backgroundRuntime(): BackgroundRuntime | undefined {
+  return typeof EdgeRuntime === 'undefined' ? undefined : EdgeRuntime;
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -81,5 +95,8 @@ Deno.serve(async (request) => {
     { method: request.method, authorization: request.headers.get('Authorization'), body },
     { authenticate, commands, now: () => new Date() }
   );
+  if (sendPush && request.method === 'POST' && response.status >= 200 && response.status < 300) {
+    runAfterResponse(() => dispatchTrainerNotices({ store: noticeStore, send: sendPush }), backgroundRuntime());
+  }
   return json(response.status, response.body);
 });
