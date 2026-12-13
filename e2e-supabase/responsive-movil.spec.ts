@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createTestAccount, deleteTestAccount, type TestAccount } from './support/accounts';
+import { createTestAccount, deleteTestAccount, grantGymAdmin, type TestAccount } from './support/accounts';
 import { signIn } from './support/auth';
 
 /** Pantalla de un teléfono común (iPhone 12/13/14). */
@@ -28,13 +28,17 @@ async function expectCompactTitle(page: Page, where: string): Promise<void> {
 test.describe('pantallas en móvil', () => {
   let trainer: TestAccount | undefined;
   let client: TestAccount | undefined;
+  let admin: TestAccount | undefined;
 
   test.beforeAll(async () => {
     trainer = await createTestAccount('trainer');
     client = await createTestAccount('client');
+    admin = await createTestAccount('trainer');
+    await grantGymAdmin(admin);
   });
 
   test.afterAll(async () => {
+    await deleteTestAccount(admin);
     await deleteTestAccount(client);
     await deleteTestAccount(trainer);
   });
@@ -69,6 +73,24 @@ test.describe('pantallas en móvil', () => {
     await page.getByTestId('tab-programs').click();
     await expect(page.getByText('Registrar nuevo plan')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'entrenador, planes');
+    await context.close();
+  });
+
+  test('con las pestañas del administrador el panel cabe en el ancho del teléfono', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: MOBILE });
+    const page = await context.newPage();
+    await signIn(page, admin as TestAccount);
+
+    await expect(page.getByTestId('tab-hours')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'administrador, disponibilidad');
+
+    await page.getByTestId('tab-hours').click();
+    await expect(page.getByText('Horario nuevo', { exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'administrador, horario del gimnasio');
+
+    await page.getByTestId('tab-settings').click();
+    await expect(page.getByTestId('switch-require-plan')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'administrador, ajustes de reservas');
     await context.close();
   });
 });
