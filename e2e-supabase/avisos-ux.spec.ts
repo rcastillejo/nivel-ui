@@ -39,6 +39,18 @@ async function deviceContext(browser: Browser, viewport: { width: number; height
   await context.addInitScript(
     ({ state: s, fake }) => {
       const w = window as unknown as Record<string, unknown>;
+      // El Chromium sin interfaz de CI puede no traer PushManager ni Notification:
+      // el celular simulado sí los tiene, salvo en el estado sin soporte.
+      if (s !== 'unsupported' && !('PushManager' in window)) w.PushManager = function PushManager() {};
+      if (!('Notification' in window)) {
+        const current: NotificationPermission = s === 'on' || s === 'error' ? 'granted' : 'default';
+        w.Notification = Object.assign(function Notification() {}, {
+          get permission() {
+            return current;
+          },
+          requestPermission: async () => current,
+        });
+      }
       if (s === 'unsupported') delete w.PushManager;
       if (s === 'blocked') {
         Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
@@ -114,6 +126,13 @@ async function openAs(browser: Browser, viewport: { width: number; height: numbe
   const context = await deviceContext(browser, viewport, state);
   const page = await context.newPage();
   await signIn(page, account);
+  const support = await page.evaluate(() => ({
+    serviceWorker: 'serviceWorker' in navigator,
+    pushManager: 'PushManager' in window,
+    notification: 'Notification' in window,
+    permission: typeof Notification === 'undefined' ? 'sin Notification' : Notification.permission,
+  }));
+  console.log(`[${viewport.width}x${viewport.height} ${state}] ${JSON.stringify(support)}`);
   return { context, page };
 }
 
