@@ -48,3 +48,6 @@ supabase/functions/*/index.js
 playwright-report/
 test-results/
 blob-report/
+
+# Capturas de la revisión de interfaz
+/ux-capturas/
