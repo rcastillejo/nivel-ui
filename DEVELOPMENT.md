@@ -144,8 +144,10 @@ a `staging`, se revisa en la preview de esa rama y después pasa a `main`. El or
 pantalla** de las secciones siguientes se aplica igual en staging.
 
 Los ajustes de Auth de staging viven en el bloque `[remotes.staging]` de `supabase/config.toml` y se aplican al
-desplegar staging; producción no se configura desde el repo. Un cambio en `config.toml` vuelve a desplegar la
-función `bookings` en producción al integrar en `main`.
+desplegar staging. Los de producción están declarados en `[remotes.production]`, pero ningún workflow los aplica:
+si cambias algo en el panel de producción, tráelo con `bash scripts/produccion-config.sh traer --aplicar` y
+confírmalo con `comparar` (a mano, nunca en CI). Un cambio en `config.toml` vuelve a desplegar la función
+`bookings` en producción al integrar en `main`.
 
 Staging está apagado hasta que la variable de repositorio `STAGING_ENABLED` vale `true`. `scripts/staging-revisar.sh`
 (solo lectura) y `scripts/staging-preparar.sh` (crea y enciende staging) se corren a mano, nunca en CI. Cómo crear

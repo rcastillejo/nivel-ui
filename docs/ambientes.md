@@ -171,8 +171,8 @@ pierde en el siguiente despliegue. Staging usa el correo integrado de Supabase; 
 
 El despliegue también aplica a staging la base de `config.toml` (la que usa el entorno local): contraseña de 6
 caracteres como mínimo, registro abierto, sin confirmación de correo y sesión de 1 hora. Si producción usa otros
-valores, compáralos con [Producción: traer y comparar](#producción-traer-y-comparar) y decide si staging debe
-igualarlos.
+valores, quedarán en el bloque `[remotes.production]` al correr
+[Producción: traer y comparar](#producción-traer-y-comparar); decide entonces si staging debe igualarlos.
 
 ### 2.7 Datos de prueba
 
@@ -229,7 +229,14 @@ git checkout staging && git pull && git merge origin/main && git push
 - **`[remotes.staging]`** cambia solo lo propio de staging: URL del sitio, URLs de retorno y Google. Su
   `project_id` es un marcador; el workflow de staging pasa el ref real con `SUPABASE_REMOTES_STAGING_PROJECT_ID`.
   Los secretos van como `env(STAGING_...)` y viven en el ambiente `staging` de GitHub.
-- **Producción no tiene bloque** y ningún workflow le aplica configuración.
+- **`[remotes.production]`** declara lo que producción tiene distinto de la base: lo que se cambió a mano en el
+  panel. Su `project_id` es otro marcador (`yyyy…`) que ningún workflow selecciona, así que **nada aplica este
+  bloque a producción**; es el registro de cómo está configurada. Solo admite secciones de Auth, API y
+  almacenamiento, y sus secretos van como `env(PRODUCTION_...)` con los valores en `supabase/.env.produccion`
+  (ignorado por git, solo en tu computadora). `scripts/staging-guard.sh` lo revisa en CI.
+
+Lo que no aparece en el archivo tiene el valor por defecto de Supabase. Por eso la regla es: **si cambias un ajuste
+en el panel de producción, tráelo al archivo** con [Producción: traer y comparar](#producción-traer-y-comparar).
 
 Para cambiar un ajuste de staging, edita `config.toml` y sigue el **cambio normal**. `supabase config push`
 aplica solo lo que el archivo declara; lo demás queda como está en el panel.
@@ -240,19 +247,39 @@ termine bien.
 
 ### Producción: traer y comparar
 
-Solo en tu computadora, con la cuenta donde está producción (`supabase login`). Ninguno de estos comandos
-cambia producción:
+Solo en tu computadora, con la herramienta de Supabase 3.6.0 o más nueva y la sesión iniciada en la cuenta donde
+está producción (`supabase login`). El script se niega en CI y ninguno de sus modos cambia producción.
 
 ```bash
-# Diferencias entre config.toml y producción (solo lectura).
-supabase config diff --remote bmnlxwgftqrbifycrrsz
+# 1. Ver qué traería del panel de producción a config.toml, sin escribir nada.
+bash scripts/produccion-config.sh traer
 
-# Lo que se escribiría en config.toml, sin escribirlo.
-supabase config pull --remote bmnlxwgftqrbifycrrsz --dry-run
+# 2. Escribir el bloque [remotes.production] en config.toml y los secretos en supabase/.env.produccion.
+bash scripts/produccion-config.sh traer --aplicar
+
+# 3. Confirmar que el archivo y producción coinciden (código 0) o ver las diferencias (código 2).
+bash scripts/produccion-config.sh comparar
 ```
 
-No subas al repo lo que traigas de producción: el repo es público. Y nunca corras
-`supabase config push --remote bmnlxwgftqrbifycrrsz`: aplicaría a producción los valores locales de la base.
+Qué hace `traer`:
+
+- Trabaja en una copia temporal del repo; tu `config.toml` solo cambia con `--aplicar`.
+- Cambia el ref real por el marcador, guarda solo Auth, API y almacenamiento (avisa qué deja fuera) y convierte
+  cada secreto en `env(PRODUCTION_...)`. Muestra los nombres de los secretos, nunca sus valores.
+- Antes de escribir secretos revisa que git ignore `supabase/.env.produccion`, y lo deja con permiso 600.
+
+Después de `--aplicar`, revisa `git diff supabase/config.toml` y súbelo con un PR (el archivo ya no tiene valores
+secretos). No subas `supabase/.env.produccion`. Si un secreto llegó a un commit por error, cámbialo en su origen
+(por ejemplo, el cliente de Google) y vuelve a correr `traer --aplicar`.
+
+Corre `comparar` cada vez que cambies algo en el panel de producción o en la base de `config.toml`: el bloque de
+producción se suma a la base, así que un cambio en la base también puede abrir una diferencia.
+
+Nunca corras `supabase config push --remote bmnlxwgftqrbifycrrsz`: aplicaría a producción el archivo tal como
+está. Si en el futuro quieres aplicar el archivo a producción, será un cambio propio, con su revisión.
+
+Staging no hereda el bloque de producción. Si un ajuste debe ser igual en los dos, súbelo a la base (vale para
+local, E2E y staging) o cópialo en `[remotes.staging]`.
 
 ### Staging pausado
 

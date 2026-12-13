@@ -20,6 +20,8 @@ export interface FakeRule {
   stdout?: string;
   stderr?: string;
   code?: number;
+  /** Para supabase: texto que se agrega a <--workdir>/supabase/config.toml (simula `config pull`). */
+  appendWorkdirConfig?: string;
 }
 
 export interface FakeCall {
@@ -28,6 +30,8 @@ export interface FakeCall {
   stdin: string;
   /** Para curl: "<MÉTODO> <URL>"; para el resto, los argumentos unidos. */
   subject: string;
+  /** Variables SUPABASE_REMOTES_* y PRODUCTION_* que el comando recibió. */
+  env: Record<string, string>;
 }
 
 export interface FakeRun {
@@ -58,7 +62,11 @@ if (name === 'curl') {
   }
 }
 const subject = name === 'curl' ? method + ' ' + url : args.join(' ');
-fs.appendFileSync(process.env.FAKE_CLI_LOG, JSON.stringify({ cmd: name, args, stdin, subject }) + '\\n');
+const env = {};
+for (const key of Object.keys(process.env)) {
+  if (/^(SUPABASE_REMOTES_|PRODUCTION_)/.test(key)) env[key] = process.env[key];
+}
+fs.appendFileSync(process.env.FAKE_CLI_LOG, JSON.stringify({ cmd: name, args, stdin, subject, env }) + '\\n');
 const rules = JSON.parse(fs.readFileSync(process.env.FAKE_CLI_RULES, 'utf8'));
 const rule = rules.find((r) => r.cmd === name && new RegExp(r.match).test(subject));
 if (name === 'curl') {
@@ -67,6 +75,10 @@ if (name === 'curl') {
   if (out && out !== '-') fs.writeFileSync(out, body); else process.stdout.write(body);
   process.stdout.write(format ? format.split('\\\\n').join('\\n').split('%{http_code}').join(status) : status);
   process.exit(0);
+}
+if (rule && rule.appendWorkdirConfig) {
+  const at = args.indexOf('--workdir');
+  if (at >= 0) fs.appendFileSync(path.join(args[at + 1], 'supabase', 'config.toml'), rule.appendWorkdirConfig);
 }
 if (rule && rule.stdout) process.stdout.write(rule.stdout);
 if (rule && rule.stderr) process.stderr.write(rule.stderr);
