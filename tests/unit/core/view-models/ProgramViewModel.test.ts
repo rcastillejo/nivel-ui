@@ -786,6 +786,35 @@ describe('ProgramViewModel', () => {
 
       expect(programViewModel.error).toBe('Error cargando tu plan');
     });
+
+    it('sin id de cliente no consulta ni borra el plan ya cargado', async () => {
+      const duo = { id: 'p-duo', isDuo: true, status: 'active' } as unknown as Program;
+      mockProgramModel.getCurrentProgram.mockResolvedValue(duo);
+      await programViewModel.loadActiveProgram('client1');
+      mockProgramModel.getCurrentProgram.mockClear();
+
+      await programViewModel.loadActiveProgram('');
+
+      expect(mockProgramModel.getCurrentProgram).not.toHaveBeenCalled();
+      expect(programViewModel.activeProgram).toEqual(duo);
+    });
+
+    it('si dos cargas se cruzan, gana la última que se pidió aunque llegue antes', async () => {
+      const older = { id: 'viejo', isDuo: false, status: 'active' } as unknown as Program;
+      const newer = { id: 'nuevo', isDuo: true, status: 'active' } as unknown as Program;
+      let releaseOlder: (p: Program) => void = () => {};
+      mockProgramModel.getCurrentProgram
+        .mockImplementationOnce(() => new Promise<Program>((resolve) => { releaseOlder = resolve; }))
+        .mockResolvedValueOnce(newer);
+      mockProgramModel.getNextProgram.mockResolvedValue(null);
+
+      const first = programViewModel.loadActiveProgram('client1');
+      await programViewModel.loadActiveProgram('client1');
+      releaseOlder(older);
+      await first;
+
+      expect(programViewModel.activeProgram).toEqual(newer);
+    });
   });
 
   describe('Error Management', () => {
