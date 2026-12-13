@@ -8,9 +8,11 @@ export class AuthViewModel {
   error: string | null = null;
 
   private unsubscribe: (() => void) | null = null;
+  // Lo que debe pasar antes de cerrar sesión, mientras la sesión sigue activa (p. ej. quitar los avisos del celular)
+  private beforeSignOut: (() => Promise<void>) | null = null;
 
   constructor(private readonly authModel: AuthModel) {
-    makeAutoObservable(this);
+    makeAutoObservable<AuthViewModel, 'beforeSignOut'>(this, { beforeSignOut: false });
   }
 
   initialize(): void {
@@ -67,10 +69,15 @@ export class AuthViewModel {
     }
   }
 
+  setBeforeSignOut(hook: (() => Promise<void>) | null): void {
+    this.beforeSignOut = hook;
+  }
+
   async signOut(): Promise<void> {
     this.setLoading(true);
     this.clearError();
     try {
+      await this.beforeSignOut?.().catch(() => undefined);
       await this.authModel.signOut();
       runInAction(() => {
         this.currentUser = null;

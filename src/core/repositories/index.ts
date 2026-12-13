@@ -11,6 +11,7 @@ import {
   WeeklyBusinessHours,
   BusinessHoursSchedule,
   BusinessHoursChange,
+  DevicePushSubscription,
 } from '../types';
 
 // Interfaces de repositorios para abstracción de datos
@@ -164,4 +165,27 @@ export interface IDataService {
   settings: IGymSettingsRepository;
   initialize(): Promise<void>;
   clear(): Promise<void>;
+}
+
+/** Celulares que reciben avisos push: una fila por celular, a nombre de quien inició sesión. */
+export interface IPushSubscriptionRepository {
+  /** Guarda o renueva este celular a nombre del usuario actual. */
+  save(subscription: DevicePushSubscription): Promise<void>;
+  /** Quita este celular (solo si es del usuario actual). */
+  remove(endpoint: string): Promise<void>;
+}
+
+export type PushPermission = 'default' | 'granted' | 'denied';
+
+/** El celular: permiso de notificaciones y suscripción push del navegador. */
+export interface IPushDevice {
+  isSupported(): boolean;
+  /** iPhone o iPad con la app abierta en Safari: debe agregarse a la pantalla de inicio. */
+  needsInstall(): boolean;
+  permission(): PushPermission;
+  /** Debe llamarse en el toque de la persona (iPhone lo exige). */
+  requestPermission(): Promise<PushPermission>;
+  currentSubscription(): Promise<DevicePushSubscription | null>;
+  subscribe(applicationServerKey: string): Promise<DevicePushSubscription>;
+  unsubscribe(): Promise<void>;
 }

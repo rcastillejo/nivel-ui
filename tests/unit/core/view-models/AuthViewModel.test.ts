@@ -223,6 +223,38 @@ describe('AuthViewModel', () => {
       await vm.signOut();
       expect(vm.isLoading).toBe(false);
     });
+
+    it('runs the before-sign-out hook before signing out', async () => {
+      const order: string[] = [];
+      vm.setBeforeSignOut(async () => { order.push('hook'); });
+      vi.mocked(authModel.signOut).mockImplementation(async () => { order.push('signOut'); });
+
+      await vm.signOut();
+
+      expect(order).toEqual(['hook', 'signOut']);
+    });
+
+    it('signs out even if the before-sign-out hook fails', async () => {
+      vm.setBeforeSignOut(async () => { throw new Error('sin red'); });
+      vi.mocked(authModel.signOut).mockResolvedValue();
+
+      await vm.signOut();
+
+      expect(authModel.signOut).toHaveBeenCalled();
+      expect(vm.currentUser).toBeNull();
+      expect(vm.error).toBeNull();
+    });
+
+    it('stops running a hook once it is cleared', async () => {
+      const hook = vi.fn(async () => {});
+      vm.setBeforeSignOut(hook);
+      vm.setBeforeSignOut(null);
+      vi.mocked(authModel.signOut).mockResolvedValue();
+
+      await vm.signOut();
+
+      expect(hook).not.toHaveBeenCalled();
+    });
   });
 
   // ---------------------------------------------------------------------------
