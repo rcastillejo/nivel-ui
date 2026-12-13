@@ -33,3 +33,14 @@ Como administrador del gimnasio, quiero abrir "Horario del gimnasio" y "Ajustes 
 
 - No se probó en un teléfono real ni con lector de pantalla.
 - La pestaña activa no se centra sola al entrar; si queda fuera de vista hay que deslizar.
+
+## Tarea 2: fallo intermitente del plan dúo (encontrado por la CI de este PR)
+
+En la corrida del commit b9d66aa falló `e2e-supabase/planes-duo.spec.ts` ("se ofrece el gabinete a un cliente con plan dúo"), que había pasado en la corrida anterior. Causa: `BookingView` pedía el plan con `vm.clientId` vacío, porque su efecto corre antes que el del proveedor que fija el id; esa carga sin cliente devolvía null y, si llegaba después de la carga buena de `ClientProgramView`, borraba el plan dúo y la pantalla volvía a ofrecer el gabinete.
+
+| # | Qué se garantiza | Prueba | Tipo | RED | GREEN |
+|---|---|---|---|---|---|
+| 2 | Sin id de cliente no se consulta ni se borra el plan ya cargado | `ProgramViewModel.test.ts: sin id de cliente no consulta ni borra el plan ya cargado` | unit | `expected "spy" to not be called at all, but actually been called 1 times` | 82/82 |
+| 3 | Si dos cargas del plan se cruzan, gana la última pedida | `ProgramViewModel.test.ts: si dos cargas se cruzan, gana la última que se pidió aunque llegue antes` | unit | recibió `id: "viejo"` en vez de `"nuevo"` | 82/82 |
+
+Arreglo: `loadActiveProgram` sale sin hacer nada con id vacío y descarta respuestas de cargas que ya no son la última; `BookingView` carga el plan cuando el id del cliente está disponible.

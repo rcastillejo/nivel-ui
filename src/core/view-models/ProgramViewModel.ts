@@ -85,9 +85,12 @@ export class ProgramViewModel {
   /** La sección Planes muestra los planes en curso o el historial. */
   browseScope: PlanScope = 'ongoing';
 
+  /** Número de la última carga del plan del cliente pedida (no observable). */
+  private activeProgramRequest = 0;
+
   constructor(private model: ProgramModel) {
     // today depende del reloj, no de observables: no se cachea como computed
-    makeAutoObservable(this, { today: false });
+    makeAutoObservable<ProgramViewModel, 'activeProgramRequest'>(this, { today: false, activeProgramRequest: false });
   }
 
   // Acciones
@@ -133,11 +136,16 @@ export class ProgramViewModel {
 
   /** Carga el plan en curso del cliente (también si está pendiente de inicio). */
   async loadActiveProgram(clientId: string) {
+    // Sin cliente (sesión aún sin resolver) no hay nada que cargar ni que borrar
+    if (!clientId) return;
+    // Si dos cargas se cruzan, solo cuenta la última que se pidió
+    const request = ++this.activeProgramRequest;
     this.setLoading(true);
     try {
       const program = await this.model.getCurrentProgram(clientId);
       const expired = program ? null : await this.model.getLatestExpiredProgram(clientId);
       const next = program ? await this.model.getNextProgram(clientId) : null;
+      if (request !== this.activeProgramRequest) return;
       runInAction(() => {
         this.activeProgram = program;
         this.expiredProgram = expired;

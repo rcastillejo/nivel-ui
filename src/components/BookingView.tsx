@@ -19,8 +19,13 @@ const BookingView = observer(() => {
   // Inicializar ViewModel después de la hidratación
   useEffect(() => {
     vm.initialize();
-    programVM.loadActiveProgram(vm.clientId);
-  }, [vm, programVM]);
+  }, [vm]);
+
+  // El id del cliente llega cuando la sesión se resuelve: carga su plan entonces
+  const clientId = vm.clientId;
+  useEffect(() => {
+    void programVM.loadActiveProgram(clientId);
+  }, [programVM, clientId]);
 
   const handleDateSelect = (date: Date) => {
     void vm.setDate(date);
