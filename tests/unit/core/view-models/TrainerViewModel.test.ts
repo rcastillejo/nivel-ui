@@ -155,4 +155,32 @@ describe('TrainerViewModel', () => {
       expect(vm.isLoading).toBe(false);
     });
   });
+
+  describe('avisos al cancelar (avisos hito 3)', () => {
+    it('pide enviar los avisos tras cancelar una cita', async () => {
+      const notices = { flush: vi.fn() };
+      const withNotices = new TrainerViewModel(bookingModel, trainerModel, notices);
+      vi.mocked(trainerModel.cancelBooking).mockResolvedValue(undefined as never);
+
+      await expect(withNotices.deleteBooking('b1')).resolves.toBe(true);
+
+      expect(notices.flush).toHaveBeenCalledTimes(1);
+    });
+
+    it('no pide avisos si la cancelación falla', async () => {
+      const notices = { flush: vi.fn() };
+      const withNotices = new TrainerViewModel(bookingModel, trainerModel, notices);
+      vi.mocked(trainerModel.cancelBooking).mockRejectedValue(new Error('sin red'));
+
+      await expect(withNotices.deleteBooking('b1')).resolves.toBe(false);
+
+      expect(notices.flush).not.toHaveBeenCalled();
+    });
+
+    it('sin disparador cancela igual', async () => {
+      vi.mocked(trainerModel.cancelBooking).mockResolvedValue(undefined as never);
+
+      await expect(vm.deleteBooking('b1')).resolves.toBe(true);
+    });
+  });
 });

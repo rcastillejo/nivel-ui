@@ -92,7 +92,7 @@ function parseCommand(body: unknown): BookingCommand | null {
   return null;
 }
 
-function bearerToken(authorization: string | null): string | null {
+export function bearerToken(authorization: string | null): string | null {
   const match = authorization?.match(/^Bearer\s+(.+)$/i);
   return match ? match[1] : null;
 }

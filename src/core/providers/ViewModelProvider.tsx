@@ -21,9 +21,10 @@ import { SupabasePushSubscriptionRepository } from '../services/SupabasePushSubs
 import { LocalPushSubscriptionRepository } from '../services/LocalPushSubscriptionRepository';
 import { BrowserPushDevice } from '../services/BrowserPushDevice';
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
-import { IBookingCommands } from '../repositories';
+import { IBookingCommands, INoticeTrigger } from '../repositories';
 import { EdgeFunctionBookingCommands } from '../services/EdgeFunctionBookingCommands';
 import { LocalBookingCommands } from '../services/LocalBookingCommands';
+import { EdgeFunctionNoticeTrigger, NoopNoticeTrigger } from '../services/EdgeFunctionNoticeTrigger';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
 import { getVapidPublicKey } from '@/lib/env';
 import { useDataService, useIsLocalStorageFallback } from './DataProvider';
@@ -69,9 +70,13 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
             () => authVM.currentUser?.id ?? ''
           );
 
+    // Tras cancelar o congelar, el navegador del entrenador pide enviar los avisos al cliente.
+    const notices: INoticeTrigger =
+      supabase && !isLocalStorageFallback ? new EdgeFunctionNoticeTrigger(supabase) : new NoopNoticeTrigger();
+
     const bookingVM = new BookingViewModel(bookingModel, commands);
-    const programVM = new ProgramViewModel(programModel);
-    const trainerVM = new TrainerViewModel(bookingModel, trainerModel);
+    const programVM = new ProgramViewModel(programModel, notices);
+    const trainerVM = new TrainerViewModel(bookingModel, trainerModel, notices);
     const clientVM = new ClientViewModel(clientModel);
     const clientAppointmentsVM = new ClientAppointmentsViewModel(bookingModel, commands);
     const rescheduleVM = new RescheduleViewModel(bookingModel, commands);

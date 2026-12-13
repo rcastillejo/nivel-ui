@@ -26,14 +26,19 @@ export function formatLimaDateTime(instant: Date): string {
   return `${WEEKDAYS[weekday]} ${parts.day} ${MONTHS[parts.month - 1]}, ${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
-function zoneLabel(zone: string | null): string {
+export function zoneLabel(zone: string | null): string {
   return zone === 'gabinete' ? 'en el gabinete' : 'en el gym';
 }
 
-/** Primer nombre del cliente, sin saltos de línea y corto; sin nombre, "Un cliente". */
-function clientLabel(name: string | null): string {
+/** Nombre sin saltos de línea y corto; sin nombre, `fallback`. */
+export function shortName(name: string | null, fallback: string): string {
   const clean = (name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
-  return clean || 'Un cliente';
+  return clean || fallback;
+}
+
+/** Primer nombre del cliente; sin nombre, "Un cliente". */
+function clientLabel(name: string | null): string {
+  return shortName(name, 'Un cliente');
 }
 
 export interface TrainerNoticeOptions {
