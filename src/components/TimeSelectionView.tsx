@@ -57,10 +57,13 @@ export interface TimeSelectionViewProps {
   }>;
   slotsByTrainer: Record<string, string[]>;
   bookings: Booking[];
+  /** Entrenador elegido, por id: dos entrenadores pueden llamarse igual. */
+  selectedTrainerId: string | null;
+  /** Solo para mostrar en la confirmación. */
   selectedTrainerName: string | null;
   selectedTime: string | null;
   selectedZone: ZoneType | null;
-  onTimeSelect: (trainer: string, time: string) => void;
+  onTimeSelect: (trainerId: string, time: string) => void;
   onZoneSelect: (zone: ZoneType) => void;
   onBack: () => void;
   onConfirm: () => void;
@@ -81,6 +84,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
   trainers,
   slotsByTrainer,
   bookings,
+  selectedTrainerId,
   selectedTrainerName,
   selectedTime,
   selectedZone,
@@ -155,7 +159,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
               {trainerSlots.map((time: string) => {
-                const isSelected = selectedTrainerName === `Entrenador ${trainer.name}` && selectedTime === time;
+                const isSelected = selectedTrainerId === trainer.id && selectedTime === time;
                 const gymCapacity = getZoneCapacity(trainer.id, time, 'gym');
                 const gabineteCapacity = getZoneCapacity(trainer.id, time, 'gabinete');
                 // Sin gabinete ofrecido, la hora se llena cuando se llena el gym
@@ -165,7 +169,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
                   <button
                     key={time}
                     data-testid={`time-slot-${trainer.id}-${time}`}
-                    onClick={() => onTimeSelect(`Entrenador ${trainer.name}`, time)}
+                    onClick={() => onTimeSelect(trainer.id, time)}
                     disabled={isFull}
                     className={`px-3 py-2 text-sm font-medium rounded-md border transition-all duration-200 ${
                       isSelected

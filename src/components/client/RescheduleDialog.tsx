@@ -27,11 +27,9 @@ const RescheduleDialog = observer(function RescheduleDialog({ onRescheduled }: R
 
   const zone = ZONE_CONFIG[target.zone];
 
-  const handleTimeSelect = (trainerName: string, time: string) => {
-    const trainer = vm.trainers.find((t) => `Entrenador ${t.name}` === trainerName);
-    if (trainer) {
-      vm.selectSlot(trainer.id, time);
-    }
+  // Por id y no por nombre: dos entrenadores pueden llamarse igual
+  const handleTimeSelect = (trainerId: string, time: string) => {
+    vm.selectSlot(trainerId, time);
   };
 
   const handleConfirm = async () => {
@@ -105,6 +103,7 @@ const RescheduleDialog = observer(function RescheduleDialog({ onRescheduled }: R
               trainers={vm.trainers}
               slotsByTrainer={vm.availableSlotsByTrainer}
               bookings={vm.bookings}
+              selectedTrainerId={vm.selectedTrainer?.id ?? null}
               selectedTrainerName={vm.selectedTrainerName}
               selectedTime={vm.selectedTime}
               selectedZone={vm.selectedZone}

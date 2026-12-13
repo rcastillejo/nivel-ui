@@ -38,6 +38,7 @@ function renderView(overrides: Partial<React.ComponentProps<typeof TimeSelection
     trainers,
     slotsByTrainer,
     bookings: [] as Booking[],
+    selectedTrainerId: null as string | null,
     selectedTrainerName: null as string | null,
     selectedTime: null as string | null,
     selectedZone: null as ZoneType | null,
@@ -71,12 +72,43 @@ describe('TimeSelectionView', () => {
       expect(screen.queryByText('Entrenador Sin cupos')).not.toBeInTheDocument();
     });
 
-    it('calls onTimeSelect with the trainer label and the time when a slot is clicked', () => {
+    it('calls onTimeSelect with the trainer id and the time when a slot is clicked', () => {
       const props = renderView();
 
       fireEvent.click(screen.getByTestId('time-slot-t1-10:00'));
 
-      expect(props.onTimeSelect).toHaveBeenCalledWith('Entrenador Diego', '10:00');
+      // Por id y no por nombre: dos entrenadores pueden llamarse igual (planes hito 12, E2E)
+      expect(props.onTimeSelect).toHaveBeenCalledWith('t1', '10:00');
+    });
+
+    it('selects the right trainer when two trainers share the same name', () => {
+      const props = renderView({
+        trainers: [
+          { id: 't1', name: 'Diego' },
+          { id: 't2', name: 'Diego' },
+        ],
+        slotsByTrainer: { t1: ['10:00'], t2: ['10:00'] },
+      });
+
+      fireEvent.click(screen.getByTestId('time-slot-t2-10:00'));
+
+      expect(props.onTimeSelect).toHaveBeenCalledWith('t2', '10:00');
+    });
+
+    it('highlights only the slot of the selected trainer id when names repeat', () => {
+      renderView({
+        trainers: [
+          { id: 't1', name: 'Diego' },
+          { id: 't2', name: 'Diego' },
+        ],
+        slotsByTrainer: { t1: ['10:00'], t2: ['10:00'] },
+        selectedTrainerId: 't2',
+        selectedTrainerName: 'Entrenador Diego',
+        selectedTime: '10:00',
+      });
+
+      expect(screen.getByTestId('time-slot-t2-10:00')).toHaveClass('bg-blue-600');
+      expect(screen.getByTestId('time-slot-t1-10:00')).not.toHaveClass('bg-blue-600');
     });
 
     it('shows the occupancy of both zones in each slot', () => {

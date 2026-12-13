@@ -56,5 +56,21 @@ pantalla del administrador, va en un PR aparte cuando esa pantalla esté en main
 | 14 | Solo el administrador ve la pestaña "Ajustes de reservas" | `TrainerDashboard.test.tsx` | componente | PASS |
 | 15 | De punta a punta: el administrador lo enciende, queda guardado, un cliente sin plan no reserva, y se apaga | `e2e-supabase/exigir-plan.spec.ts` | E2E (CI) | ver CI del PR |
 
+### Bug encontrado por la prueba de punta a punta
+La primera corrida en CI del PR #276 falló en la garantía 15: el cliente recibió "El horario seleccionado no está
+disponible" en vez del aviso de plan. Causa: al elegir una hora, `TimeSelectionView` pasaba el nombre del entrenador y
+`BookingView` / `RescheduleDialog` lo buscaban por nombre. En la prueba hay dos entrenadores llamados igual, así que la
+reserva se mandó al entrenador sin horario. En el gym real pasaría lo mismo con dos entrenadores del mismo nombre.
+
+- RED: `npx vitest run tests/unit/components/TimeSelectionView.test.tsx`: 3 fallas (se esperaba el id `t1`/`t2`,
+  llegaba "Entrenador Diego"; con nombres repetidos se resaltaba la hora del otro entrenador).
+- GREEN: el componente pasa y resalta por `trainer.id` (`selectedTrainerId`); el nombre queda solo para la confirmación.
+  `npx vitest run tests/unit/components`: 234/234. `npm run validate`: 1468/1468.
+
+| # | Qué se garantiza | Prueba | Tipo | Resultado |
+|---|---|---|---|---|
+| 16 | Elegir una hora reserva con el entrenador correcto aunque dos se llamen igual | `TimeSelectionView.test.tsx` | componente | PASS |
+| 17 | Solo se resalta la hora del entrenador elegido (por id) | ídem | componente | PASS |
+
 ## Pendiente
 - `scripts/staging-preparar.sh` todavía pide y carga `BOOKINGS_REQUIRE_PLAN`, que la función ya no lee.
