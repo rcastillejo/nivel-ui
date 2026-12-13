@@ -7,6 +7,7 @@ import {
   CreateBookingCommand,
   RescheduleBookingCommand,
   RescheduleTarget,
+  FreezeExtension,
 } from '../types';
 
 // Interfaces de repositorios para abstracción de datos
@@ -109,9 +110,10 @@ export interface IProgramRepository {
   /**
    * Congela el plan desde `start` ('yyyy-MM-dd') por `days` días en una sola operación: extiende
    * el fin, cancela las citas confirmadas del plan en el periodo y devuelve sus sesiones.
+   * Con `extension`, el entrenador aprueba pasar de los días incluidos y deja una nota (hito 11).
    * Lanza ProgramFreezeError si no se puede (mismas reglas que freeze_program).
    */
-  freeze(id: string, start: string, days: number): Promise<FreezeResult>;
+  freeze(id: string, start: string, days: number, extension?: FreezeExtension): Promise<FreezeResult>;
   delete(id: string): Promise<void>;
 }
 

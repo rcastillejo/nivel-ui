@@ -488,7 +488,7 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: 7 días disponibles');
   });
 
-  it('sin días disponibles no ofrece congelar', () => {
+  it('sin días incluidos que queden sigue ofreciendo congelar con extensión (hito 11)', () => {
     mockProgramVM({
       programs: [makeProgram({ id: 'act', freezeDaysAllowed: 7 })],
       freezeDaysLeft: vi.fn(() => 0),
@@ -497,18 +497,39 @@ describe('ProgramListView: congelar un plan (hito 4)', () => {
     render(<ProgramListView />);
     expand('act');
 
-    expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
-    expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent('Congelamiento: sin días disponibles');
+    expect(screen.getByTestId('freeze-program-btn-act')).toHaveTextContent('Congelar plan');
+    expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent(
+      'Congelamiento: sin días incluidos, puedes aprobar una extensión'
+    );
   });
 
-  it('un plan sin congelamiento incluido no lo menciona', () => {
-    mockProgramVM({ programs: [makeProgram({ id: 'act', freezeDaysAllowed: 0 })] });
+  it('un plan sin congelamiento incluido también se puede congelar con extensión (hito 11)', () => {
+    mockProgramVM({ programs: [makeProgram({ id: 'act', freezeDaysAllowed: 0 })], freezeDaysLeft: vi.fn(() => 0) });
 
     render(<ProgramListView />);
     expand('act');
 
-    expect(screen.queryByTestId('freeze-program-btn-act')).toBeNull();
-    expect(screen.queryByTestId('freeze-days-left-act')).toBeNull();
+    expect(screen.getByTestId('freeze-program-btn-act')).toBeInTheDocument();
+    expect(screen.getByTestId('freeze-days-left-act')).toHaveTextContent(
+      'Congelamiento: sin días incluidos, puedes aprobar una extensión'
+    );
+  });
+
+  it('un periodo con extensión dice cuántos días son de extensión, sin la nota (hito 11)', () => {
+    const period = { start: '2026-12-12', end: '2026-12-31', extensionDays: 13, note: 'Indicación médica' };
+    mockProgramVM({
+      programs: [makeProgram({ id: 'frz', status: 'frozen', freezeDaysAllowed: 7, freezes: [period] })],
+      freezeDaysLeft: vi.fn(() => 0),
+      currentOrNextFreeze: vi.fn(() => period),
+    });
+
+    render(<ProgramListView />);
+    expand('frz');
+
+    expect(screen.getByTestId('freeze-period-frz')).toHaveTextContent(
+      'Congelado del 12 dic 2026 al 31 dic 2026 (13 días de extensión)'
+    );
+    expect(screen.queryByText(/Indicación médica/)).toBeNull();
   });
 
   it('un plan pendiente no se puede congelar', () => {

@@ -73,6 +73,30 @@ describe('ProgramMapper: freezing (hito 4)', () => {
   })
 })
 
+describe('ProgramMapper: extensión de freezing (hito 11)', () => {
+  it('lee los días de extensión y la nota del periodo', () => {
+    const program = ProgramMapper.toDomain({
+      ...baseRow,
+      freezes: [
+        { start: '2026-06-01', end: '2026-06-03' },
+        { start: '2026-06-10', end: '2026-06-29', extension_days: 13, note: 'Indicación médica' },
+      ],
+    })
+    expect(program.freezes).toEqual([
+      { start: '2026-06-01', end: '2026-06-03' },
+      { start: '2026-06-10', end: '2026-06-29', extensionDays: 13, note: 'Indicación médica' },
+    ])
+  })
+
+  it('escribe los días de extensión y la nota del periodo', () => {
+    const row = ProgramMapper.toInsert({
+      ...baseDomain,
+      freezes: [{ start: '2026-06-10', end: '2026-06-29', extensionDays: 13, note: 'Indicación médica' }],
+    })
+    expect(row.freezes).toEqual([{ start: '2026-06-10', end: '2026-06-29', extension_days: 13, note: 'Indicación médica' }])
+  })
+})
+
 describe('ProgramMapper: planes por catálogo', () => {
   const monthlyPending: ProgramRow = {
     ...baseRow,

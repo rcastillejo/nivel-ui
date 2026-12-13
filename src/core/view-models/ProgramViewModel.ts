@@ -1,7 +1,7 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { parseISO } from 'date-fns';
 import { DUO_PLAN_TYPES, NextPlanInput, ProgramModel, defaultPlanName } from '../models/ProgramModel';
-import { FreezePeriod, PLAN_SESSION_OPTIONS, PlanType, Program } from '../types';
+import { FreezeExtension, FreezePeriod, PLAN_SESSION_OPTIONS, PlanType, Program } from '../types';
 import {
   PlanCategory,
   PlanClientRow,
@@ -275,10 +275,12 @@ export class ProgramViewModel {
    * Congela el plan desde `start` por `days` días. Devuelve cuántas citas se cancelaron, o null si
    * no se pudo (el motivo queda en `error`).
    */
-  async freezeProgram(programId: string, start: string, days: number): Promise<number | null> {
+  async freezeProgram(programId: string, start: string, days: number, extension?: FreezeExtension): Promise<number | null> {
     this.setLoading(true);
     try {
-      const { program, cancelled } = await this.model.freezeProgram(programId, start, days);
+      const { program, cancelled } = extension
+        ? await this.model.freezeProgram(programId, start, days, extension)
+        : await this.model.freezeProgram(programId, start, days);
 
       runInAction(() => {
         this.error = null;

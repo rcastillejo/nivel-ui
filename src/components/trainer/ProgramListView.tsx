@@ -185,14 +185,15 @@ const ProgramListView = observer(function ProgramListView() {
         {freeze && (
           <p data-testid={`freeze-period-${program.id}`} className="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1 inline-block">
             Congelado del {formatPlanDate(parseISO(freeze.start), "d MMM yyyy")} al {formatPlanDate(parseISO(freeze.end), "d MMM yyyy")}
+            {freeze.extensionDays ? ` (${freeze.extensionDays} ${freeze.extensionDays === 1 ? 'día' : 'días'} de extensión)` : ''}
           </p>
         )}
 
-        {(program.freezeDaysAllowed ?? 0) > 0 && STARTED_STATUSES.includes(program.status) && (
+        {STARTED_STATUSES.includes(program.status) && (
           <p data-testid={`freeze-days-left-${program.id}`} className="text-xs text-gray-500">
             {(() => {
               const left = programVM.freezeDaysLeft(program);
-              if (left === 0) return 'Congelamiento: sin días disponibles';
+              if (left === 0) return 'Congelamiento: sin días incluidos, puedes aprobar una extensión';
               return `Congelamiento: ${left} ${left === 1 ? 'día disponible' : 'días disponibles'}`;
             })()}
           </p>
@@ -209,18 +210,17 @@ const ProgramListView = observer(function ProgramListView() {
                 Registrar siguiente plan
               </button>
             )}
-            {programVM.freezeDaysLeft(program) > 0 && (
-              <button
-                data-testid={`freeze-program-btn-${program.id}`}
-                onClick={() => {
-                  setFreezeNotice(null);
-                  setFreezeTarget(program);
-                }}
-                className="px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-50 transition-colors"
-              >
-                Congelar plan
-              </button>
-            )}
+            {/* Sin días incluidos el entrenador aún puede aprobar una extensión (hito 11) */}
+            <button
+              data-testid={`freeze-program-btn-${program.id}`}
+              onClick={() => {
+                setFreezeNotice(null);
+                setFreezeTarget(program);
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-50 transition-colors"
+            >
+              Congelar plan
+            </button>
             <button
               data-testid={`end-program-btn-${program.id}`}
               onClick={() => handleEndClick(program)}

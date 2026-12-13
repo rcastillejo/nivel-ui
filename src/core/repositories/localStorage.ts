@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from 'date-fns';
-import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget } from '../types';
+import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod } from '../types';
 import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService, PlanRequirement, FreezeResult } from './index';
 import { programEndDate } from '../utils/planDates';
 import {
@@ -8,6 +8,7 @@ import {
   freezeAt,
   freezeEnd,
   freezeError,
+  freezeExtensionDays,
   startedByManualDate,
   isExpiredBySessions,
   pickPlanForBooking,
@@ -576,16 +577,21 @@ class LocalStorageProgramRepository implements IProgramRepository {
   }
 
   // Misma regla que la función SQL freeze_program; lectura y escritura sin `await` intermedio
-  async freeze(id: string, start: string, days: number): Promise<FreezeResult> {
+  async freeze(id: string, start: string, days: number, extension?: FreezeExtension): Promise<FreezeResult> {
     const programs = readStoredPrograms();
     const index = programs.findIndex(p => p.id === id);
     if (index < 0) throw new ProgramFreezeError('not_found');
     const plan = programs[index];
     const today = planToday();
-    const reason = freezeError(plan, start, days, today);
+    const reason = freezeError(plan, start, days, today, extension);
     if (reason) throw new ProgramFreezeError(reason);
 
     const end = freezeEnd(start, days);
+    const extensionDays = freezeExtensionDays(plan, days);
+    // freezeError ya exige la extensión con nota cuando hay días de más
+    const period: FreezePeriod = extension && extensionDays > 0
+      ? { start, end, extensionDays, note: extension.note.trim() }
+      : { start, end };
     const bookingsData = localStorage.getItem(BOOKINGS_KEY);
     const bookings = bookingsData ? parseStoredBookings(bookingsData) : [];
     let cancelled = 0;
@@ -602,7 +608,7 @@ class LocalStorageProgramRepository implements IProgramRepository {
       ...plan,
       endDate: addDays(plan.endDate!, days),
       usedSessions: Math.max(0, plan.usedSessions - cancelled),
-      freezes: [...(plan.freezes ?? []), { start, end }],
+      freezes: [...(plan.freezes ?? []), period],
       // Un plan de inicio manual que ya empezó pasa a vigente (como refresh_program_status)
       status: start <= today ? 'frozen' : startedByManualDate(plan, today) ? 'active' : plan.status,
     };

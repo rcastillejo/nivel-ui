@@ -129,11 +129,12 @@ export type FreezeErrorReason =
   | 'too_many_days'
   | 'start_in_past'
   | 'start_after_end'
-  | 'overlap';
+  | 'overlap'
+  | 'note_required';
 
 export const FREEZE_ERROR_REASONS: readonly FreezeErrorReason[] = [
   'not_found', 'not_started', 'not_ongoing', 'no_freeze_days',
-  'too_many_days', 'start_in_past', 'start_after_end', 'overlap',
+  'too_many_days', 'start_in_past', 'start_after_end', 'overlap', 'note_required',
 ];
 
 const FREEZE_ERROR_MESSAGES: Record<FreezeErrorReason, string> = {
@@ -141,10 +142,11 @@ const FREEZE_ERROR_MESSAGES: Record<FreezeErrorReason, string> = {
   not_started: 'El plan aún no empieza. Se puede congelar desde su primera sesión.',
   not_ongoing: 'Solo se puede congelar un plan vigente o congelado.',
   no_freeze_days: 'Este plan no incluye días de congelamiento.',
-  too_many_days: 'Elige entre 1 y los días de congelamiento que le quedan al plan.',
+  too_many_days: 'Elige al menos 1 día. Para pasar de los días incluidos, aprueba una extensión.',
   start_in_past: 'El congelamiento empieza hoy o después.',
   start_after_end: 'El congelamiento debe empezar antes de que termine el plan.',
   overlap: 'Ese periodo se cruza con otro congelamiento del plan.',
+  note_required: 'Para pasar de los días incluidos, aprueba la extensión y escribe una nota corta.',
 };
 
 /** El entrenador no puede congelar el plan con ese inicio y esos días. */

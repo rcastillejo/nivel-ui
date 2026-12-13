@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
-import { Program } from '../types';
-import { ProgramInsert, ProgramRow } from '../types/supabase';
+import { FreezePeriod, Program } from '../types';
+import { FreezePeriodRow, ProgramInsert, ProgramRow } from '../types/supabase';
 
 const toDate = (value: string | null): Date | null => (value ? parseISO(value) : null);
 const toDateString = (value: Date | null): string | null => (value ? format(value, 'yyyy-MM-dd') : null);
@@ -26,7 +26,7 @@ export class ProgramMapper {
       purchasedAt: parseISO(row.purchased_at),
       autoDates: row.auto_dates,
       ...(row.ended_early_on && { endedEarlyOn: parseISO(row.ended_early_on) }),
-      ...(row.freezes && row.freezes.length > 0 && { freezes: row.freezes }),
+      ...(row.freezes && row.freezes.length > 0 && { freezes: row.freezes.map(freezeToDomain) }),
       ...(row.is_duo && { isDuo: true }),
       ...(row.is_duo && row.companion_name && { companionName: row.companion_name }),
     };
@@ -53,9 +53,27 @@ export class ProgramMapper {
       purchased_at: format(program.purchasedAt ?? new Date(), 'yyyy-MM-dd'),
       auto_dates: program.autoDates ?? false,
       ...(program.endedEarlyOn && { ended_early_on: format(program.endedEarlyOn, 'yyyy-MM-dd') }),
-      ...(program.freezes && { freezes: program.freezes }),
+      ...(program.freezes && { freezes: program.freezes.map(freezeToRow) }),
       // Un plan personal no escribe estas columnas: la base les da false y null
       ...(program.isDuo && { is_duo: true, companion_name: program.companionName ?? null }),
     };
   }
+}
+
+function freezeToDomain(row: FreezePeriodRow): FreezePeriod {
+  return {
+    start: row.start,
+    end: row.end,
+    ...(row.extension_days && { extensionDays: row.extension_days }),
+    ...(row.note && { note: row.note }),
+  };
+}
+
+function freezeToRow(period: FreezePeriod): FreezePeriodRow {
+  return {
+    start: period.start,
+    end: period.end,
+    ...(period.extensionDays && { extension_days: period.extensionDays }),
+    ...(period.note && { note: period.note }),
+  };
 }
