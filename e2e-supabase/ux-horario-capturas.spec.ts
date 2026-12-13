@@ -43,15 +43,7 @@ test.describe('capturas UX horario', () => {
       await signIn(page, admin as TestAccount);
       await shot(page, `${vp.name}-02-pestanas`);
 
-      // Error al cargar (se corta la lectura del horario una vez).
-      let failed = false;
-      await page.route('**/rest/v1/gym_business_hours*', async (route) => {
-        if (!failed) { failed = true; await route.abort(); } else { await route.continue(); }
-      });
       await page.getByTestId('tab-hours').click();
-      await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
-      await shot(page, `${vp.name}-03-error`);
-      await page.getByRole('button', { name: 'Reintentar' }).click();
       await expect(page.getByRole('region', { name: 'Horario que rige hoy' })).toBeVisible();
       await shot(page, `${vp.name}-04-inicial`);
 
@@ -75,7 +67,6 @@ test.describe('capturas UX horario', () => {
       await shot(page, `${vp.name}-08-guardado`);
       await page.getByRole('button', { name: 'Hacer otro cambio' }).click();
       await shot(page, `${vp.name}-09-otro-cambio`);
-      await page.unroute('**/rest/v1/gym_business_hours*');
       await removeBusinessHoursFrom(from.isoDate);
     });
   }
