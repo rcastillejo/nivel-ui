@@ -90,6 +90,7 @@ const RescheduleDialog = observer(function RescheduleDialog({ onRescheduled }: R
             onDateSelect={(date) => {
               void vm.setDate(date);
             }}
+            isDateOpen={(date) => vm.isDateOpen(date)}
           />
 
           {vm.isLoading && (

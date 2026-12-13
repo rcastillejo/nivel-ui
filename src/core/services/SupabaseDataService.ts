@@ -35,6 +35,7 @@ import {
   FreezeErrorReason,
   PlanRequiredReason,
   ProgramFreezeError,
+  TrainerValidationError,
 } from '../types/errors';
 import { BookingRow, ProgramRow, TrainerRow, TrainerScheduleRow, UserProfileRow } from '../types/supabase';
 
@@ -44,6 +45,7 @@ const SCHEDULE_WEEKS = 4;
 const PLAN_REQUIRED_PREFIX = 'plan_required:';
 const PLAN_REQUIRED_REASONS: readonly PlanRequiredReason[] = ['no_plan', 'no_sessions', 'out_of_range', 'frozen', 'gym_only'];
 const FREEZE_PREFIX = 'freeze:';
+const OUTSIDE_BUSINESS_HOURS = 'outside_business_hours';
 
 /**
  * Traduce los errores de las funciones de reservas a errores de dominio:
@@ -202,7 +204,17 @@ export class SupabaseTrainerRepository implements ITrainerRepository {
     const { error } = await this.client
       .from('trainer_schedules')
       .upsert(rows, { onConflict: 'trainer_id,date,time_slot' });
-    if (error) throw new Error(error.message);
+    if (error) {
+      // La base rechaza una hora disponible fuera del horario de atención (horario hito 2):
+      // pasa si el horario cambió mientras la grilla estaba abierta
+      if (error.code === 'P0001' && error.message === OUTSIDE_BUSINESS_HOURS) {
+        throw new TrainerValidationError(
+          'time',
+          'Hay horas marcadas fuera del horario de atención del gimnasio. Vuelve a cargar la página y guarda de nuevo.',
+        );
+      }
+      throw new Error(error.message);
+    }
   }
 
   async getSchedule(trainerId: string): Promise<TrainerSchedule | null> {

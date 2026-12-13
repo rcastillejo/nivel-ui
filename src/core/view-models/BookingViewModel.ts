@@ -3,7 +3,8 @@ import { BookingModel } from '../models/BookingModel';
 import { IBookingCommands } from '../repositories';
 import { getBrowserTimeZone } from '../utils/timezone';
 import { format } from 'date-fns';
-import { Booking, Trainer, ZoneType, ZONE_CONFIG } from '../types';
+import { Booking, Trainer, WeeklyBusinessHours, ZoneType, ZONE_CONFIG } from '../types';
+import { isOpenDay } from '../utils/businessHours';
 import { BookingCapacityError } from '../types/errors';
 
 interface ZoneCapacity {
@@ -26,6 +27,9 @@ export class BookingViewModel {
   isLoading = false;
   isSubmitting = false;
   error: string | null = null;
+  // Horario de atención: el calendario no deja elegir los días cerrados (null mientras carga o si falló)
+  businessHours: WeeklyBusinessHours | null = null;
+  private businessHoursRequested = false;
   
   // Cache para capacidades (para acceso síncrono desde UI)
   private capacityCache = new Map<string, ZonesCapacity>();
@@ -55,6 +59,30 @@ export class BookingViewModel {
     if (this.trainers.length === 0) {
       this.loadTrainers();
     }
+    if (!this.businessHoursRequested) {
+      void this.loadBusinessHours();
+    }
+  }
+
+  async loadBusinessHours() {
+    this.businessHoursRequested = true;
+    try {
+      const hours = await this.model.getBusinessHours();
+      runInAction(() => {
+        this.businessHours = hours;
+      });
+    } catch (err) {
+      runInAction(() => {
+        // Se puede seguir eligiendo fecha: el servidor rechaza igual un día cerrado
+        this.businessHoursRequested = false;
+        this.error = err instanceof Error ? err.message : 'No se pudo leer el horario de atención';
+      });
+    }
+  }
+
+  /** Si el calendario deja elegir ese día. Sin horario cargado no bloquea ninguno. */
+  isDateOpen(date: Date): boolean {
+    return this.businessHours ? isOpenDay(this.businessHours, format(date, 'yyyy-MM-dd')) : true;
   }
 
   // Acciones

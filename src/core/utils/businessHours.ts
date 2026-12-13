@@ -42,3 +42,40 @@ export function businessHoursCheck(hours: WeeklyBusinessHours, date: string, tim
 export function isWithinBusinessHours(hours: WeeklyBusinessHours, date: string, time: string): boolean {
   return businessHoursCheck(hours, date, time) === 'open';
 }
+
+/** Si el gimnasio atiende el día `date` ('yyyy-MM-dd'); un día que falta cuenta como cerrado. */
+export function isOpenDay(hours: WeeklyBusinessHours, date: string): boolean {
+  const day = hours.find(d => d.weekday === weekdayOf(date));
+  return Boolean(day?.isOpen && day.opensAt && day.lastStartAt);
+}
+
+const SLOT_STEP_MINUTES = 30;
+
+const toMinutes = (time: string): number => {
+  const [h, m] = time.split(':').map(Number);
+  return h * 60 + m;
+};
+
+const toTime = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/**
+ * Horas de inicio que se pueden ofrecer un día de la semana (0 = domingo): cada 30 minutos,
+ * de la apertura al último inicio, ambos incluidos. Un día cerrado o que falta no tiene horas.
+ */
+export function businessDaySlots(hours: WeeklyBusinessHours, weekday: number): string[] {
+  const day = hours.find(d => d.weekday === weekday);
+  if (!day || !day.isOpen || !day.opensAt || !day.lastStartAt) {
+    return [];
+  }
+  const slots: string[] = [];
+  for (let m = toMinutes(day.opensAt); m <= toMinutes(day.lastStartAt); m += SLOT_STEP_MINUTES) {
+    slots.push(toTime(m));
+  }
+  return slots;
+}
+
+/** Día del horario (0 = domingo) de un día de la semana del entrenador (0 = lunes … 6 = domingo). */
+export function trainerDayWeekday(trainerDayIndex: number): number {
+  return (trainerDayIndex + 1) % 7;
+}

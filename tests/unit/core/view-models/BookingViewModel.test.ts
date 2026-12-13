@@ -4,6 +4,7 @@ import { BookingModel } from '@/core/models/BookingModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Trainer, ZoneType } from '@/core/types';
 import { BookingPlanRequiredError } from '@/core/types/errors';
+import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
 
 // Mock de BookingModel
 const mockBookingModel = {
@@ -13,7 +14,8 @@ const mockBookingModel = {
   getBookingsByDate: vi.fn(),
   getAvailableSlots: vi.fn(),
   getZoneOccupancy: vi.fn(),
-  getAllZonesOccupancy: vi.fn()
+  getAllZonesOccupancy: vi.fn(),
+  getBusinessHours: vi.fn()
 };
 
 // Mock del gateway de comandos (la reserva se ejecuta en el backend)
@@ -323,6 +325,48 @@ describe('BookingViewModel', () => {
       await vm.loadAvailableSlots('trainer1', date);
 
       expect(mockBookingModel.getAvailableSlots).toHaveBeenCalledWith('trainer1', date, fixedNow);
+    });
+  });
+
+  describe('días que atiende el gimnasio en el calendario (horario hito 2)', () => {
+    // 2026-11-16 es lunes; 2026-11-22 domingo
+    const monday = new Date(2026, 10, 16);
+    const sunday = new Date(2026, 10, 22);
+
+    beforeEach(() => {
+      mockBookingModel.getTrainers.mockResolvedValue([mockTrainer]);
+    });
+
+    it('al iniciar carga el horario y deshabilita los días cerrados', async () => {
+      mockBookingModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+
+      await vm.loadBusinessHours();
+
+      expect(vm.isDateOpen(monday)).toBe(true);
+      expect(vm.isDateOpen(sunday)).toBe(false);
+    });
+
+    it('initialize pide el horario una sola vez', async () => {
+      mockBookingModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
+
+      vm.initialize();
+      await vi.waitFor(() => expect(vm.isDateOpen(sunday)).toBe(false));
+      vm.initialize();
+
+      expect(mockBookingModel.getBusinessHours).toHaveBeenCalledTimes(1);
+    });
+
+    it('mientras el horario no carga, no bloquea ningún día (el servidor sigue rechazando)', () => {
+      expect(vm.isDateOpen(sunday)).toBe(true);
+    });
+
+    it('si el horario no se puede leer, muestra el error y deja elegir cualquier día', async () => {
+      mockBookingModel.getBusinessHours.mockRejectedValue(new Error('No se pudo leer el horario de atención: sin red'));
+
+      await vm.loadBusinessHours();
+
+      expect(vm.error).toBe('No se pudo leer el horario de atención: sin red');
+      expect(vm.isDateOpen(sunday)).toBe(true);
     });
   });
 });

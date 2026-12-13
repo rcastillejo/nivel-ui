@@ -2,8 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_BUSINESS_HOURS,
   GYM_TIME_ZONE,
+  businessDaySlots,
   businessHoursCheck,
+  isOpenDay,
   isWithinBusinessHours,
+  trainerDayWeekday,
 } from '@/core/utils/businessHours';
 import { WeeklyBusinessHours } from '@/core/types';
 
@@ -67,6 +70,47 @@ describe('horario de atención', () => {
       expect(businessHoursCheck(DEFAULT_BUSINESS_HOURS, SUNDAY, '10:00')).toBe('closed_day');
       expect(businessHoursCheck(DEFAULT_BUSINESS_HOURS, MONDAY, '21:00')).toBe('outside_hours');
       expect(businessHoursCheck(DEFAULT_BUSINESS_HOURS, MONDAY, '10:00')).toBe('open');
+    });
+  });
+
+  describe('isOpenDay (horario hito 2)', () => {
+    it('dice si el gimnasio atiende ese día', () => {
+      expect(isOpenDay(DEFAULT_BUSINESS_HOURS, MONDAY)).toBe(true);
+      expect(isOpenDay(DEFAULT_BUSINESS_HOURS, SATURDAY)).toBe(true);
+      expect(isOpenDay(DEFAULT_BUSINESS_HOURS, SUNDAY)).toBe(false);
+    });
+
+    it('trata como cerrado un día que falta en el horario', () => {
+      expect(isOpenDay(DEFAULT_BUSINESS_HOURS.slice(0, 6), SATURDAY)).toBe(false);
+    });
+  });
+
+  describe('businessDaySlots (horario hito 2)', () => {
+    it('da las horas de inicio cada 30 minutos, de la apertura al último inicio', () => {
+      const saturday = businessDaySlots(DEFAULT_BUSINESS_HOURS, 6);
+      expect(saturday[0]).toBe('06:00');
+      expect(saturday[1]).toBe('06:30');
+      expect(saturday[saturday.length - 1]).toBe('13:00');
+      expect(saturday).toHaveLength(15);
+      expect(businessDaySlots(DEFAULT_BUSINESS_HOURS, 1)).toHaveLength(29);
+    });
+
+    it('no da horas para un día cerrado o que falta', () => {
+      expect(businessDaySlots(DEFAULT_BUSINESS_HOURS, 0)).toEqual([]);
+      expect(businessDaySlots(DEFAULT_BUSINESS_HOURS.slice(0, 6), 6)).toEqual([]);
+    });
+
+    it('acepta una apertura en media hora', () => {
+      const late: WeeklyBusinessHours = DEFAULT_BUSINESS_HOURS.map(day =>
+        day.weekday === 1 ? { weekday: 1, isOpen: true, opensAt: '07:30', lastStartAt: '08:30' } : day
+      );
+      expect(businessDaySlots(late, 1)).toEqual(['07:30', '08:00', '08:30']);
+    });
+  });
+
+  describe('trainerDayWeekday (horario hito 2)', () => {
+    it('lleva el día de la semana del entrenador (0 = lunes … 6 = domingo) al del horario (0 = domingo)', () => {
+      expect([0, 1, 2, 3, 4, 5, 6].map(trainerDayWeekday)).toEqual([1, 2, 3, 4, 5, 6, 0]);
     });
   });
 });

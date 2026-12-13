@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LocalStorageDataService } from '@/core/repositories/localStorage';
 import { TrainerModel } from '@/core/models/TrainerModel';
-import { TrainerSchedule, AVAILABLE_TIME_SLOTS } from '@/core/types';
+import { TrainerSchedule } from '@/core/types';
 import { TrainerValidationError } from '@/core/types/errors';
 
 // ---------------------------------------------------------------------------
@@ -123,8 +123,10 @@ describe('TrainerModel (integration)', () => {
       await model.saveSchedule('trainer1', schedule);
 
       const retrieved = await model.getSchedule('trainer1');
-      expect(retrieved!.weeklySchedule).toHaveLength(6);
-      expect(retrieved!.weeklySchedule[0].slots).toHaveLength(AVAILABLE_TIME_SLOTS.length);
+      expect(retrieved!.weeklySchedule).toHaveLength(7);
+      // Lunes 06:00–20:00 cada 30 minutos; domingo cerrado (horario hito 2)
+      expect(retrieved!.weeklySchedule[0].slots).toHaveLength(29);
+      expect(retrieved!.weeklySchedule[6].slots).toHaveLength(0);
     });
   });
 

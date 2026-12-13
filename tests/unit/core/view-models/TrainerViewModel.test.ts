@@ -3,6 +3,7 @@ import { TrainerViewModel } from '@/core/view-models/TrainerViewModel';
 import { BookingModel } from '@/core/models/BookingModel';
 import { TrainerModel } from '@/core/models/TrainerModel';
 import { Booking, Trainer, TrainerSchedule } from '@/core/types';
+import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
 
 const mockTrainer: Trainer = {
   id: 'trainer1',
@@ -36,6 +37,7 @@ function makeMockTrainerModel(): TrainerModel {
     cancelBooking: vi.fn(),
     generateDefaultSchedule: vi.fn(),
     isTimeSlotValid: vi.fn(),
+    getBusinessHours: vi.fn(),
   } as unknown as TrainerModel;
 }
 
@@ -47,6 +49,7 @@ describe('TrainerViewModel', () => {
   beforeEach(() => {
     bookingModel = makeMockBookingModel();
     trainerModel = makeMockTrainerModel();
+    vi.mocked(trainerModel.getBusinessHours).mockResolvedValue(DEFAULT_BUSINESS_HOURS);
     vm = new TrainerViewModel(bookingModel, trainerModel);
   });
 
@@ -101,6 +104,28 @@ describe('TrainerViewModel', () => {
 
       expect(trainerModel.getSchedule).toHaveBeenCalledWith('trainer1');
       expect(vm.currentSchedule).toEqual(mockSchedule);
+    });
+
+    it('carga el horario de atención para armar la grilla (horario hito 2)', async () => {
+      vi.mocked(trainerModel.getTrainerByAuthUser).mockResolvedValue(mockTrainer);
+      vi.mocked(trainerModel.getSchedule).mockResolvedValue(mockSchedule);
+
+      await vm.loadCurrentTrainer('auth-user-1');
+
+      expect(vm.businessHours).toEqual(DEFAULT_BUSINESS_HOURS);
+      expect(vm.error).toBeNull();
+    });
+
+    it('si el horario de atención no se puede leer, muestra el error y no arma la grilla (horario hito 2)', async () => {
+      vi.mocked(trainerModel.getTrainerByAuthUser).mockResolvedValue(mockTrainer);
+      vi.mocked(trainerModel.getSchedule).mockResolvedValue(mockSchedule);
+      vi.mocked(trainerModel.getBusinessHours).mockRejectedValue(new Error('No se pudo leer el horario de atención: sin red'));
+
+      await vm.loadCurrentTrainer('auth-user-1');
+
+      expect(vm.businessHours).toBeNull();
+      expect(vm.error).toBe('No se pudo leer el horario de atención: sin red');
+      expect(vm.isLoading).toBe(false);
     });
 
     it('setea un error y no selecciona entrenador si no existe uno vinculado', async () => {

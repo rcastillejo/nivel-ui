@@ -4,6 +4,7 @@ import {
   ClientAppointments,
   RescheduleTarget,
   Trainer,
+  WeeklyBusinessHours,
   ZoneType,
   ZONE_CONFIG,
 } from '../types';
@@ -20,7 +21,7 @@ import {
 } from '../types/errors';
 import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
-import { businessHoursCheck } from '../utils/businessHours';
+import { businessHoursCheck, isWithinBusinessHours } from '../utils/businessHours';
 import { pickPlanForBooking, planToday, sessionDay } from '../utils/planEligibility';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
 
@@ -238,52 +239,43 @@ export class BookingModel {
     return slots.filter(time => this.getBookingStart({ date, time }).getTime() > now.getTime());
   }
 
+  /** Horario de atención del gimnasio, para que el calendario no deje elegir días cerrados. */
+  async getBusinessHours(): Promise<WeeklyBusinessHours> {
+    return this.dataService.businessHours.getWeekly();
+  }
+
   private async listOpenSlots(trainerId: string, date: Date, ignoreBookingId?: string): Promise<string[]> {
     const trainer = await this.getTrainerById(trainerId);
     if (!trainer) return [];
 
-    // Obtener el horario configurado del entrenador
-    const trainerSchedule = await this.dataService.trainers.getSchedule(trainerId);
+    const [trainerSchedule, hours] = await Promise.all([
+      this.dataService.trainers.getSchedule(trainerId),
+      this.dataService.businessHours.getWeekly(),
+    ]);
+
+    // Horas que el entrenador marcó para ese día; sin horario configurado, sus horas por defecto
+    let trainerSlots: string[];
     if (!trainerSchedule) {
-      // Si no hay horario configurado, usar los slots por defecto del entrenador
-      const existingBookings = await this.getBookingsExcluding(date, ignoreBookingId);
-      const maxCapacity = 10;
-      
-      return trainer.availableSlots.filter(slot => {
-        const bookingsForSlot = existingBookings.filter(
-          b => b.trainerId === trainerId && 
-               b.time === slot && 
-               b.status === 'confirmed'
-        );
-        return seatsTaken(bookingsForSlot) < maxCapacity;
-      });
+      trainerSlots = trainer.availableSlots;
+    } else {
+      const dayIndex = (date.getDay() + 6) % 7; // semana del entrenador: 0 = lunes … 6 = domingo
+      const daySchedule = trainerSchedule.weeklySchedule[dayIndex];
+      trainerSlots = daySchedule ? daySchedule.slots.filter(slot => slot.available).map(slot => slot.time) : [];
     }
 
-    // Determinar qué día de la semana es
-    const dayOfWeek = date.getDay(); // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
-    const dayIndex = dayOfWeek === 0 ? -1 : dayOfWeek - 1; // Convertir a índice de días laborables (Lun=0, Sáb=5)
-    
-    // Si es domingo, no hay horarios disponibles
-    if (dayIndex < 0 || dayIndex > 5) {
-      return [];
-    }
-
-    const daySchedule = trainerSchedule.weeklySchedule[dayIndex];
-    if (!daySchedule) return [];
-
-    // Obtener solo los slots marcados como disponibles
-    const availableSlots = daySchedule.slots
-      .filter(slot => slot.available)
-      .map(slot => slot.time);
+    // Solo se ofrece lo que cae dentro del horario de atención (también lo marcado antes de cambiarlo)
+    const dateKey = format(date, 'yyyy-MM-dd');
+    const withinHours = trainerSlots.filter(slot => isWithinBusinessHours(hours, dateKey, slot));
+    if (withinHours.length === 0) return [];
 
     // Filtrar los que ya están llenos (capacidad máxima = 10)
     const existingBookings = await this.getBookingsExcluding(date, ignoreBookingId);
     const maxCapacity = 10;
-    
-    return availableSlots.filter(slot => {
+
+    return withinHours.filter(slot => {
       const bookingsForSlot = existingBookings.filter(
-        b => b.trainerId === trainerId && 
-             b.time === slot && 
+        b => b.trainerId === trainerId &&
+             b.time === slot &&
              b.status === 'confirmed'
       );
       return seatsTaken(bookingsForSlot) < maxCapacity; // Disponible si quedan cupos (una reserva dúo ocupa 2)

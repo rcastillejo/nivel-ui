@@ -30,17 +30,17 @@ describe('TrainerScheduleMapper', () => {
       expect(result.trainerName).toBe('Carlos')
     })
 
-    it('produces a weeklySchedule with 6 entries (Mon–Sat)', () => {
+    it('produces a weeklySchedule with 7 entries (Mon–Sun), so an opened Sunday is kept (horario hito 2)', () => {
       const result = TrainerScheduleMapper.toDomain([], 'uuid-trainer-1', 'Carlos')
 
-      expect(result.weeklySchedule).toHaveLength(6)
+      expect(result.weeklySchedule).toHaveLength(7)
     })
 
-    it('assigns correct day names (Lunes … Sábado)', () => {
+    it('assigns correct day names (Lunes … Domingo)', () => {
       const result = TrainerScheduleMapper.toDomain([], 'uuid-trainer-1', 'Carlos')
       const names = result.weeklySchedule.map((d) => d.day)
 
-      expect(names).toEqual(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'])
+      expect(names).toEqual(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'])
     })
 
     it('places a Monday row into weeklySchedule index 0 (Lunes)', () => {
@@ -67,12 +67,12 @@ describe('TrainerScheduleMapper', () => {
       expect(result.weeklySchedule[5].slots).toContainEqual({ time: '08:00', available: false })
     })
 
-    it('ignores Sunday rows', () => {
+    it('places a Sunday row into weeklySchedule index 6 (Domingo)', () => {
       const rows = [makeRow({ date: SUNDAY, time_slot: '09:00', is_available: true })]
       const result = TrainerScheduleMapper.toDomain(rows, 't1', 'Carlos')
 
-      const allSlots = result.weeklySchedule.flatMap((d) => d.slots)
-      expect(allSlots).toHaveLength(0)
+      expect(result.weeklySchedule[6].day).toBe('Domingo')
+      expect(result.weeklySchedule[6].slots).toEqual([{ time: '09:00', available: true }])
     })
 
     it('marks a slot available if ANY row for that (day, slot) is available', () => {
@@ -194,6 +194,17 @@ describe('TrainerScheduleMapper', () => {
       expect(slot10?.is_available).toBe(false)
     })
 
+    it('writes Sunday rows on the Sunday of that week when Sunday has slots', () => {
+      const withSunday = TrainerScheduleMapper.toDomain(
+        [makeRow({ date: SUNDAY, time_slot: '09:00', is_available: true })],
+        't1',
+        'Carlos',
+      )
+      const rows = TrainerScheduleMapper.toInsertRows(withSunday, new Date('2026-05-25'))
+
+      expect(rows).toEqual([{ trainer_id: 't1', date: '2026-05-31', time_slot: '09:00', is_available: true }])
+    })
+
     it('does not produce rows for days with no slots', () => {
       // Days 1–4 (Tue–Fri) have no slots in the schedule
       const rows = TrainerScheduleMapper.toInsertRows(schedule, new Date('2026-05-25'))
@@ -221,8 +232,8 @@ describe('TrainerScheduleMapper', () => {
       expect(TrainerScheduleMapper.dayIndexFromDate(new Date('2026-05-16'))).toBe(5)
     })
 
-    it('returns -1 for Sunday', () => {
-      expect(TrainerScheduleMapper.dayIndexFromDate(new Date('2026-05-17'))).toBe(-1)
+    it('returns 6 for Sunday', () => {
+      expect(TrainerScheduleMapper.dayIndexFromDate(new Date('2026-05-17'))).toBe(6)
     })
   })
 
@@ -234,10 +245,11 @@ describe('TrainerScheduleMapper', () => {
       expect(TrainerScheduleMapper.dayName(3)).toBe('Jueves')
       expect(TrainerScheduleMapper.dayName(4)).toBe('Viernes')
       expect(TrainerScheduleMapper.dayName(5)).toBe('Sábado')
+      expect(TrainerScheduleMapper.dayName(6)).toBe('Domingo')
     })
 
     it('returns empty string for out-of-range index', () => {
-      expect(TrainerScheduleMapper.dayName(6)).toBe('')
+      expect(TrainerScheduleMapper.dayName(7)).toBe('')
       expect(TrainerScheduleMapper.dayName(-1)).toBe('')
     })
   })

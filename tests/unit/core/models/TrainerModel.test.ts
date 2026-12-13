@@ -3,6 +3,7 @@ import { TrainerModel } from '@/core/models/TrainerModel';
 import { IDataService } from '@/core/repositories';
 import { TrainerSchedule, AVAILABLE_TIME_SLOTS } from '@/core/types';
 import { TrainerValidationError } from '@/core/types/errors';
+import { DEFAULT_BUSINESS_HOURS, businessDaySlots } from '@/core/utils/businessHours';
 
 const mockTrainerRepository = {
   getAll: vi.fn(),
@@ -63,20 +64,15 @@ describe('TrainerModel', () => {
   beforeEach(() => {
     trainerModel = new TrainerModel(mockDataService);
     vi.clearAllMocks();
+    vi.mocked(mockDataService.businessHours.getWeekly).mockResolvedValue(DEFAULT_BUSINESS_HOURS);
   });
 
   describe('generateDefaultSchedule', () => {
-    it('retorna horario con 6 días laborables', () => {
-      const schedule = trainerModel.generateDefaultSchedule('trainer1', 'Diego Lamas');
-
-      expect(schedule.weeklySchedule).toHaveLength(6);
-    });
-
-    it('los días son lunes a sábado en orden correcto', () => {
+    it('retorna la semana completa, de lunes a domingo (horario hito 2)', () => {
       const schedule = trainerModel.generateDefaultSchedule('trainer1', 'Diego Lamas');
       const days = schedule.weeklySchedule.map(d => d.day);
 
-      expect(days).toEqual(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']);
+      expect(days).toEqual(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
     });
 
     it('todos los slots están disponibles por defecto', () => {
@@ -87,13 +83,12 @@ describe('TrainerModel', () => {
       }
     });
 
-    it('cada día tiene todos los AVAILABLE_TIME_SLOTS', () => {
-      const schedule = trainerModel.generateDefaultSchedule('trainer1', 'Diego Lamas');
+    it('cada día tiene las horas del horario de atención, cada 30 minutos; un día cerrado no tiene horas', () => {
+      const schedule = trainerModel.generateDefaultSchedule('trainer1', 'Diego Lamas', DEFAULT_BUSINESS_HOURS);
 
-      for (const day of schedule.weeklySchedule) {
-        expect(day.slots).toHaveLength(AVAILABLE_TIME_SLOTS.length);
-        expect(day.slots.map(s => s.time)).toEqual([...AVAILABLE_TIME_SLOTS]);
-      }
+      expect(schedule.weeklySchedule[0].slots.map(s => s.time)).toEqual(businessDaySlots(DEFAULT_BUSINESS_HOURS, 1));
+      expect(schedule.weeklySchedule[5].slots.map(s => s.time)).toEqual(businessDaySlots(DEFAULT_BUSINESS_HOURS, 6));
+      expect(schedule.weeklySchedule[6].slots).toEqual([]);
     });
 
     it('asigna trainerId y trainerName correctamente', () => {
@@ -181,6 +176,60 @@ describe('TrainerModel', () => {
       await expect(trainerModel.saveSchedule('trainer1', invalid))
         .rejects.toThrow(TrainerValidationError);
       expect(mockTrainerRepository.saveSchedule).not.toHaveBeenCalled();
+    });
+
+    describe('según el horario de atención (horario hito 2)', () => {
+      const week = (overrides: Record<number, { time: string; available: boolean }[]>): TrainerSchedule => ({
+        trainerId: 'trainer1',
+        trainerName: 'Diego Lamas',
+        weeklySchedule: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map((day, i) => ({
+          day,
+          slots: overrides[i] ?? [],
+        })),
+      });
+
+      it('guarda horas dentro del horario, también la apertura y el último inicio', async () => {
+        const schedule = week({ 0: [{ time: '06:00', available: true }, { time: '20:00', available: true }], 5: [{ time: '13:00', available: true }] });
+
+        await trainerModel.saveSchedule('trainer1', schedule);
+
+        expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledWith(schedule);
+      });
+
+      it('rechaza una hora disponible fuera del horario y dice cuál es', async () => {
+        const error = await trainerModel.saveSchedule('trainer1', week({ 5: [{ time: '13:30', available: true }] })).catch(e => e);
+
+        expect(error).toBeInstanceOf(TrainerValidationError);
+        expect(error.message).toBe('El Sábado a las 13:30 está fuera del horario de atención del gimnasio');
+        expect(mockTrainerRepository.saveSchedule).not.toHaveBeenCalled();
+      });
+
+      it('rechaza horas disponibles en un día cerrado', async () => {
+        const error = await trainerModel.saveSchedule('trainer1', week({ 6: [{ time: '09:00', available: true }] })).catch(e => e);
+
+        expect(error.message).toBe('El Domingo a las 09:00 está fuera del horario de atención del gimnasio');
+        expect(mockTrainerRepository.saveSchedule).not.toHaveBeenCalled();
+      });
+
+      it('deja guardar como no disponible una hora fuera del horario', async () => {
+        await trainerModel.saveSchedule('trainer1', week({ 0: [{ time: '21:00', available: false }] }));
+
+        expect(mockTrainerRepository.saveSchedule).toHaveBeenCalledOnce();
+      });
+
+      it('no guarda si el horario de atención no se puede leer', async () => {
+        vi.mocked(mockDataService.businessHours.getWeekly).mockRejectedValue(new Error('No se pudo leer el horario de atención'));
+
+        await expect(trainerModel.saveSchedule('trainer1', week({ 0: [{ time: '09:00', available: true }] })))
+          .rejects.toThrow('No se pudo leer el horario de atención');
+        expect(mockTrainerRepository.saveSchedule).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('getBusinessHours (horario hito 2)', () => {
+    it('entrega el horario de atención para armar la grilla', async () => {
+      expect(await trainerModel.getBusinessHours()).toEqual(DEFAULT_BUSINESS_HOURS);
     });
   });
 

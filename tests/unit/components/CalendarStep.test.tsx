@@ -60,4 +60,53 @@ describe('CalendarStep', () => {
     expect(dayNames.some((name) => name?.startsWith('lunes'))).toBe(true);
     expect(dayNames.some((name) => name?.startsWith('mo'))).toBe(false);
   });
+
+  describe('días que atiende el gimnasio (horario hito 2)', () => {
+    // El próximo domingo, dentro de los 2 meses que se pueden reservar
+    const nextSunday = (() => {
+      const d = new Date();
+      d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
+      return d;
+    })();
+    const isWeekday = (date: Date) => date.getDay() !== 0;
+
+    it('no deja elegir un día cerrado', () => {
+      const onDateSelect = vi.fn();
+      const { container } = render(
+        <CalendarStep selectedDate={null} onDateSelect={onDateSelect} isDateOpen={isWeekday} />,
+      );
+      if (nextSunday.getMonth() !== new Date().getMonth()) {
+        fireEvent.click(container.querySelector('.react-datepicker__navigation--next') as HTMLElement);
+      }
+
+      const cell = dayCell(container, nextSunday);
+      expect(cell.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(cell);
+      expect(onDateSelect).not.toHaveBeenCalled();
+    });
+
+    it('deja elegir un día que atiende', () => {
+      const onDateSelect = vi.fn();
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + (tomorrow.getDay() === 6 ? 2 : 1));
+      const { container } = render(
+        <CalendarStep selectedDate={null} onDateSelect={onDateSelect} isDateOpen={isWeekday} />,
+      );
+      if (tomorrow.getMonth() !== new Date().getMonth()) {
+        fireEvent.click(container.querySelector('.react-datepicker__navigation--next') as HTMLElement);
+      }
+
+      fireEvent.click(dayCell(container, tomorrow));
+      expect(onDateSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin horario cargado no deshabilita días', () => {
+      const { container } = render(<CalendarStep selectedDate={null} onDateSelect={vi.fn()} />);
+      if (nextSunday.getMonth() !== new Date().getMonth()) {
+        fireEvent.click(container.querySelector('.react-datepicker__navigation--next') as HTMLElement);
+      }
+
+      expect(dayCell(container, nextSunday).getAttribute('aria-disabled')).toBe('false');
+    });
+  });
 });

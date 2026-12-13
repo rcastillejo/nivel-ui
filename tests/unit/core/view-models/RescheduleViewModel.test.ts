@@ -3,11 +3,13 @@ import { RescheduleViewModel } from '@/core/view-models/RescheduleViewModel';
 import { BookingModel } from '@/core/models/BookingModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Trainer } from '@/core/types';
+import { DEFAULT_BUSINESS_HOURS } from '@/core/utils/businessHours';
 
 const mockModel = {
   getTrainers: vi.fn(),
   getAvailableSlots: vi.fn(),
   getBookingsByDate: vi.fn(),
+  getBusinessHours: vi.fn(),
 };
 
 const mockCommands = {
@@ -45,6 +47,7 @@ describe('RescheduleViewModel', () => {
       trainerId === 'trainer1' ? ['09:00', '10:00'] : ['11:00']
     );
     mockModel.getBookingsByDate.mockResolvedValue([original, otherBooking]);
+    mockModel.getBusinessHours.mockResolvedValue(DEFAULT_BUSINESS_HOURS);
     mockCommands.reschedule.mockResolvedValue({ ...original, trainerId: 'trainer2', time: '11:00' });
     vm = new RescheduleViewModel(
       mockModel as unknown as BookingModel,
@@ -374,5 +377,35 @@ describe('RescheduleViewModel', () => {
     vm.clearError();
 
     expect(vm.error).toBeNull();
+  });
+
+  describe('días que atiende el gimnasio en el calendario (horario hito 2)', () => {
+    // 2026-11-16 es lunes; 2026-11-22 domingo
+    const monday = new Date(2026, 10, 16);
+    const sunday = new Date(2026, 10, 22);
+
+    it('al abrir carga el horario y deshabilita los días cerrados', async () => {
+      await vm.start(original);
+
+      expect(vm.isDateOpen(monday)).toBe(true);
+      expect(vm.isDateOpen(sunday)).toBe(false);
+    });
+
+    it('no vuelve a pedir el horario al mover otra cita', async () => {
+      await vm.start(original);
+      vm.close();
+      await vm.start({ ...original, id: 'b2' });
+
+      expect(mockModel.getBusinessHours).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el horario no se puede leer, muestra el error y deja elegir cualquier día', async () => {
+      mockModel.getBusinessHours.mockRejectedValue(new Error('No se pudo leer el horario de atención: sin red'));
+
+      await vm.start(original);
+
+      expect(vm.error).toBe('No se pudo leer el horario de atención: sin red');
+      expect(vm.isDateOpen(sunday)).toBe(true);
+    });
   });
 });
