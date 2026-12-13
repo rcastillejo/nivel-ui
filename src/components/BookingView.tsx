@@ -99,7 +99,7 @@ const BookingView = observer(() => {
         <CalendarStep
           selectedDate={vm.selectedDate}
           onDateSelect={handleDateSelect}
-          isDateOpen={(date) => vm.isDateOpen(date)}
+          isDateOpen={vm.dateFilter}
         />
 
         {/* Step 2 - Time Selection */}

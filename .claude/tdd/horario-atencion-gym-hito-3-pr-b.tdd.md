@@ -52,3 +52,22 @@ El hook pre-commit corre `npm run validate`, así que no se puede guardar un com
 - La grilla del entrenador usa el horario de hoy (documentado en `docs/horario-atencion.md`).
 - No se puede leer producción desde aquí: tras el despliegue, el log de "Supabase Migrate" dice si ricardo@nivel.gym
   existía y quedó como administrador.
+
+## Corrección: domingo habilitado cuando el horario llega tarde (pedido el 2026-12-13)
+
+El E2E "el cliente no puede elegir un domingo en el calendario" falló en los PR #270 y #271 (04:13 UTC) con el mismo
+código que pasó en #269 y #272. El log de CI mostró el domingo 13 con `aria-disabled="false"` y la clase `normal-day`
+(el navegador corre en hora de Lima, así que no era "hoy"): no era un desfase de zona horaria.
+
+Causa: `BookingView` y `RescheduleDialog` pasaban `(date) => vm.isDateOpen(date)`. El horario se lee dentro de
+react-datepicker, fuera del dibujo observado por MobX, así que la vista no se volvía a dibujar cuando llegaba el horario.
+Si los entrenadores llegaban antes que el horario, el calendario quedaba con todos los días habilitados.
+
+| Paso | Comando | Resultado |
+|---|---|---|
+| RED | `npx vitest run tests/unit/components/CalendarBusinessHoursRefresh.test.tsx` | 2 fallan: tras llegar el horario, el domingo sigue con `aria-disabled="false"` (reservar y reprogramar) |
+| GREEN | mismo comando, más `tests/unit/core/view-models tests/unit/components tests/integration` | 29 archivos, 559/559 |
+
+Arreglo: `openDateFilter(schedule)` en `businessHours.ts`; los view models exponen `dateFilter` (computado, cambia con
+el horario) y las dos vistas lo leen al dibujar. Garantía: el calendario bloquea los días cerrados aunque el horario
+llegue después del primer dibujo.

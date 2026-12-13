@@ -4,7 +4,7 @@ import { BookingModel } from '../models/BookingModel';
 import { IBookingCommands } from '../repositories';
 import { getBrowserTimeZone } from '../utils/timezone';
 import { Booking, Trainer, BusinessHoursSchedule, ZoneType } from '../types';
-import { hoursOn, isOpenDay } from '../utils/businessHours';
+import { openDateFilter } from '../utils/businessHours';
 
 /**
  * Estado de la pantalla "Reprogramar cita": cita que se mueve, destino elegido
@@ -100,9 +100,15 @@ export class RescheduleViewModel {
 
   /** Si el calendario deja elegir ese día. Sin horario cargado no bloquea ninguno. */
   isDateOpen(date: Date): boolean {
-    if (!this.businessHours) return true;
-    const day = format(date, 'yyyy-MM-dd');
-    return isOpenDay(hoursOn(this.businessHours, day), day);
+    return openDateFilter(this.businessHours)(date);
+  }
+
+  /**
+   * Filtro de días para el calendario. Cambia cuando llega el horario, así la vista que
+   * lo lee se vuelve a dibujar y bloquea los días cerrados aunque el horario tarde.
+   */
+  get dateFilter(): (date: Date) => boolean {
+    return openDateFilter(this.businessHours);
   }
 
   close(): void {
