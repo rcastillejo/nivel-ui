@@ -11,6 +11,7 @@ import GymSettingsPanel from '@/components/trainer/GymSettingsPanel';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
+import { PageHeader } from '@/components/PageHeader';
 
 export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours' | 'settings';
 
@@ -28,30 +29,26 @@ const TrainerDashboard = observer(function TrainerDashboard() {
   return (
     <main className="min-h-screen bg-white py-8">
       <div className="max-w-6xl mx-auto px-4">
-        <div className="flex flex-col-reverse gap-4 sm:flex-row sm:justify-between sm:items-center mb-8">
-          <div className="text-center flex-1 min-w-0">
-            <h1 className="text-2xl sm:text-4xl font-bold text-gray-900 mb-2">
-              Panel del Entrenador - Nivel Gym
-            </h1>
-            <p className="text-base sm:text-lg text-gray-600">
-              Gestiona tu horario y visualiza tus citas
-            </p>
-          </div>
-          <div className="flex flex-row flex-wrap items-center justify-end gap-2 sm:flex-col sm:items-end sm:gap-1 min-w-0">
-            {authVM.currentUser && (
-              <span className="text-sm text-gray-500 max-w-full truncate" title={authVM.currentUser.email}>
-                {authVM.currentUser.email}
-              </span>
-            )}
-            <NotificationsToggle />
-            <button
-              onClick={() => authVM.signOut()}
-              className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
-            >
-              Cerrar sesión
-            </button>
-          </div>
-        </div>
+        <PageHeader
+          title="Panel del Entrenador - Nivel Gym"
+          subtitle="Gestiona tu horario y visualiza tus citas"
+          actions={
+            <>
+              {authVM.currentUser && (
+                <span className="text-sm text-gray-500 max-w-full truncate" title={authVM.currentUser.email}>
+                  {authVM.currentUser.email}
+                </span>
+              )}
+              <NotificationsToggle />
+              <button
+                onClick={() => authVM.signOut()}
+                className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+              >
+                Cerrar sesión
+              </button>
+            </>
+          }
+        />
 
         {/* Navigation tabs */}
         <div className="bg-white rounded-xl shadow-lg mb-6">
@@ -119,7 +116,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
             </nav>
           </div>
 
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             {currentView === 'schedule' && <TrainerSchedule />}
             {currentView === 'appointments' && <TrainerAppointments />}
             {currentView === 'hours' && businessHoursVM.isAdmin && <BusinessHoursEditor />}

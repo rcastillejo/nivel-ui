@@ -152,7 +152,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
           if (trainerSlots.length === 0) return null;
 
           return (
-          <div key={trainer.id} className="border border-gray-200 rounded-lg p-4">
+          <div key={trainer.id} className="border border-gray-200 rounded-lg p-3 sm:p-4">
             <div className="mb-4">
               <h3 className="text-lg font-semibold text-gray-900">Entrenador {trainer.name}</h3>
             </div>
@@ -207,7 +207,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
 
       {/* Confirmation section */}
       {selectedTrainerName && selectedTime && (
-        <div className="mt-8 p-6 bg-gradient-to-r from-green-50 to-blue-50 border border-green-200 rounded-xl shadow-sm">
+        <div className="mt-6 sm:mt-8 p-4 sm:p-6 bg-gradient-to-r from-green-50 to-blue-50 border border-green-200 rounded-xl shadow-sm">
           <div className="text-center mb-6">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -219,18 +219,18 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
             </h4>
           </div>
 
-          <div className="bg-white rounded-lg p-4 mb-6 border border-gray-200">
-            <div className="text-center mb-3">
+          <div className="mb-6">
+            <div className="text-center">
               <h5 className="text-lg font-semibold text-gray-900">{selectedTrainerName}</h5>
               <div className="text-gray-700 mt-2">
-                <span className="capitalize">{format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}</span>
+                <span className="inline-block first-letter:uppercase">{format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}</span>
                 <span className="text-2xl font-bold text-blue-600 block mt-1">{selectedTime}</span>
               </div>
             </div>
           </div>
 
           {/* Zone Selection */}
-          <div className="bg-white rounded-lg p-4 mb-6 border border-gray-200">
+          <div className="bg-white rounded-lg p-3 sm:p-4 mb-6 border border-gray-200">
             <h6 className="font-semibold text-gray-900 mb-3 text-center">¿Dónde prefieres tu sesión?</h6>
             <div className={`grid gap-3 ${zones.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {zones.map((zone) => [zone, ZONE_CONFIG[zone]] as const).map(([zone, config]) => (
@@ -263,10 +263,10 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
             )}
           </div>
 
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4 mb-6">
             <div className="text-center">
               <h6 className="font-semibold text-blue-900 mb-2">Recuerda traer:</h6>
-              <div className="flex justify-center gap-6 text-sm text-blue-800">
+              <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-blue-800">
                 <span>🥤 Agua</span>
                 <span>🏃‍♂️ Ropa deportiva</span>
                 <span>🧺 Toalla</span>
