@@ -53,8 +53,10 @@ async function deviceContext(browser: Browser, viewport: { width: number; height
       }
       if (s === 'unsupported') delete w.PushManager;
       // El Chromium sin interfaz niega los avisos de entrada; un celular nuevo aún no ha respondido.
-      if (s === 'off') {
-        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+      // grantPermissions no cambia ese permiso en el Chromium de CI: se simula aquí.
+      const permission = { off: 'default', on: 'granted', error: 'granted' } as Record<string, NotificationPermission>;
+      if (permission[s]) {
+        Object.defineProperty(Notification, 'permission', { get: () => permission[s] });
       }
       if (s === 'blocked') {
         Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
