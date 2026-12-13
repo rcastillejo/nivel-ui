@@ -571,6 +571,28 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.error).toBe('Ese periodo se cruza con otro congelamiento del plan.');
     });
 
+    it('pide enviar los avisos cuando el congelamiento canceló citas (avisos hito 3)', async () => {
+      const notices = { flush: vi.fn() };
+      const vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel, notices);
+      mockProgramModel.freezeProgram.mockResolvedValue({ program: active, cancelled: 2 });
+
+      await vm.freezeProgram('program1', '2026-12-12', 3);
+
+      expect(notices.flush).toHaveBeenCalledTimes(1);
+    });
+
+    it('no pide avisos si no canceló ninguna cita o si falla (avisos hito 3)', async () => {
+      const notices = { flush: vi.fn() };
+      const vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel, notices);
+      mockProgramModel.freezeProgram.mockResolvedValueOnce({ program: active, cancelled: 0 });
+      await vm.freezeProgram('program1', '2026-12-12', 3);
+
+      mockProgramModel.freezeProgram.mockRejectedValueOnce(new ProgramFreezeError('overlap'));
+      await vm.freezeProgram('program1', '2026-12-12', 3);
+
+      expect(notices.flush).not.toHaveBeenCalled();
+    });
+
     it('cuenta las citas del periodo; si falla, cero', async () => {
       mockProgramModel.countBookingsInRange.mockResolvedValueOnce(2);
       await expect(programViewModel.countBookingsInRange('program1', '2026-12-12', 3)).resolves.toBe(2);

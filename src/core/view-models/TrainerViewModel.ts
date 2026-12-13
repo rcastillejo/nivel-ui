@@ -2,6 +2,7 @@ import { makeAutoObservable, runInAction } from 'mobx';
 import { BookingModel } from '../models/BookingModel';
 import { TrainerModel } from '../models/TrainerModel';
 import { Booking, Trainer, ZoneType, DaySchedule, TrainerSchedule, WeeklyBusinessHours } from '../types';
+import { INoticeTrigger } from '../repositories';
 
 export class TrainerViewModel {
   trainers: Trainer[] = [];
@@ -18,7 +19,8 @@ export class TrainerViewModel {
 
   constructor(
     private bookingModel: BookingModel,
-    private trainerModel: TrainerModel
+    private trainerModel: TrainerModel,
+    private notices?: INoticeTrigger
   ) {
     makeAutoObservable(this);
   }
@@ -154,6 +156,7 @@ export class TrainerViewModel {
   async deleteBooking(bookingId: string): Promise<boolean> {
     try {
       await this.trainerModel.cancelBooking(bookingId);
+      this.notices?.flush();
       runInAction(() => {
         this.bookings = this.bookings.filter(b => b.id !== bookingId);
         this.error = null;
