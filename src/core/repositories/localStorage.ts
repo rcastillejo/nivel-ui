@@ -1,6 +1,7 @@
 import { addDays, format, parseISO } from 'date-fns';
-import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod } from '../types';
-import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IDataService, PlanRequirement, FreezeResult } from './index';
+import { Trainer, Booking, TrainerSchedule, Client, Program, RescheduleTarget, FreezeExtension, FreezePeriod, WeeklyBusinessHours } from '../types';
+import { IClientRepository, ITrainerRepository, IBookingRepository, IProgramRepository, IBusinessHoursRepository, IDataService, PlanRequirement, FreezeResult } from './index';
+import { DEFAULT_BUSINESS_HOURS } from '../utils/businessHours';
 import { programEndDate } from '../utils/planDates';
 import {
   checkPlanWindow,
@@ -725,17 +726,26 @@ function refreshPlan(programs: Program[], bookings: Booking[], index: number, to
   programs[index] = { ...programs[index], status: effectiveStatus(programs[index], bookings, today) };
 }
 
+/** En el modo de demostración el horario no se edita: es el horario actual del gimnasio. */
+class LocalStorageBusinessHoursRepository implements IBusinessHoursRepository {
+  async getWeekly(): Promise<WeeklyBusinessHours> {
+    return DEFAULT_BUSINESS_HOURS.map(day => ({ ...day }));
+  }
+}
+
 export class LocalStorageDataService implements IDataService {
   clients: IClientRepository;
   trainers: ITrainerRepository;
   bookings: IBookingRepository;
   programs: IProgramRepository;
+  businessHours: IBusinessHoursRepository;
 
   constructor() {
     this.clients = new LocalStorageClientRepository();
     this.trainers = new LocalStorageTrainerRepository();
     this.bookings = new LocalStorageBookingRepository();
     this.programs = new LocalStorageProgramRepository();
+    this.businessHours = new LocalStorageBusinessHoursRepository();
   }
 
   async initialize(): Promise<void> {

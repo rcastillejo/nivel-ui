@@ -60,6 +60,7 @@ const mockDataService: IDataService = {
     delete: vi.fn()
   },
   programs: mockProgramRepository,
+  businessHours: { getWeekly: vi.fn() },
   initialize: vi.fn(),
   clear: vi.fn()
 };

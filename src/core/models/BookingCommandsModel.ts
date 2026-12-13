@@ -2,6 +2,7 @@ import { parseISO } from 'date-fns';
 import { Booking, Trainer, ZoneType } from '../types';
 import { BookingValidationError, InvalidTimeZoneError } from '../types/errors';
 import { isValidTimeZone, zonedDateTimeToUtc } from '../utils/timezone';
+import { GYM_TIME_ZONE } from '../utils/businessHours';
 import { BookingModel } from './BookingModel';
 import { ProgramModel } from './ProgramModel';
 import { PlanRequirement } from '../repositories';
@@ -119,6 +120,8 @@ export class BookingCommandsModel {
       throw new BookingValidationError('El entrenador no existe');
     }
 
-    return { trainer, startsAt: zonedDateTimeToUtc(slot.date, slot.time, slot.timeZone) };
+    // La fecha y la hora de la cita son las del gimnasio: el inicio se calcula en su zona,
+    // no en la del navegador del cliente (que se guarda aparte)
+    return { trainer, startsAt: zonedDateTimeToUtc(slot.date, slot.time, GYM_TIME_ZONE) };
   }
 }

@@ -8,6 +8,7 @@ import {
   BookingCapacityError,
   BookingDuplicateError,
   BookingNotFoundError,
+  BookingOutsideBusinessHoursError,
   BookingPlanRequiredError,
   BookingRescheduleNoticeError,
   BookingValidationError,
@@ -113,7 +114,11 @@ function toErrorResponse(error: unknown): BookingsResponse {
   ) {
     return errorResponse(409, error.name, error.message);
   }
-  if (error instanceof BookingValidationError || error instanceof InvalidTimeZoneError) {
+  if (
+    error instanceof BookingValidationError ||
+    error instanceof BookingOutsideBusinessHoursError ||
+    error instanceof InvalidTimeZoneError
+  ) {
     return errorResponse(422, error.name, error.message);
   }
   // Los errores inesperados no filtran detalles internos al cliente

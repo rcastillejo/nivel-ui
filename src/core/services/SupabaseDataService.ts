@@ -1,8 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addWeeks, format, startOfWeek } from 'date-fns';
-import { Booking, Client, FreezeExtension, Program, RescheduleTarget, Trainer, TrainerSchedule } from '../types';
+import {
+  Booking,
+  BusinessDayHours,
+  Client,
+  FreezeExtension,
+  Program,
+  RescheduleTarget,
+  Trainer,
+  TrainerSchedule,
+  WeeklyBusinessHours,
+} from '../types';
 import {
   IBookingRepository,
+  IBusinessHoursRepository,
   PlanRequirement,
   IClientRepository,
   FreezeResult,
@@ -480,17 +491,59 @@ export class SupabaseProgramRepository implements IProgramRepository {
   }
 }
 
+interface BusinessHoursRow {
+  weekday: number;
+  is_open: boolean;
+  opens_at: string | null;
+  last_start_at: string | null;
+}
+
+const BUSINESS_HOURS_READ_ERROR = 'No se pudo leer el horario de atención';
+
+/** 'HH:mm:ss' de Postgres a 'HH:mm'. */
+const toHourMinute = (time: string | null): string | null => (time ? time.slice(0, 5) : null);
+
+export class SupabaseBusinessHoursRepository implements IBusinessHoursRepository {
+  constructor(private readonly client: SupabaseClient) {}
+
+  async getWeekly(): Promise<WeeklyBusinessHours> {
+    const { data, error } = await this.client
+      .from('gym_business_hours')
+      .select('weekday, is_open, opens_at, last_start_at')
+      .order('weekday');
+    if (error) throw new Error(`${BUSINESS_HOURS_READ_ERROR}: ${error.message}`);
+
+    const rows = (data ?? []) as BusinessHoursRow[];
+    const weekly: BusinessDayHours[] = [];
+    for (const row of rows) {
+      weekly[row.weekday] = {
+        weekday: row.weekday,
+        isOpen: row.is_open,
+        opensAt: toHourMinute(row.opens_at),
+        lastStartAt: toHourMinute(row.last_start_at),
+      };
+    }
+    // Sin un día no hay forma segura de decidir: mejor avisar que asumir que está cerrado o abierto
+    if (weekly.length !== 7 || [...weekly].some(day => !day)) {
+      throw new Error(`${BUSINESS_HOURS_READ_ERROR}: faltan días`);
+    }
+    return weekly;
+  }
+}
+
 export class SupabaseDataService implements IDataService {
   readonly clients: IClientRepository;
   readonly trainers: ITrainerRepository;
   readonly bookings: IBookingRepository;
   readonly programs: IProgramRepository;
+  readonly businessHours: IBusinessHoursRepository;
 
   constructor(client: SupabaseClient) {
     this.clients = new SupabaseClientRepository(client);
     this.trainers = new SupabaseTrainerRepository(client);
     this.bookings = new SupabaseBookingRepository(client);
     this.programs = new SupabaseProgramRepository(client);
+    this.businessHours = new SupabaseBusinessHoursRepository(client);
   }
 
   async initialize(): Promise<void> {

@@ -66,6 +66,15 @@ describe('BookingCommandsModel', () => {
       expect(passedNow).toBe(now);
     });
 
+    it('computes startsAt in Lima time even when the client is in another zone, and stores the client zone', async () => {
+      await model.createBooking({ ...input, timeZone: 'Europe/Madrid' }, now);
+
+      const [created] = mockBookingModel.createBooking.mock.calls[0];
+      // 09:00 en Lima = 14:00 UTC; con la zona de Madrid habría sido 08:00 UTC
+      expect(created.startsAt.toISOString()).toBe('2026-11-15T14:00:00.000Z');
+      expect(created.clientTimezone).toBe('Europe/Madrid');
+    });
+
     it('does not require a plan by default', async () => {
       await model.createBooking(input, now);
 
@@ -187,6 +196,14 @@ describe('BookingCommandsModel', () => {
     beforeEach(() => {
       mockBookingModel.getTrainerById.mockResolvedValue(trainer);
       mockBookingModel.rescheduleBooking.mockResolvedValue(moved);
+    });
+
+    it('computes the new startsAt in Lima time even when the client is in another zone', async () => {
+      await model.rescheduleBooking({ ...input, timeZone: 'Europe/Madrid' }, now);
+
+      const [, , target] = mockBookingModel.rescheduleBooking.mock.calls[0];
+      expect(target.startsAt.toISOString()).toBe('2026-11-20T14:00:00.000Z');
+      expect(target.clientTimezone).toBe('Europe/Madrid');
     });
 
     it('computes the new startsAt in UTC from the client time zone and sends it with the trainer and zone', async () => {

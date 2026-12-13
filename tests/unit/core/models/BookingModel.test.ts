@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { BookingModel } from '@/core/models/BookingModel'
 import { IDataService } from '@/core/repositories'
-import { Booking, Program, RescheduleTarget, Trainer, ZoneType } from '@/core/types'
+import { Booking, Program, RescheduleTarget, Trainer, WeeklyBusinessHours, ZoneType } from '@/core/types'
 import {
+  BookingOutsideBusinessHoursError,
   BookingPlanRequiredError,
   BookingAlreadyCancelledError,
   BookingCancellationNoticeError,
@@ -53,6 +54,19 @@ const mockProgramRepository = {
   delete: vi.fn()
 }
 
+// Horario de atención: por defecto todos los días abiertos todo el día, para que las pruebas
+// con fechas relativas a hoy no dependan del día de la semana
+const ALL_DAY_OPEN: WeeklyBusinessHours = [0, 1, 2, 3, 4, 5, 6].map(weekday => ({
+  weekday,
+  isOpen: true,
+  opensAt: '00:00',
+  lastStartAt: '23:30',
+}))
+
+const mockBusinessHoursRepository = {
+  getWeekly: vi.fn()
+}
+
 const mockDataService: IDataService = {
   clients: {
     getAll: vi.fn(),
@@ -64,9 +78,15 @@ const mockDataService: IDataService = {
   trainers: mockTrainerRepository,
   bookings: mockBookingRepository,
   programs: mockProgramRepository,
+  businessHours: mockBusinessHoursRepository,
   initialize: vi.fn(),
   clear: vi.fn()
 }
+
+beforeEach(() => {
+  mockBusinessHoursRepository.getWeekly.mockReset()
+  mockBusinessHoursRepository.getWeekly.mockResolvedValue(ALL_DAY_OPEN)
+})
 
 describe('BookingModel', () => {
   let bookingModel: BookingModel
@@ -1443,6 +1463,117 @@ describe('BookingModel: plan dúo ocupa 2 cupos en el gym (hito 5)', () => {
 
       expect(moved.isDuo).toBe(true)
       expect(mockProgramRepository.getByClient).not.toHaveBeenCalled()
+    })
+  })
+})
+
+describe('BookingModel: horario de atención del gimnasio (horario hito 1)', () => {
+  let bookingModel: BookingModel
+  const now = new Date(2026, 10, 10, 6, 0)
+  // 2026-11-16 es lunes; 2026-11-22 domingo
+  const monday = new Date(2026, 10, 16)
+  const sunday = new Date(2026, 10, 22)
+  const john: Trainer = {
+    id: 'trainer1',
+    userId: 'u1',
+    name: 'John',
+    availableSlots: ['05:00', '09:00', '10:00', '20:00', '21:00'],
+  }
+
+  // Lunes a viernes 06:00–20:00, sábado 06:00–13:00, domingo cerrado
+  const GYM_HOURS: WeeklyBusinessHours = [
+    { weekday: 0, isOpen: false, opensAt: null, lastStartAt: null },
+    ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, isOpen: true, opensAt: '06:00', lastStartAt: '20:00' })),
+    { weekday: 6, isOpen: true, opensAt: '06:00', lastStartAt: '13:00' },
+  ]
+
+  const newBooking = (overrides: Partial<Booking>): Omit<Booking, 'id'> => ({
+    clientId: 'client1',
+    trainerId: 'trainer1',
+    trainerName: 'Entrenador John',
+    date: monday,
+    time: '09:00',
+    duration: 60,
+    zone: 'gym',
+    status: 'confirmed',
+    ...overrides,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bookingModel = new BookingModel(mockDataService)
+    mockBusinessHoursRepository.getWeekly.mockResolvedValue(GYM_HOURS)
+    mockTrainerRepository.getById.mockResolvedValue(john)
+    mockTrainerRepository.getSchedule.mockResolvedValue(null)
+    mockBookingRepository.getByDate.mockResolvedValue([])
+    mockBookingRepository.getByClient.mockResolvedValue([])
+    mockProgramRepository.getByClient.mockResolvedValue([])
+    mockBookingRepository.createWithProgram.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new' }))
+  })
+
+  it('reserva dentro del horario, también a la hora del último inicio', async () => {
+    await expect(bookingModel.createBooking(newBooking({ time: '20:00' }), now)).resolves.toMatchObject({ id: 'new' })
+  })
+
+  it('rechaza un día cerrado sin guardar nada', async () => {
+    const error = await bookingModel.createBooking(newBooking({ date: sunday }), now).catch(e => e)
+
+    expect(error).toBeInstanceOf(BookingOutsideBusinessHoursError)
+    expect(error.reason).toBe('closed_day')
+    expect(error.message).toBe('El gimnasio no atiende ese día')
+    expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
+  })
+
+  it('rechaza una hora antes de abrir o después del último inicio aunque el entrenador la tenga libre', async () => {
+    for (const time of ['05:00', '21:00']) {
+      const error = await bookingModel.createBooking(newBooking({ time }), now).catch(e => e)
+      expect(error).toBeInstanceOf(BookingOutsideBusinessHoursError)
+      expect(error.reason).toBe('outside_hours')
+      expect(error.message).toBe('Esa hora está fuera del horario de atención del gimnasio')
+    }
+    expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
+  })
+
+  it('no asume un horario si no se puede leer: el error llega a la vista', async () => {
+    mockBusinessHoursRepository.getWeekly.mockRejectedValue(new Error('No se pudo leer el horario de atención'))
+
+    await expect(bookingModel.createBooking(newBooking({}), now)).rejects.toThrow('No se pudo leer el horario de atención')
+    expect(mockBookingRepository.createWithProgram).not.toHaveBeenCalled()
+  })
+
+  describe('al mover una cita', () => {
+    const original: Booking = { ...newBooking({}), id: 'b1', programId: 'program1' }
+    const target = (overrides: Partial<RescheduleTarget>): RescheduleTarget => ({
+      trainerId: 'trainer1',
+      trainerName: 'Entrenador John',
+      date: monday,
+      time: '10:00',
+      zone: 'gym',
+      startsAt: new Date(2026, 10, 16, 10, 0),
+      clientTimezone: 'America/Lima',
+      ...overrides,
+    })
+
+    beforeEach(() => {
+      mockBookingRepository.getById.mockResolvedValue(original)
+      mockBookingRepository.getByClient.mockResolvedValue([original])
+      mockBookingRepository.rescheduleWithProgram.mockImplementation(
+        async (_id: string, _client: string, t: RescheduleTarget) => ({ ...original, ...t })
+      )
+    })
+
+    it('mueve dentro del horario', async () => {
+      await expect(bookingModel.rescheduleBooking('b1', 'client1', target({}), now)).resolves.toMatchObject({ time: '10:00' })
+    })
+
+    it('rechaza mover a un día cerrado o fuera de horario sin cambiar la cita', async () => {
+      await expect(
+        bookingModel.rescheduleBooking('b1', 'client1', target({ date: sunday, startsAt: new Date(2026, 10, 22, 10, 0) }), now)
+      ).rejects.toBeInstanceOf(BookingOutsideBusinessHoursError)
+      await expect(
+        bookingModel.rescheduleBooking('b1', 'client1', target({ time: '21:00', startsAt: new Date(2026, 10, 16, 21, 0) }), now)
+      ).rejects.toBeInstanceOf(BookingOutsideBusinessHoursError)
+      expect(mockBookingRepository.rescheduleWithProgram).not.toHaveBeenCalled()
     })
   })
 })

@@ -8,6 +8,7 @@ import {
   BookingCapacityError,
   BookingDuplicateError,
   BookingNotFoundError,
+  BookingOutsideBusinessHoursError,
   BookingPlanRequiredError,
   BookingRescheduleNoticeError,
   BookingValidationError,
@@ -143,6 +144,17 @@ describe('handleBookingsRequest', () => {
       commands.createBooking.mockRejectedValue(new BookingCapacityError('gabinete', 1, 1));
 
       expect((await call()).status).toBe(409);
+    });
+
+    it('maps a booking outside business hours to 422 with the message for the client', async () => {
+      commands.createBooking.mockRejectedValue(new BookingOutsideBusinessHoursError('closed_day'));
+
+      const response = await call();
+
+      expect(response.status).toBe(422);
+      expect(response.body).toEqual({
+        error: { name: 'BookingOutsideBusinessHoursError', message: 'El gimnasio no atiende ese día' },
+      });
     });
 
     it('maps validation and time zone errors to 422', async () => {

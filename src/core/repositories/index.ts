@@ -8,6 +8,7 @@ import {
   RescheduleBookingCommand,
   RescheduleTarget,
   FreezeExtension,
+  WeeklyBusinessHours,
 } from '../types';
 
 // Interfaces de repositorios para abstracción de datos
@@ -123,11 +124,18 @@ export interface FreezeResult {
   cancelled: number;
 }
 
+/** Horario de atención del gimnasio (tabla gym_business_hours). */
+export interface IBusinessHoursRepository {
+  /** Los 7 días, en el índice de su día de la semana (0 = domingo). Falla si no puede leerlos. */
+  getWeekly(): Promise<WeeklyBusinessHours>;
+}
+
 export interface IDataService {
   clients: IClientRepository;
   trainers: ITrainerRepository;
   bookings: IBookingRepository;
   programs: IProgramRepository;
+  businessHours: IBusinessHoursRepository;
   initialize(): Promise<void>;
   clear(): Promise<void>;
 }

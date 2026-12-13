@@ -89,6 +89,20 @@ export interface ClientAppointments {
   past: Booking[]; // terminadas o canceladas; orden descendente
 }
 
+/**
+ * Horario de atención de un día de la semana (0 = domingo … 6 = sábado), en hora del gimnasio.
+ * `lastStartAt` es la última hora a la que puede empezar una sesión. Un día cerrado no lleva horas.
+ */
+export interface BusinessDayHours {
+  weekday: number;
+  isOpen: boolean;
+  opensAt: string | null;
+  lastStartAt: string | null;
+}
+
+/** Horario semanal de atención: un elemento por día, en el índice de su `weekday`. */
+export type WeeklyBusinessHours = BusinessDayHours[];
+
 export interface TrainerSchedule {
   trainerId: string;
   trainerName: string;

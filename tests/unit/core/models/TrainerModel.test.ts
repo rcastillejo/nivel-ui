@@ -52,6 +52,7 @@ const mockDataService: IDataService = {
     freeze: vi.fn(),
     delete: vi.fn()
   },
+  businessHours: { getWeekly: vi.fn() },
   initialize: vi.fn(),
   clear: vi.fn()
 };

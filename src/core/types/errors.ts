@@ -61,6 +61,21 @@ export class BookingRescheduleNoticeError extends Error {
   }
 }
 
+export type BusinessHoursReason = 'closed_day' | 'outside_hours';
+
+const BUSINESS_HOURS_MESSAGES: Record<BusinessHoursReason, string> = {
+  closed_day: 'El gimnasio no atiende ese día',
+  outside_hours: 'Esa hora está fuera del horario de atención del gimnasio',
+};
+
+/** La fecha u hora de la cita cae fuera del horario de atención del gimnasio. */
+export class BookingOutsideBusinessHoursError extends Error {
+  constructor(public reason: BusinessHoursReason) {
+    super(BUSINESS_HOURS_MESSAGES[reason]);
+    this.name = 'BookingOutsideBusinessHoursError';
+  }
+}
+
 export class InvalidTimeZoneError extends Error {
   constructor(public timeZone: string) {
     super(`Zona horaria inválida: ${timeZone}`);
