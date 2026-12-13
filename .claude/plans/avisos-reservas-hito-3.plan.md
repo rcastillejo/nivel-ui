@@ -25,7 +25,7 @@ Cuando el entrenador cancela una cita desde su pestaña o congela un plan (que c
 ## Files to Change
 | File | Action | Why |
 |---|---|---|
-| `supabase/migrations/20261228000000_client_notices.sql` | CREATE | `pending_client_notices(p_limit)` solo para `service_role`: cancelaciones de menos de 2 horas hechas por alguien distinto del cliente, sin aviso push previo para ese cliente; devuelve el cliente como destinatario y el primer nombre del entrenador de la cita (de `trainers`, no del perfil). Usar el siguiente número libre en main al crearla |
+| `supabase/migrations/20261229000000_client_notices.sql` | CREATE | `pending_client_notices(p_limit)` solo para `service_role`: cancelaciones de menos de 2 horas hechas por alguien distinto del cliente, sin aviso push previo para ese cliente; devuelve el cliente como destinatario y el primer nombre del entrenador de la cita (de `trainers`, no del perfil). Usar el siguiente número libre en main al crearla |
 | `supabase/tests/client_notices.test.sql` | CREATE | Cancelación del entrenador y congelamiento (incluido el acompañante dúo) generan aviso al cliente; la del propio cliente no; reservas y cambios no; avisos viejos o ya reservados no; nombre del entrenador; permisos |
 | `src/server/notifications/types.ts` | UPDATE | Tipo del aviso al cliente y método `pendingClientNotices` en `NoticeStore` |
 | `src/server/notifications/clientNotice.ts` | CREATE | Texto: "Cita cancelada" / "{Entrenador} canceló tu cita del {fecha} {zona}."; varias: "Citas canceladas" / "{Entrenador} canceló {n} de tus citas, la primera el {fecha}."; sin nombre o con entrenadores distintos, "El gym"; url `/client/citas` |

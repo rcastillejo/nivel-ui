@@ -68,6 +68,45 @@ describe('SupabaseNoticeStore', () => {
     ]);
   });
 
+  it('lee los avisos pendientes del cliente y convierte las fechas', async () => {
+    const { fake, rpc } = client({
+      data: [
+        {
+          event_id: 'e1',
+          booking_id: 'b1',
+          kind: 'cancelled',
+          recipient_id: 'u-ana',
+          trainer_name: 'Diego',
+          starts_at: '2026-12-15T12:00:00+00:00',
+          zone: 'gabinete',
+          event_at: '2026-12-13T10:00:00+00:00',
+        },
+      ],
+      error: null,
+    });
+
+    const notices = await new SupabaseNoticeStore(fake).pendingClientNotices(30);
+
+    expect(rpc).toHaveBeenCalledWith('pending_client_notices', { p_limit: 30 });
+    expect(notices).toEqual([
+      {
+        eventId: 'e1',
+        bookingId: 'b1',
+        kind: 'cancelled',
+        recipientId: 'u-ana',
+        trainerName: 'Diego',
+        startsAt: new Date('2026-12-15T12:00:00Z'),
+        zone: 'gabinete',
+        eventAt: new Date('2026-12-13T10:00:00Z'),
+      },
+    ]);
+  });
+
+  it('propaga el error de la base al leer pendientes del cliente', async () => {
+    const { fake } = client({ data: null, error: { message: 'permission denied' } });
+    await expect(new SupabaseNoticeStore(fake).pendingClientNotices(5)).rejects.toThrow('permission denied');
+  });
+
   it('propaga el error de la base al leer pendientes', async () => {
     const { fake } = client({ data: null, error: { message: 'permission denied' } });
     await expect(new SupabaseNoticeStore(fake).pendingTrainerNotices(5)).rejects.toThrow('permission denied');

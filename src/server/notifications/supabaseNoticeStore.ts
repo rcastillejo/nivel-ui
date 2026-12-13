@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PushTarget } from '../push/webPush';
-import type { BookingEventKind, NoticeChannel, NoticeStore, PendingTrainerNotice } from './types';
+import type {
+  BookingEventKind,
+  NoticeChannel,
+  NoticeStore,
+  PendingClientNotice,
+  PendingTrainerNotice,
+} from './types';
 
 interface PendingNoticeRow {
   event_id: string;
@@ -32,6 +38,30 @@ function toNotice(row: PendingNoticeRow): PendingTrainerNotice {
   };
 }
 
+interface PendingClientNoticeRow {
+  event_id: string;
+  booking_id: string;
+  kind: 'cancelled';
+  recipient_id: string;
+  trainer_name: string | null;
+  starts_at: string;
+  zone: string;
+  event_at: string;
+}
+
+function toClientNotice(row: PendingClientNoticeRow): PendingClientNotice {
+  return {
+    eventId: row.event_id,
+    bookingId: row.booking_id,
+    kind: row.kind,
+    recipientId: row.recipient_id,
+    trainerName: row.trainer_name,
+    startsAt: new Date(row.starts_at),
+    zone: row.zone,
+    eventAt: new Date(row.event_at),
+  };
+}
+
 /**
  * Avisos y celulares en Supabase. Necesita el cliente con la clave de servicio: las tablas y
  * funciones de avisos no están abiertas a usuarios.
@@ -46,6 +76,12 @@ export class SupabaseNoticeStore implements NoticeStore {
     const { data, error } = await this.admin.rpc('pending_trainer_notices', { p_limit: limit });
     if (error) throw new Error(error.message);
     return ((data as PendingNoticeRow[] | null) ?? []).map(toNotice);
+  }
+
+  async pendingClientNotices(limit: number): Promise<PendingClientNotice[]> {
+    const { data, error } = await this.admin.rpc('pending_client_notices', { p_limit: limit });
+    if (error) throw new Error(error.message);
+    return ((data as PendingClientNoticeRow[] | null) ?? []).map(toClientNotice);
   }
 
   async claim(eventId: string, recipientId: string, channel: NoticeChannel): Promise<boolean> {
