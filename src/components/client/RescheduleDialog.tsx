@@ -5,9 +5,12 @@ import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useRescheduleViewModel } from '@/core/providers/ViewModelProvider';
-import { ZONE_CONFIG } from '@/core/types';
+import { ZONE_CONFIG, ZoneType } from '@/core/types';
 import CalendarStep from '../CalendarStep';
 import TimeSelectionView from '../TimeSelectionView';
+
+// Una cita dúo solo se mueve dentro del gym
+const GYM_ONLY: readonly ZoneType[] = ['gym'];
 
 interface RescheduleDialogProps {
   // Se llama cuando el cambio se guardó, para que la vista refresque sus listas
@@ -115,6 +118,7 @@ const RescheduleDialog = observer(function RescheduleDialog({ onRescheduled }: R
               confirmLabel="Confirmar cambio"
               submittingLabel="Guardando..."
               showProgramInfo={false}
+              zones={target.isDuo ? GYM_ONLY : undefined}
             />
           )}
         </div>
