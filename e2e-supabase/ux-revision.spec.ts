@@ -214,10 +214,6 @@ class ScreenRecorder {
   async capture(page: Page, screen: string): Promise<void> {
     await page.waitForLoadState('networkidle').catch(() => undefined);
     await page.screenshot({ path: join(this.dir, `${screen}.png`), fullPage: true });
-    // TEMPORAL: las capturas salen en el log para revisarlas sin descargar el artefacto
-    const jpg = (await page.screenshot({ fullPage: true, type: 'jpeg', quality: 55 })).toString('base64');
-    const name = `${this.dir.split('/').pop()}__${screen}`;
-    for (let i = 0; i * 60000 < jpg.length; i++) console.log(`UXIMG ${name} ${i} ${jpg.slice(i * 60000, (i + 1) * 60000)}`);
     this.issues.push(...(await findMarginIssues(page, screen)));
   }
 
