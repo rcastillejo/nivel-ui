@@ -14,6 +14,8 @@ import { ClientAppointmentsViewModel } from '../view-models/ClientAppointmentsVi
 import { RescheduleViewModel } from '../view-models/RescheduleViewModel';
 import { BusinessHoursViewModel } from '../view-models/BusinessHoursViewModel';
 import { BusinessHoursModel } from '../models/BusinessHoursModel';
+import { GymSettingsViewModel } from '../view-models/GymSettingsViewModel';
+import { GymSettingsModel } from '../models/GymSettingsModel';
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
 import { IBookingCommands } from '../repositories';
 import { EdgeFunctionBookingCommands } from '../services/EdgeFunctionBookingCommands';
@@ -30,6 +32,7 @@ interface ViewModelContextType {
   clientAppointmentsVM: ClientAppointmentsViewModel;
   rescheduleVM: RescheduleViewModel;
   businessHoursVM: BusinessHoursViewModel;
+  gymSettingsVM: GymSettingsViewModel;
 }
 
 const ViewModelContext = createContext<ViewModelContextType | null>(null);
@@ -67,8 +70,9 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
     const clientAppointmentsVM = new ClientAppointmentsViewModel(bookingModel, commands);
     const rescheduleVM = new RescheduleViewModel(bookingModel, commands);
     const businessHoursVM = new BusinessHoursViewModel(new BusinessHoursModel(service));
+    const gymSettingsVM = new GymSettingsViewModel(new GymSettingsModel(service));
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM };
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
@@ -128,4 +132,9 @@ export function useRescheduleViewModel(): RescheduleViewModel {
 export function useBusinessHoursViewModel(): BusinessHoursViewModel {
   const { businessHoursVM } = useViewModels();
   return businessHoursVM;
+}
+
+export function useGymSettingsViewModel(): GymSettingsViewModel {
+  const { gymSettingsVM } = useViewModels();
+  return gymSettingsVM;
 }

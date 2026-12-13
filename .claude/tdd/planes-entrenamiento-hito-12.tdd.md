@@ -1,4 +1,4 @@
-# TDD: hito 12 de planes, exigir plan para reservar desde la app (PR A: base, dominio y función)
+# TDD: hito 12 de planes, exigir plan para reservar desde la app (PR A: base, dominio y función; PR B: interruptor)
 
 **Plan**: `.claude/plans/planes-entrenamiento-hito-12.plan.md` (tareas 1, 2 y 3; la tarea 4, el interruptor en la
 pantalla del administrador, va en un PR aparte cuando esa pantalla esté en main).
@@ -30,6 +30,31 @@ pantalla del administrador, va en un PR aparte cuando esa pantalla esté en main
 | 7 | El repositorio Supabase lee con `gym_require_plan`, solo `true` enciende, traduce `not_admin` y falla al no poder leer | `SupabaseDataService.test.ts: SupabaseGymSettingsRepository` | unidad | PASS |
 | 8 | En modo demostración no se exige plan y nadie cambia el ajuste | `localStorageGymSettings.test.ts` | unidad | PASS |
 
+## PR B: interruptor en la pantalla del administrador (tarea 4)
+
+### Recorridos
+- Como administrador, abro "Ajustes de reservas", veo si se exige plan y lo enciendo o apago tras confirmar.
+- Como entrenador sin permiso, no veo esa pestaña.
+- Como cliente sin plan, con el ajuste encendido, no puedo reservar y veo por qué.
+
+### RED
+- `npx vitest run` (4 archivos): 3 archivos no compilan porque `GymSettingsModel`, `GymSettingsViewModel` y
+  `GymSettingsPanel` no existen; en `TrainerDashboard.test.tsx` falla "el administrador abre los ajustes de reservas"
+  (no hay botón "Ajustes de reservas"). El hook de precommit impide guardar un commit en rojo, así que la evidencia queda aquí.
+
+### GREEN
+- `npx vitest run` (4 archivos): 25/25.
+
+### Garantías
+| # | Qué se garantiza | Prueba | Tipo | Resultado |
+|---|---|---|---|---|
+| 9 | El modelo lee y guarda el ajuste y deja pasar el rechazo de la base | `GymSettingsModel.test.ts` | unidad | PASS |
+| 10 | Siempre se confirma antes de guardar; cancelar no cambia nada | `GymSettingsViewModel.test.ts` | unidad | PASS |
+| 11 | Si no se pudo leer el ajuste, no se supone un valor ni se ofrece cambiarlo | ídem | unidad | PASS |
+| 12 | Si la base rechaza el cambio, se muestra el motivo y el valor no cambia | ídem | unidad | PASS |
+| 13 | El panel muestra el estado, avisa a quién afecta antes de encender y evita doble envío | `GymSettingsPanel.test.tsx` | componente | PASS |
+| 14 | Solo el administrador ve la pestaña "Ajustes de reservas" | `TrainerDashboard.test.tsx` | componente | PASS |
+| 15 | De punta a punta: el administrador lo enciende, queda guardado, un cliente sin plan no reserva, y se apaga | `e2e-supabase/exigir-plan.spec.ts` | E2E (CI) | ver CI del PR |
+
 ## Pendiente
-- Interruptor en la pantalla del administrador y prueba E2E (tarea 4).
 - `scripts/staging-preparar.sh` todavía pide y carga `BOOKINGS_REQUIRE_PLAN`, que la función ya no lee.

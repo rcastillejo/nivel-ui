@@ -7,10 +7,11 @@ import TrainerAppointments from '@/components/trainer/TrainerAppointments';
 import ProgramListView from '@/components/trainer/ProgramListView';
 import CreateProgramForm from '@/components/trainer/CreateProgramForm';
 import BusinessHoursEditor from '@/components/trainer/BusinessHoursEditor';
+import GymSettingsPanel from '@/components/trainer/GymSettingsPanel';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
 
-export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours';
+export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours' | 'settings';
 
 const TrainerDashboard = observer(function TrainerDashboard() {
   const [currentView, setCurrentView] = useState<TrainerView>('schedule');
@@ -100,6 +101,19 @@ const TrainerDashboard = observer(function TrainerDashboard() {
                   Horario del gimnasio
                 </button>
               )}
+              {businessHoursVM.isAdmin && (
+                <button
+                  data-testid="tab-settings"
+                  onClick={() => setCurrentView('settings')}
+                  className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                    currentView === 'settings'
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  Ajustes de reservas
+                </button>
+              )}
             </nav>
           </div>
 
@@ -107,6 +121,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
             {currentView === 'schedule' && <TrainerSchedule />}
             {currentView === 'appointments' && <TrainerAppointments />}
             {currentView === 'hours' && businessHoursVM.isAdmin && <BusinessHoursEditor />}
+            {currentView === 'settings' && businessHoursVM.isAdmin && <GymSettingsPanel />}
             {currentView === 'programs' && (
               <div className="space-y-8">
                 <div data-testid="section-program-list">
