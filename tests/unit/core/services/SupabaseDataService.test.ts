@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   SupabaseBookingRepository,
+  SupabaseBusinessHoursRepository,
   SupabaseClientRepository,
   SupabaseProgramRepository,
   SupabaseTrainerRepository,
@@ -818,6 +819,7 @@ describe('SupabaseDataService', () => {
     expect(service.trainers).toBeDefined();
     expect(service.bookings).toBeDefined();
     expect(service.programs).toBeDefined();
+    expect(service.businessHours).toBeInstanceOf(SupabaseBusinessHoursRepository);
   });
 
   it('initialize() resolves without error', async () => {
@@ -1147,5 +1149,53 @@ describe('Reservas y planes en una sola operación', () => {
 
       await expect(new SupabaseProgramRepository(client).recomputeDates('p1')).resolves.toBeNull();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Horario de atención (PRD horario-atencion-gym, hito 1)
+// ---------------------------------------------------------------------------
+
+describe('SupabaseBusinessHoursRepository', () => {
+  const rows = [
+    { weekday: 0, is_open: false, opens_at: null, last_start_at: null },
+    ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, is_open: true, opens_at: '06:00:00', last_start_at: '20:00:00' })),
+    { weekday: 6, is_open: true, opens_at: '06:00:00', last_start_at: '13:00:00' },
+  ];
+
+  const orderedBuilder = (result: { data: unknown; error: { message: string } | null }) => {
+    const builder = makeBuilder(result);
+    builder.order = vi.fn().mockReturnValue(builder);
+    return builder;
+  };
+
+  it('lee los 7 días ordenados y deja las horas como HH:mm', async () => {
+    // Las filas llegan desordenadas: el repositorio las indexa por día
+    const builder = orderedBuilder({ data: [...rows].reverse(), error: null });
+    const client = makeClient(builder);
+
+    const weekly = await new SupabaseBusinessHoursRepository(client).getWeekly();
+
+    expect(client.from).toHaveBeenCalledWith('gym_business_hours');
+    expect(weekly).toHaveLength(7);
+    expect(weekly[0]).toEqual({ weekday: 0, isOpen: false, opensAt: null, lastStartAt: null });
+    expect(weekly[1]).toEqual({ weekday: 1, isOpen: true, opensAt: '06:00', lastStartAt: '20:00' });
+    expect(weekly[6]).toEqual({ weekday: 6, isOpen: true, opensAt: '06:00', lastStartAt: '13:00' });
+  });
+
+  it('avisa si no puede leer el horario en vez de asumir uno', async () => {
+    const client = makeClient(orderedBuilder({ data: null, error: { message: 'permission denied' } }));
+
+    await expect(new SupabaseBusinessHoursRepository(client).getWeekly()).rejects.toThrow(
+      'No se pudo leer el horario de atención'
+    );
+  });
+
+  it('avisa si al horario le faltan días', async () => {
+    const client = makeClient(orderedBuilder({ data: rows.slice(0, 6), error: null }));
+
+    await expect(new SupabaseBusinessHoursRepository(client).getWeekly()).rejects.toThrow(
+      'No se pudo leer el horario de atención'
+    );
   });
 });

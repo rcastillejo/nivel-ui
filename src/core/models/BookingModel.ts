@@ -8,6 +8,7 @@ import {
   ZONE_CONFIG,
 } from '../types';
 import {
+  BookingOutsideBusinessHoursError,
   BookingAlreadyCancelledError,
   BookingCancellationNoticeError,
   BookingCapacityError,
@@ -19,6 +20,7 @@ import {
 } from '../types/errors';
 import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
+import { businessHoursCheck } from '../utils/businessHours';
 import { pickPlanForBooking, planToday, sessionDay } from '../utils/planEligibility';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
 
@@ -343,6 +345,13 @@ export class BookingModel {
   }
 
   private async checkAvailability(trainerId: string, date: Date, time: string, ignoreBookingId?: string): Promise<void> {
+    // Primero el horario del gimnasio: aunque el entrenador tenga la hora libre, fuera de horario no se reserva
+    const hours = await this.dataService.businessHours.getWeekly();
+    const check = businessHoursCheck(hours, format(date, 'yyyy-MM-dd'), time);
+    if (check !== 'open') {
+      throw new BookingOutsideBusinessHoursError(check);
+    }
+
     const availableSlots = await this.getAvailableSlots(trainerId, date, undefined, ignoreBookingId);
     if (!availableSlots.includes(time)) {
       throw new BookingValidationError('El horario seleccionado no está disponible');
