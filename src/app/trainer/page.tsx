@@ -13,6 +13,9 @@ import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
 import { PageHeader } from '@/components/PageHeader';
 
+/** Espacio sin corte antes del guion: en el teléfono el título parte en «Panel del Entrenador - / Nivel Gym». */
+const TRAINER_TITLE = 'Panel del Entrenador\u00a0- Nivel Gym';
+
 export type TrainerView = 'schedule' | 'appointments' | 'programs' | 'hours' | 'settings';
 
 const TrainerDashboard = observer(function TrainerDashboard() {
@@ -30,7 +33,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
     <main className="min-h-screen bg-white py-8">
       <div className="max-w-6xl mx-auto px-4">
         <PageHeader
-          title="Panel del Entrenador - Nivel Gym"
+          title={TRAINER_TITLE}
           subtitle="Gestiona tu horario y visualiza tus citas"
           actions={
             <>
