@@ -114,6 +114,24 @@ async function checkHeader(page: Page): Promise<string[]> {
           }
         }
       }
+      // Los botones de la cuenta quedan en una sola fila; la ayuda o el error van debajo de todos
+      const signOut = header
+        ? Array.from(header.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cerrar sesión')
+        : undefined;
+      const anchor = button ?? document.querySelector('[data-testid="notifications-status"]');
+      if (signOut && anchor) {
+        const a = anchor.getBoundingClientRect();
+        const s = signOut.getBoundingClientRect();
+        if (Math.abs(a.top + a.height / 2 - (s.top + s.height / 2)) > 2) {
+          problems.push(`"Cerrar sesión" no queda en la fila del botón de avisos (${a.top} vs ${s.top})`);
+        }
+        const note = document.querySelector(
+          '[data-testid="notifications-install-help"], [data-testid="page-header"] [role="alert"]',
+        );
+        if (note && note.getBoundingClientRect().top < s.bottom - 0.5) {
+          problems.push('la ayuda o el error de avisos no va debajo de los botones');
+        }
+      }
       return problems;
     },
     { minTarget: MIN_TARGET, smBreakpoint: SM_BREAKPOINT },
