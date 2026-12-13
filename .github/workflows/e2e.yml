@@ -91,16 +91,6 @@ jobs:
       - name: Run E2E suite
         run: npm run test:e2e:supabase
 
-      - name: Print avisos captures (temporal)
-        if: always()
-        run: |
-          for f in ux-capturas/avisos/*/*.jpg; do
-            [ -f "$f" ] || continue
-            echo "CAPTURA $f"
-            base64 -w0 "$f"
-            echo
-          done
-
       - name: Upload UX captures
         # Capturas de la revisión de interfaz (e2e-supabase/ux-revision.spec.ts), siempre.
         if: always()
