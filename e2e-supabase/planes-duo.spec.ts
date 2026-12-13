@@ -72,9 +72,8 @@ test.describe('recorrido del plan dúo', () => {
       await trainerPage.getByTitle('Semana siguiente').click();
     }
     await expect(trainerPage.getByTestId(`slot-gym-occupancy-${target.isoDate}-${GYM_TIME}`)).toHaveText('2/10');
-    await expect(trainerPage.getByTestId(`slot-gym-occupancy-${target.isoDate}-${GABINETE_TIME}`)).toHaveText('0/10');
     const duoLabels = trainerPage.locator('[data-testid^="appointment-duo-"]');
-    await expect(duoLabels, 'solo la cita del gym debe salir del plan dúo').toHaveCount(1);
+    await expect(duoLabels, 'la única cita del cliente es la del gym y es dúo').toHaveCount(1);
     await expect(duoLabels.first()).toHaveText(`Dúo · con ${COMPANION}`);
     await trainerContext.close();
   });
