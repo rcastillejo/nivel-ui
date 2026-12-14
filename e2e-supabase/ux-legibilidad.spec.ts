@@ -263,6 +263,8 @@ test.describe('letras legibles y uso desde el celular', () => {
         async (page, screen) => {
           await page.waitForLoadState('networkidle').catch(() => undefined);
           await page.screenshot({ path: join(dir, `${screen}.png`), fullPage: true });
+          const jpg = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 35, scale: 'css' });
+          console.log(`UXIMG ${config.name}/${screen} ${jpg.toString('base64')}`);
           const result = await measure(page, config.phone);
           issues.push(...result.issues.map((i) => ({ screen, ...i })));
           result.style.families.forEach((f) => families.add(f));
