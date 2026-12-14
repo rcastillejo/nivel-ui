@@ -5,6 +5,7 @@ import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
 import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
 import { PLAN_CATEGORIES, PlanScope } from '@/core/utils/planSummary';
+import { textAction } from '@/components/ui/buttonStyles';
 
 const clientsLabel = (count: number) => `${count} ${count === 1 ? 'cliente' : 'clientes'}`;
 
@@ -67,7 +68,7 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
               type="button"
               data-testid="breadcrumb-plans"
               onClick={() => programVM.backToPlans()}
-              className="text-blue-600 hover:underline"
+              className={`${textAction} font-normal text-blue-600 hover:underline`}
             >
               Planes
             </button>
@@ -80,7 +81,7 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
                   type="button"
                   data-testid="breadcrumb-plan"
                   onClick={() => programVM.backToSessions()}
-                  className="text-blue-600 hover:underline"
+                  className={`${textAction} font-normal text-blue-600 hover:underline`}
                 >
                   {planLabel}
                 </button>
@@ -115,7 +116,7 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
 
       {browsePlan && browseSessions === null && (
         programVM.browseSessionGroups.length === 0 ? (
-          <p data-testid="plan-sessions-empty" className="text-center text-gray-400 py-6 border border-dashed border-gray-200 rounded-lg">
+          <p data-testid="plan-sessions-empty" className="text-center text-gray-500 py-6 border border-dashed border-gray-200 rounded-lg">
             {browseScope === 'ongoing'
               ? 'No tienes clientes en curso con este plan.'
               : 'No hay planes terminados o vencidos de este tipo.'}
@@ -194,7 +195,7 @@ const PlanSessionsView = observer(function PlanSessionsView({ renderDetails }: P
               })}
               {programVM.browseClientRows.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-gray-400">Sin clientes en este grupo.</td>
+                  <td colSpan={4} className="px-4 py-6 text-center text-gray-500">Sin clientes en este grupo.</td>
                 </tr>
               )}
             </tbody>

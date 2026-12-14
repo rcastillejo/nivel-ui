@@ -19,7 +19,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   themeColor: "#2563eb",
+  // Siempre colores claros, también con el celular en modo oscuro (ver globals.css)
+  colorScheme: "light",
 };
 
 export default function RootLayout({

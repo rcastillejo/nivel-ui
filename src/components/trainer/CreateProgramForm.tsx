@@ -9,6 +9,7 @@ import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
 import { COMPANION_NAME_MAX } from '@/core/models/ProgramModel';
 import { useProgramViewModel, useClientViewModel, useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
+import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 const inputClass =
   'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -90,7 +91,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
           <label htmlFor="select-plan-type" className="block text-sm font-medium text-gray-700 mb-1">
-            Plan <span className="text-red-500">*</span>
+            Plan <span className="text-red-700">*</span>
           </label>
           <select
             id="select-plan-type"
@@ -108,7 +109,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
         {isCustomPlan ? (
           <div>
             <label htmlFor="input-total-sessions" className="block text-sm font-medium text-gray-700 mb-1">
-              Número de sesiones <span className="text-red-500">*</span>
+              Número de sesiones <span className="text-red-700">*</span>
             </label>
             <input
               id="input-total-sessions"
@@ -124,7 +125,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
         ) : (
           <div>
             <label htmlFor="select-sessions" className="block text-sm font-medium text-gray-700 mb-1">
-              Sesiones <span className="text-red-500">*</span>
+              Sesiones <span className="text-red-700">*</span>
             </label>
             <select
               id="select-sessions"
@@ -142,7 +143,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
       </div>
 
       <div data-testid="duo-section" className="rounded-lg border border-gray-200 px-3 py-3 space-y-3">
-        <label className="flex items-center space-x-2 cursor-pointer">
+        <label className="flex min-h-8 items-center space-x-2 cursor-pointer">
           <input
             data-testid="checkbox-duo"
             type="checkbox"
@@ -153,7 +154,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
           />
           <span className="text-sm font-medium text-gray-700">Plan dúo</span>
           {!programVM.canBeDuo && (
-            <span className="text-xs text-gray-400">(solo Mensual o Trimestral)</span>
+            <span className="text-xs text-gray-500">(solo Mensual o Trimestral)</span>
           )}
         </label>
         {formData.isDuo && (
@@ -163,7 +164,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
             </p>
             <div>
               <label htmlFor="input-companion-name" className="block text-sm font-medium text-gray-700 mb-1">
-                Nombre del acompañante <span className="text-gray-400 font-normal">(opcional)</span>
+                Nombre del acompañante <span className="text-gray-500 font-normal">(opcional)</span>
               </label>
               <input
                 id="input-companion-name"
@@ -182,7 +183,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       <div>
         <label htmlFor="input-start-date" className="block text-sm font-medium text-gray-700 mb-1">
-          Fecha de inicio <span className="text-gray-400 font-normal">(opcional)</span>
+          Fecha de inicio <span className="text-gray-500 font-normal">(opcional)</span>
         </label>
         <input
           id="input-start-date"
@@ -220,7 +221,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       <div>
         <label htmlFor="input-program-name" className="block text-sm font-medium text-gray-700 mb-1">
-          Nombre del plan <span className="text-gray-400 font-normal">(opcional)</span>
+          Nombre del plan <span className="text-gray-500 font-normal">(opcional)</span>
         </label>
         <input
           id="input-program-name"
@@ -235,7 +236,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       <div>
         <label htmlFor="input-description" className="block text-sm font-medium text-gray-700 mb-1">
-          Descripción <span className="text-gray-400 font-normal">(opcional)</span>
+          Descripción <span className="text-gray-500 font-normal">(opcional)</span>
         </label>
         <textarea
           id="input-description"
@@ -250,7 +251,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
       <div>
         <label data-testid="clients-label" className="block text-sm font-medium text-gray-700 mb-2">
-          {formData.isDuo ? 'Cliente representante' : 'Cliente(s)'} <span className="text-red-500">*</span>
+          {formData.isDuo ? 'Cliente representante' : 'Cliente(s)'} <span className="text-red-700">*</span>
         </label>
         {clientVM.error && (
           <div data-testid="client-list-error" className="mb-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
@@ -259,13 +260,13 @@ const CreateProgramForm = observer(function CreateProgramForm() {
         )}
         <div data-testid="clients-checkbox-container" className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3">
           {clientVM.isLoading ? (
-            <p data-testid="clients-loading" className="text-sm text-gray-400 col-span-full">Cargando clientes...</p>
+            <p data-testid="clients-loading" className="text-sm text-gray-500 col-span-full">Cargando clientes...</p>
           ) : (
             <>
               {clientVM.clients.filter(c => c.status === 'active').map(client => (
                 <label
                   key={client.id}
-                  className="flex items-center space-x-2 cursor-pointer"
+                  className="flex min-h-8 items-center space-x-2 cursor-pointer"
                 >
                   <input
                     data-testid={`client-checkbox-${client.id}`}
@@ -296,7 +297,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
             programVM.setFormTrainerId(trainerId);
             programVM.clearError();
           }}
-          className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+          className={buttonSecondary}
         >
           Limpiar
         </button>
@@ -304,7 +305,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
           data-testid="btn-submit-program"
           type="submit"
           disabled={programVM.isLoading || !programVM.canCreateProgram}
-          className="px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className={buttonPrimary}
         >
           {programVM.isLoading ? 'Guardando...' : 'Registrar plan'}
         </button>

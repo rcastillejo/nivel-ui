@@ -232,7 +232,7 @@ const TrainerAppointments = observer(function TrainerAppointments() {
                     </div>
                   ))}
                   {timeSlots.length === 0 && (
-                    <div className="text-gray-400 text-center py-8 text-xs">
+                    <div className="text-gray-500 text-center py-8 text-xs">
                       Sin citas
                     </div>
                   )}

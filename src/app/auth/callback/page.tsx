@@ -65,7 +65,7 @@ export default function AuthCallbackPage() {
           Error al autenticar. Redirigiendo…
         </p>
       ) : (
-        <div className="animate-pulse text-gray-400 text-sm">Autenticando…</div>
+        <div className="animate-pulse text-gray-500 text-sm">Autenticando…</div>
       )}
     </div>
   );

@@ -1,5 +1,7 @@
 'use client';
 
+import { buttonPrimary } from '@/components/ui/buttonStyles';
+
 interface ScheduleSavedModalProps {
   isOpen: boolean;
   trainerName: string;
@@ -77,7 +79,7 @@ export default function ScheduleSavedModal({
         <div className="p-6 border-t border-gray-200">
           <button
             onClick={onClose}
-            className="w-full px-4 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors"
+            className={`${buttonPrimary} w-full`}
           >
             Continuar
           </button>

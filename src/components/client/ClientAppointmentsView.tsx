@@ -9,6 +9,7 @@ import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Booking, ZONE_CONFIG } from '@/core/types';
 import CancelAppointmentDialog from './CancelAppointmentDialog';
 import RescheduleDialog from './RescheduleDialog';
+import { textAction } from '@/components/ui/buttonStyles';
 
 const STATUS_LABELS: Record<Booking['status'], string> = {
   confirmed: 'Confirmada',
@@ -68,7 +69,7 @@ function AppointmentItem({ booking, cancel }: { booking: Booking; cancel?: Cance
             type="button"
             data-testid={`appointment-reschedule-${booking.id}`}
             onClick={cancel.onReschedule}
-            className="text-sm font-medium text-blue-600 hover:text-blue-800"
+            className={`${textAction} text-sm text-blue-600 hover:text-blue-800`}
           >
             Reprogramar
           </button>
@@ -78,7 +79,7 @@ function AppointmentItem({ booking, cancel }: { booking: Booking; cancel?: Cance
             type="button"
             data-testid={`appointment-cancel-${booking.id}`}
             onClick={cancel.onRequest}
-            className="text-sm font-medium text-red-600 hover:text-red-800"
+            className={`${textAction} text-sm text-red-600 hover:text-red-800`}
           >
             Cancelar
           </button>

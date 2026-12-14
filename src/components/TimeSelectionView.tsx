@@ -6,6 +6,7 @@ import { format, isSameDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { Booking, ZoneType, ZONE_CONFIG } from '@/core/types';
+import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 // Muestra las sesiones pendientes del programa activo en la sección de confirmación
 const ProgramSessionInfo = observer(() => {
@@ -185,17 +186,17 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
                     data-testid={`time-slot-${trainer.id}-${time}`}
                     onClick={() => onTimeSelect(trainer.id, time)}
                     disabled={isFull}
-                    className={`px-3 py-2 text-sm font-medium rounded-md border transition-all duration-200 ${
+                    className={`px-3 py-2 text-sm font-medium rounded-lg border transition-all duration-200 ${
                       isSelected
                         ? 'bg-blue-600 text-white border-blue-600 shadow-md'
                         : isFull
-                        ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                        ? 'bg-gray-100 text-gray-500 border-gray-200 cursor-not-allowed'
                         : 'bg-white text-gray-700 border-gray-300 hover:border-blue-500 hover:bg-blue-50'
                     }`}
                   >
                     <div className="text-center">
                       <div className="font-medium">{time}</div>
-                      <div className={`text-xs mt-1 ${isSelected ? 'text-blue-100' : isFull ? 'text-gray-400' : 'text-gray-500'}`}>
+                      <div className={`text-xs mt-1 ${isSelected ? 'text-white' : isFull ? 'text-gray-500' : 'text-gray-500'}`}>
                         <div className="flex justify-center gap-1">
                           <span>{gymCapacity.current}/{gymCapacity.max}</span>
                           {offersGabinete && (
@@ -205,7 +206,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
                             </>
                           )}
                         </div>
-                        <div className="text-xs opacity-75">
+                        <div className="text-xs">
                           {offersGabinete ? 'GYM / GABINETE' : 'GYM'}
                         </div>
                       </div>
@@ -301,7 +302,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
             <button
               data-testid="time-selection-back"
               onClick={onBack}
-              className="flex-1 px-6 py-3 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+              className={`${buttonSecondary} flex-1`}
             >
               Modificar Selección
             </button>
@@ -309,11 +310,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
               data-testid="time-selection-confirm"
               onClick={onConfirm}
               disabled={!canConfirm}
-              className={`flex-1 px-6 py-3 rounded-lg font-semibold transition-colors shadow-md ${
-                canConfirm
-                  ? 'bg-green-600 text-white hover:bg-green-700'
-                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-              }`}
+              className={`${buttonPrimary} flex-1`}
             >
               {isSubmitting ? submittingLabel : confirmLabel}
             </button>

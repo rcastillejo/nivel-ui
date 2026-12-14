@@ -7,6 +7,7 @@ import { es } from 'date-fns/locale';
 import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
 import { PLAN_CATALOG, PLAN_SESSION_OPTIONS, PlanType, Program, SPECIAL_PLAN } from '@/core/types';
 import type { SessionsOption } from '@/core/view-models/ProgramViewModel';
+import { buttonPrimary, buttonSecondary, closeIconButton } from '@/components/ui/buttonStyles';
 
 interface RenewProgramModalProps {
   program: Program;
@@ -90,7 +91,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
             data-testid="renew-modal-close-x"
             onClick={onClose}
             aria-label="Cerrar"
-            className="text-gray-400 hover:text-gray-600 text-xl font-bold"
+            className={closeIconButton}
           >
             ×
           </button>
@@ -161,7 +162,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
 
         <div className="mb-4">
           <label htmlFor="renew-input-start-date" className="block text-sm font-medium text-gray-700 mb-1">
-            Fecha de inicio <span className="text-gray-400 font-normal">(opcional)</span>
+            Fecha de inicio <span className="text-gray-500 font-normal">(opcional)</span>
           </label>
           <input
             id="renew-input-start-date"
@@ -188,7 +189,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
           <button
             data-testid="renew-modal-cancel"
             onClick={onClose}
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            className={`${buttonSecondary} flex-1`}
           >
             Cancelar
           </button>
@@ -196,7 +197,7 @@ const RenewProgramModal = observer(function RenewProgramModal({
             data-testid="renew-modal-submit"
             onClick={handleRenew}
             disabled={programVM.isLoading || !isValid}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={`${buttonPrimary} flex-1`}
           >
             {programVM.isLoading ? 'Registrando...' : 'Registrar'}
           </button>
