@@ -17,7 +17,8 @@ import { newUxPage, tourScreens } from './support/uxTour';
  * - letra de al menos 12px,
  * - en el teléfono, campos con letra de 16px o más (si no, iPhone acerca la pantalla al tocarlos)
  *   y botones y enlaces de al menos 24px de alto y ancho,
- * - una sola familia de letra en toda la app.
+ * - una sola familia de letra en toda la app,
+ * - botones de acción con el mismo azul (o rojo si borran algo) y las mismas esquinas.
  * Aparte, comprueba que Chrome puede instalar la app (PWA) y que el ícono de inicio existe.
  */
 
@@ -45,7 +46,7 @@ const CONFIGS: { name: string; options: BrowserContextOptions; phone: boolean }[
 
 interface ReadabilityIssue {
   screen: string;
-  kind: 'contrast' | 'size' | 'field-zoom' | 'target';
+  kind: 'contrast' | 'size' | 'field-zoom' | 'target' | 'button';
   element: string;
   detail: string;
 }
@@ -58,7 +59,7 @@ async function measure(page: Page, phone: boolean): Promise<{ issues: Omit<Reada
   return page.evaluate(
     ({ phone, minContrast, minContrastLarge, minFont, minFieldFont, minTarget }) => {
       type Rgba = [number, number, number, number];
-      const issues: { kind: 'contrast' | 'size' | 'field-zoom' | 'target'; element: string; detail: string }[] = [];
+      const issues: { kind: 'contrast' | 'size' | 'field-zoom' | 'target' | 'button'; element: string; detail: string }[] = [];
       const families = new Set<string>();
 
       // Tailwind 4 usa colores oklch: el navegador los convierte a RGB pintando un punto
@@ -211,6 +212,33 @@ async function measure(page: Page, phone: boolean): Promise<{ issues: Omit<Reada
               detail: `${Math.round(rect.width)}x${Math.round(rect.height)}px (mínimo ${minTarget}px)`,
             });
           }
+        }
+      }
+
+      // Botones de acción con fondo de color: mismo azul (principal) o rojo (peligro) y mismas esquinas
+      const swatch = (cls: string): string => {
+        const probe = document.createElement('div');
+        probe.className = cls;
+        document.body.appendChild(probe);
+        const color = parse(getComputedStyle(probe).backgroundColor) as Rgba;
+        probe.remove();
+        return color.slice(0, 3).join(',');
+      };
+      const allowed = new Set([swatch('bg-blue-600'), swatch('bg-red-600')]);
+      for (const el of Array.from(document.querySelectorAll('button, a[href]'))) {
+        if (!isVisible(el) || isDisabled(el)) continue;
+        if ((el.textContent ?? '').replace(/[^\p{L}]/gu, '').length < 3) continue;
+        const cs = getComputedStyle(el);
+        const fg = parse(cs.color);
+        const bg = parse(cs.backgroundColor);
+        if (!fg || !bg || bg[3] < 1 || Math.min(fg[0], fg[1], fg[2]) < 240) continue;
+        const rgb = bg.slice(0, 3).join(',');
+        if (!allowed.has(rgb) || cs.borderTopLeftRadius !== '8px') {
+          issues.push({
+            kind: 'button',
+            element: describe(el),
+            detail: `fondo ${cs.backgroundColor}, esquinas ${cs.borderTopLeftRadius} (azul o rojo de la app, esquinas de 8px)`,
+          });
         }
       }
 
