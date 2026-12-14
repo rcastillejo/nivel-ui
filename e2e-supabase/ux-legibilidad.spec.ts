@@ -61,11 +61,19 @@ async function measure(page: Page, phone: boolean): Promise<{ issues: Omit<Reada
       const issues: { kind: 'contrast' | 'size' | 'field-zoom' | 'target'; element: string; detail: string }[] = [];
       const families = new Set<string>();
 
+      // Tailwind 4 usa colores oklch: el navegador los convierte a RGB pintando un punto
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
       const parse = (value: string): Rgba | null => {
-        const m = value.match(/rgba?\(([^)]+)\)/);
-        if (!m) return null;
-        const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-        return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+        if (!value || value === 'transparent') return [0, 0, 0, 0];
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = '#000';
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r, g, b, a / 255];
       };
       const blend = (top: Rgba, bottom: Rgba): Rgba => {
         const a = top[3];
@@ -274,7 +282,7 @@ test.describe('letras legibles y uso desde el celular', () => {
       writeFileSync(join(dir, 'legibilidad.json'), JSON.stringify({ issues, families: [...families] }, null, 2));
       const summary = issues.map((i) => `${i.screen} [${i.kind}] ${i.element} ${i.detail}`);
       console.log(`[${config.name}] familias: ${[...families].join(' | ')}`);
-      console.log(`[${config.name}] ${issues.length} problemas de lectura\n${summary.slice(0, 120).join('\n')}`);
+      console.log(`[${config.name}] ${issues.length} problemas de lectura\n${summary.slice(0, 400).join('\n')}`);
       expect([...families], `${config.name}: una sola familia de letra`).toHaveLength(1);
       expect(summary, `${config.name}: texto difícil de leer o de tocar`).toEqual([]);
     });
