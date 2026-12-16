@@ -71,7 +71,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
               <NotificationsToggle />
               <button
                 onClick={() => authVM.signOut()}
-                className={buttonSecondary}
+                className={`${buttonSecondary} flex-1 sm:flex-none`}
               >
                 Cerrar sesión
               </button>
