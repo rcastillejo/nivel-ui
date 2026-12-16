@@ -19,6 +19,42 @@ cita.
 
 ## Pasos de Ricardo (una vez)
 
+El Action **Rotar claves de avisos (VAPID)** genera las claves y las reparte:
+la pública en Vercel (solo Production) y en Supabase, la privada solo en
+Supabase, y redespliega producción. La privada nunca aparece en el log.
+
+1. En Vercel, Account Settings > Tokens, crea un token con acceso al equipo del
+   proyecto nivel-ui.
+2. En GitHub, repositorio nivel-ui, Settings > Secrets and variables > Actions:
+   - Secreto `VERCEL_TOKEN` con ese token.
+   - Variable `VAPID_SUBJECT` con `mailto:` y el correo de contacto de los
+     avisos (por ejemplo `mailto:contacto@tu-dominio`), o una dirección
+     `https://`.
+   - `SUPABASE_ACCESS_TOKEN` y `SUPABASE_PROJECT_ID` ya existen: son los de los
+     despliegues de Supabase.
+3. En Actions > **Rotar claves de avisos (VAPID)** > Run workflow, deja
+   `confirmacion` vacío y ejecútalo. Si el ambiente `production` pide
+   revisión, apruébala.
+4. Espera el mensaje "Producción redesplegada y lista". Desde ahí el botón
+   **Activar avisos** aparece en la app.
+
+Si el Action falla, el mensaje dice en qué paso y con qué código HTTP. Se niega
+a seguir si:
+
+- Ya hay claves y `confirmacion` no dice `ROTAR` (ver "Si cambias las claves").
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` de Vercel la administra una integración o se
+  comparte entre Production y otros ambientes: sepárala en el panel y ejecuta
+  de nuevo.
+
+Si Supabase rechaza los secretos después de que Vercel ya guardó la pública,
+ejecuta de nuevo con `ROTAR`. Si el redespliegue falla (por ejemplo, por el
+límite diario de despliegues del plan Hobby), las claves ya quedaron guardadas:
+redespliega producción desde el panel de Vercel cuando se pueda.
+
+## Alternativa: a mano
+
+Si prefieres no usar el Action:
+
 1. En tu computadora, genera el par de claves VAPID:
 
    ```bash
@@ -103,6 +139,8 @@ cita.
    ```
 
 ## Si cambias las claves
+
+Para cambiarlas, ejecuta el Action con `confirmacion` = `ROTAR`.
 
 Las suscripciones guardadas quedan atadas a la clave pública con la que se
 crearon. Tras cambiar las claves, cada persona ve de nuevo **Activar avisos**
