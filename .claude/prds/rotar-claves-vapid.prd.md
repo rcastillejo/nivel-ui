@@ -63,7 +63,7 @@ We'll know we're right when **activar los avisos en producción solo requiere ej
 |---|---|---|---|---|
 | 1 | Los celulares pueden reactivar los avisos tras cambiar la clave | Si cambia la clave VAPID, tocar "Activar avisos" crea una suscripción nueva en lugar de fallar | complete (PR #292) | `.claude/plans/rotar-claves-vapid-hito-1.plan.md` |
 | 2 | Action de generación y rotación | Ricardo ejecuta un workflow y las claves quedan en Supabase y Vercel, con redeploy | complete (PR #293) | `.claude/plans/rotar-claves-vapid-hito-2.plan.md` |
-| 3 | La clave pública viene de Supabase | Ricardo ejecuta el Action escribiendo solo el correo de contacto; sin token de Vercel ni redespliegue, el botón aparece | in-progress | `.claude/plans/rotar-claves-vapid-hito-3.plan.md` |
+| 3 | La clave pública viene de Supabase | Ricardo ejecuta el Action escribiendo solo el correo de contacto; sin token de Vercel ni redespliegue, el botón aparece | complete (PR #295) | `.claude/plans/rotar-claves-vapid-hito-3.plan.md` |
 
 ## Open Questions
 - [ ] ¿`VAPID_SUBJECT` (un `mailto:` del gym) es el correo de Ricardo o uno del gym? (Hito 3: Ricardo lo escribe al ejecutar el Action.)
