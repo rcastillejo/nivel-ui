@@ -17,6 +17,8 @@ interface FakeDeviceOptions {
   permission?: PushPermission;
   answer?: PushPermission;
   current?: DevicePushSubscription | null;
+  /** La suscripción guardada en el celular se creó con la clave actual. */
+  keyMatches?: boolean;
 }
 
 function fakeDevice(options: FakeDeviceOptions = {}) {
@@ -31,6 +33,7 @@ function fakeDevice(options: FakeDeviceOptions = {}) {
       return permission;
     }),
     currentSubscription: vi.fn(async () => current),
+    subscriptionKeyMatches: vi.fn(async () => options.keyMatches ?? true),
     subscribe: vi.fn(async () => {
       current = SUB;
       return SUB;
@@ -232,6 +235,45 @@ describe('NotificationsViewModel', () => {
       const vm = new NotificationsViewModel(repo, device, KEY);
       await vm.forgetDevice();
       expect(device.currentSubscription).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cambio de clave de avisos', () => {
+    const OLD: DevicePushSubscription = { ...SUB, endpoint: 'https://push.example/vieja' };
+
+    it('al cargar, una suscripción de otra clave no cuenta como avisos activados', async () => {
+      const device = fakeDevice({ permission: 'granted', current: OLD, keyMatches: false });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.load();
+      expect(vm.status).toBe('off');
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('al activar, borra la suscripción vieja y guarda la nueva', async () => {
+      const device = fakeDevice({ permission: 'granted', current: OLD, keyMatches: false });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.enable();
+      expect(repo.remove).toHaveBeenCalledWith(OLD.endpoint);
+      expect(device.subscribe).toHaveBeenCalledWith(KEY);
+      expect(repo.save).toHaveBeenCalledWith(SUB);
+      expect(vm.status).toBe('on');
+    });
+
+    it('al activar con la misma clave no borra nada', async () => {
+      const device = fakeDevice({ permission: 'granted', current: SUB, keyMatches: true });
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.enable();
+      expect(repo.remove).not.toHaveBeenCalled();
+      expect(vm.status).toBe('on');
+    });
+
+    it('si borrar la vieja falla, igual activa la nueva', async () => {
+      const device = fakeDevice({ permission: 'granted', current: OLD, keyMatches: false });
+      repo.remove.mockRejectedValueOnce(new Error('red'));
+      const vm = new NotificationsViewModel(repo, device, KEY);
+      await vm.enable();
+      expect(repo.save).toHaveBeenCalledWith(SUB);
+      expect(vm.status).toBe('on');
     });
   });
 });

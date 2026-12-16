@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applicationServerKeyMatches,
   isPushSupported,
   needsHomeScreenInstall,
   subscriptionFromJson,
@@ -85,5 +86,26 @@ describe('subscriptionFromJson', () => {
     expect(() => subscriptionFromJson({ keys: { p256dh: 'clave', auth: 'secreto' } }, null)).toThrow(
       'No se pudieron activar los avisos en este celular',
     );
+  });
+});
+
+describe('applicationServerKeyMatches', () => {
+  const KEY = 'BAQIDBAU';
+
+  it('es true si la suscripción usa la misma clave', () => {
+    expect(applicationServerKeyMatches(urlBase64ToUint8Array(KEY).buffer, KEY)).toBe(true);
+  });
+
+  it('es false si la suscripción usa otra clave', () => {
+    expect(applicationServerKeyMatches(urlBase64ToUint8Array('BAQIDBAV').buffer, KEY)).toBe(false);
+  });
+
+  it('es false si las claves tienen distinto largo', () => {
+    expect(applicationServerKeyMatches(urlBase64ToUint8Array('BAQIDBAUBAQI').buffer, KEY)).toBe(false);
+  });
+
+  it('es null si el navegador no dice con qué clave se creó', () => {
+    expect(applicationServerKeyMatches(null, KEY)).toBeNull();
+    expect(applicationServerKeyMatches(undefined, KEY)).toBeNull();
   });
 });

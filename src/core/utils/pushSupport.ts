@@ -40,6 +40,21 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer
   return bytes;
 }
 
+/**
+ * ¿La suscripción del celular se creó con esta clave VAPID? `null` si el navegador no
+ * informa la clave (PushSubscription.options.applicationServerKey ausente).
+ */
+export function applicationServerKeyMatches(
+  existing: ArrayBuffer | null | undefined,
+  applicationServerKey: string,
+): boolean | null {
+  if (!existing) return null;
+  const current = new Uint8Array(existing);
+  const expected = urlBase64ToUint8Array(applicationServerKey);
+  if (current.length !== expected.length) return false;
+  return current.every((byte, i) => byte === expected[i]);
+}
+
 const MAX_USER_AGENT = 300;
 
 /** Toma de PushSubscription.toJSON() lo que hay que guardar. */

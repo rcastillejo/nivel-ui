@@ -105,5 +105,8 @@ cita.
 ## Si cambias las claves
 
 Las suscripciones guardadas quedan atadas a la clave pública con la que se
-crearon. Si generas claves nuevas, cada persona debe apagar y volver a
-activar los avisos.
+crearon. Tras cambiar las claves, cada persona ve de nuevo **Activar avisos**
+(la app nota que la suscripción del celular es de otra clave) y basta un toque:
+la app da de baja la suscripción vieja, borra su fila y crea una nueva con la
+clave actual. Si el navegador no informa con qué clave se creó la suscripción,
+la app la reemplaza igual al tocar **Activar avisos**.

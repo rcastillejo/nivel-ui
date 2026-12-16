@@ -31,7 +31,12 @@ export class NotificationsViewModel {
       return;
     }
     const current = await this.device.currentSubscription().catch(() => null);
-    if (current && this.device.permission() === 'granted') {
+    // Si cambió la clave de avisos, la suscripción vieja ya no recibe nada: hay que reactivar
+    const keyMatches =
+      current && this.vapidPublicKey
+        ? await this.device.subscriptionKeyMatches(this.vapidPublicKey).catch(() => true)
+        : true;
+    if (current && keyMatches && this.device.permission() === 'granted') {
       await this.repo.save(current).catch(() => undefined);
       this.setStatus('on');
       return;
@@ -54,6 +59,7 @@ export class NotificationsViewModel {
         this.fail('off', PERMISSION_PENDING);
         return;
       }
+      await this.forgetStaleSubscription(this.vapidPublicKey);
       const subscription = await this.device.subscribe(this.vapidPublicKey);
       try {
         await this.repo.save(subscription);
@@ -101,6 +107,17 @@ export class NotificationsViewModel {
       }
     }
     this.setStatus('hidden');
+  }
+
+  /** Tras cambiar la clave, borra del servidor la suscripción vieja de este celular. Nunca falla. */
+  private async forgetStaleSubscription(key: string): Promise<void> {
+    try {
+      if (await this.device.subscriptionKeyMatches(key)) return;
+      const current = await this.device.currentSubscription();
+      if (current) await this.repo.remove(current.endpoint);
+    } catch {
+      // subscribe la reemplaza igual; si el borrado falla, la fila vieja deja de recibir avisos
+    }
   }
 
   private baseStatus(): PushStatus {
