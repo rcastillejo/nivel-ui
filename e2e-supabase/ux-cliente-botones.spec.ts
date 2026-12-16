@@ -185,6 +185,8 @@ test.describe('botones alineados en las pantallas del cliente', () => {
           seen.push(screen);
           await page.waitForLoadState('networkidle').catch(() => undefined);
           await page.screenshot({ path: join(dir, `${screen}.png`), fullPage: true });
+          const jpg = await page.screenshot({ type: 'jpeg', quality: 60, fullPage: true });
+          console.log(`UXIMG ${config.name}_${screen} ${jpg.toString('base64')}`);
           for (const issue of await measureButtons(page)) issues.push(`${screen} ${issue}`);
         },
       );
