@@ -1,0 +1,59 @@
+name: Rotar claves de avisos (VAPID)
+
+# Genera las claves de los avisos al celular y las reparte en producción:
+#   - Vercel: NEXT_PUBLIC_VAPID_PUBLIC_KEY (solo Production) y un redespliegue.
+#   - Supabase: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT.
+# Lo hace scripts/vapid-rotar.sh. Guía: docs/avisos-push.md.
+#
+# Solo se ejecuta a mano (Actions → «Rotar claves de avisos (VAPID)» → Run workflow).
+# Si ya hay claves, se niega salvo que la entrada «confirmacion» diga ROTAR: cambiarlas
+# obliga a cada celular a tocar «Activar avisos» otra vez.
+#
+# Secretos del repositorio o del ambiente `production`:
+#   VERCEL_TOKEN           token de Vercel con acceso al proyecto nivel-ui
+#   SUPABASE_ACCESS_TOKEN  los mismos que usan los despliegues de Supabase
+#   SUPABASE_PROJECT_ID
+# Variable del repositorio:
+#   VAPID_SUBJECT          contacto del remitente: mailto:correo o https://sitio
+#
+# La clave privada nunca se imprime ni se guarda como artefacto.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacion:
+        description: 'Déjalo vacío la primera vez. Para cambiar claves que ya existen, escribe ROTAR.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vapid-rotar
+  cancel-in-progress: false
+
+jobs:
+  rotar:
+    name: Generar y repartir las claves
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generar y repartir las claves
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
+          ROTAR_CONFIRMACION: ${{ inputs.confirmacion }}
+        run: bash scripts/vapid-rotar.sh
