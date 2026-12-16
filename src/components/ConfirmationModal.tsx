@@ -34,7 +34,7 @@ export default function ConfirmationModal({
         {/* Header */}
         <div className="p-6 border-b border-gray-200">
           <h3 className="text-xl font-semibold text-gray-900 text-center">
-            Confirmar Reserva
+            Confirmar reserva
           </h3>
         </div>
 

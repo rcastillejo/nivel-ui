@@ -28,14 +28,14 @@ export default function ClientPage() {
               <Link
                 href="/client/citas"
                 data-testid="link-my-appointments"
-                className="text-sm font-medium text-blue-600 hover:text-blue-800"
+                className={`${buttonSecondary} w-full sm:w-auto`}
               >
                 Mis citas
               </Link>
               <NotificationsToggle />
               <button
                 onClick={() => authVM.signOut()}
-                className={buttonSecondary}
+                className={`${buttonSecondary} flex-1 sm:flex-none`}
               >
                 Cerrar sesión
               </button>

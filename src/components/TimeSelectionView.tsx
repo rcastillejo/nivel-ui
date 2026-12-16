@@ -99,7 +99,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
   isSubmitting,
   title = '¿Qué horario prefieres?',
   confirmationTitle = '¡Perfecto! Solo falta confirmar tu reserva',
-  confirmLabel = 'Confirmar Reserva',
+  confirmLabel = 'Confirmar reserva',
   submittingLabel = 'Confirmando...',
   showProgramInfo = true,
   zones = ALL_ZONES,
@@ -304,7 +304,7 @@ const TimeSelectionView: React.FC<TimeSelectionViewProps> = ({
               onClick={onBack}
               className={`${buttonSecondary} flex-1`}
             >
-              Modificar Selección
+              Modificar selección
             </button>
             <button
               data-testid="time-selection-confirm"

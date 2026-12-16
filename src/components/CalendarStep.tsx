@@ -87,17 +87,26 @@ export default function CalendarStep({ selectedDate, onDateSelect, isDateOpen }:
         }
         
         .custom-calendar .react-datepicker__header {
+          padding-top: 0.5rem;
           background-color: #f8fafc;
           border-bottom: 1px solid #e5e7eb;
           border-radius: 0.75rem 0.75rem 0 0;
         }
         
+        /* Nombre del mes y flechas en la misma línea de 32px */
         .custom-calendar .react-datepicker__current-month {
+          margin: 0;
+          line-height: 2rem;
           font-weight: 600;
           font-size: 1.1rem;
           color: #374151;
         }
         
+        .custom-calendar .react-datepicker__navigation {
+          top: 0.5rem;
+          height: 2rem;
+        }
+
         .custom-calendar .react-datepicker__day-names {
           margin-bottom: 0.5rem;
         }
