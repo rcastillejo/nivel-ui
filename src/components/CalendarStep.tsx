@@ -159,6 +159,14 @@ export default function CalendarStep({ selectedDate, onDateSelect, isDateOpen }:
           background-color: #ffffff;
           color: #374151;
         }
+
+        /* En el teléfono, 16px evita que el navegador acerque la pantalla al tocar */
+        @media (max-width: 639.98px) {
+          .custom-calendar .react-datepicker__month-select,
+          .custom-calendar .react-datepicker__year-select {
+            font-size: 16px;
+          }
+        }
       `}</style>
     </div>
   );
