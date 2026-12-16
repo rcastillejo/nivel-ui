@@ -7,6 +7,7 @@ import { es } from 'date-fns/locale';
 import { useBusinessHoursViewModel } from '@/core/providers/ViewModelProvider';
 import { WeeklyBusinessHours } from '@/core/types';
 import { GYM_TIME_ZONE } from '@/core/utils/businessHours';
+import { buttonDanger, buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 // Semana de lunes a domingo, como la ve el gimnasio (weekday: 0 = domingo)
 const WEEK = [
@@ -45,7 +46,7 @@ function HoursSummary({ hours }: { hours: WeeklyBusinessHours }) {
         return (
           <div key={weekday} className="contents">
             <dt className="text-gray-600">{name}</dt>
-            <dd className={day?.isOpen ? 'text-gray-900 tabular-nums' : 'text-gray-400'}>
+            <dd className={day?.isOpen ? 'text-gray-900 tabular-nums' : 'text-gray-500'}>
               {day?.isOpen ? `${day.opensAt} a ${day.lastStartAt}` : 'Cerrado'}
             </dd>
           </div>
@@ -88,7 +89,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
         <button
           type="button"
           onClick={() => vm.load()}
-          className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+          className={`${buttonDanger} mt-3`}
         >
           Reintentar
         </button>
@@ -148,7 +149,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
               <button
                 type="button"
                 onClick={() => vm.startNew()}
-                className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={buttonSecondary}
               >
                 Hacer otro cambio
               </button>
@@ -181,7 +182,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
                   return (
                     <div key={weekday} className="grid grid-cols-[1fr_auto] items-center gap-3 px-3 py-2.5 sm:grid-cols-[7rem_6rem_1fr]">
                       <span className="text-sm font-medium text-gray-900">{name}</span>
-                      <label className="flex items-center gap-2 text-sm text-gray-700 sm:justify-start">
+                      <label className="flex min-h-8 items-center gap-2 text-sm text-gray-700 sm:justify-start">
                         <input
                           type="checkbox"
                           aria-label={`${name} abierto`}
@@ -203,7 +204,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
                             />
                           </>
                         ) : (
-                          <span className="text-sm text-gray-400">Cerrado</span>
+                          <span className="text-sm text-gray-500">Cerrado</span>
                         )}
                       </div>
                     </div>
@@ -241,7 +242,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
                       onClick={() => vm.confirmSave()}
                       disabled={vm.isSaving}
                       aria-busy={vm.isSaving}
-                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                      className={buttonPrimary}
                     >
                       Guardar horario
                     </button>
@@ -249,7 +250,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
                       type="button"
                       onClick={() => vm.cancelReview()}
                       disabled={vm.isSaving}
-                      className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={buttonSecondary}
                     >
                       Volver a editar
                     </button>
@@ -262,7 +263,7 @@ const BusinessHoursEditor = observer(function BusinessHoursEditor() {
                   disabled={!vm.canReview}
                   aria-busy={vm.isReviewing}
                   aria-describedby={vm.problem ? problemId : undefined}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  className={buttonPrimary}
                 >
                   Revisar cambios
                 </button>

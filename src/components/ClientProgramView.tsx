@@ -149,7 +149,7 @@ const ClientProgramView = observer(() => {
             {pendingSessions}
           </div>
           <div className={`text-xs mt-1 ${
-            isCompleted ? 'text-green-600' : hasLowSessions ? 'text-orange-600' : 'text-blue-600'
+            isCompleted ? 'text-green-700' : hasLowSessions ? 'text-orange-700' : 'text-blue-600'
           }`}>
             Sesiones pendientes
           </div>

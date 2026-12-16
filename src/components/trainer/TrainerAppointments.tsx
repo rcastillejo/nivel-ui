@@ -221,18 +221,18 @@ const TrainerAppointments = observer(function TrainerAppointments() {
                             <span className="text-xs">/</span>
                             <span className="text-xs">{timeSlot.gabineteOccupancy || 0}/{ZONE_CONFIG.gabinete.maxCapacity}</span>
                           </div>
-                          <div className="text-xs opacity-75">
+                          <div className="text-xs">
                             GYM / GABINETE
                           </div>
                         </div>
-                        <div className="text-xs opacity-75 text-center">
+                        <div className="text-xs text-center">
                           {timeSlot.bookings[0]?.duration || 60} min
                         </div>
                       </div>
                     </div>
                   ))}
                   {timeSlots.length === 0 && (
-                    <div className="text-gray-400 text-center py-8 text-xs">
+                    <div className="text-gray-600 text-center py-8 text-xs">
                       Sin citas
                     </div>
                   )}

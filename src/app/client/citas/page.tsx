@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import ClientAppointmentsView from '@/components/client/ClientAppointmentsView';
 import { PageHeader } from '@/components/PageHeader';
+import { textAction } from '@/components/ui/buttonStyles';
 
 export default function ClientAppointmentsPage() {
   return (
@@ -13,7 +14,7 @@ export default function ClientAppointmentsPage() {
           actions={
             <Link
               href="/client"
-              className="text-sm font-medium text-blue-600 hover:text-blue-800"
+              className={`${textAction} text-sm text-blue-600 hover:text-blue-800`}
             >
               ← Volver a reservar
             </Link>

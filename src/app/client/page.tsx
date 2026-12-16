@@ -7,6 +7,7 @@ import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
 import { ClientOnboarding } from '@/components/client/ClientOnboarding';
 import { PageHeader } from '@/components/PageHeader';
+import { buttonSecondary } from '@/components/ui/buttonStyles';
 
 export default function ClientPage() {
   const authVM = useAuthViewModel();
@@ -34,7 +35,7 @@ export default function ClientPage() {
               <NotificationsToggle />
               <button
                 onClick={() => authVM.signOut()}
-                className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+                className={buttonSecondary}
               >
                 Cerrar sesión
               </button>

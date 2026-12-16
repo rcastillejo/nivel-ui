@@ -1,4 +1,5 @@
 'use client';
+import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 interface SaveScheduleModalProps {
   isOpen: boolean;
@@ -82,14 +83,14 @@ export default function SaveScheduleModal({
         <div className="p-6 border-t border-gray-200 flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 px-4 py-3 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+            className={`${buttonSecondary} flex-1`}
           >
             Cancelar
           </button>
           <button
             onClick={onConfirm}
             disabled={isSaving}
-            className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            className={`${buttonPrimary} flex-1`}
           >
             {isSaving ? 'Guardando…' : 'Guardar Horario'}
           </button>

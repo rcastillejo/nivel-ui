@@ -34,7 +34,7 @@ export const AuthGuard = observer(({ children, allowedRole }: AuthGuardProps) =>
   if (authVM.isLoading) {
     return (
       <div data-testid="auth-guard-loading" className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-pulse text-gray-400 text-sm">Cargando…</div>
+        <div className="animate-pulse text-gray-500 text-sm">Cargando…</div>
       </div>
     );
   }
@@ -43,7 +43,7 @@ export const AuthGuard = observer(({ children, allowedRole }: AuthGuardProps) =>
   if (!authVM.isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-pulse text-gray-400 text-sm">Cargando…</div>
+        <div className="animate-pulse text-gray-500 text-sm">Cargando…</div>
       </div>
     );
   }

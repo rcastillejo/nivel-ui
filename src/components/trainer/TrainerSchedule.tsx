@@ -210,7 +210,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
                               onClick={() => handleSlotToggle(dayIndex, time)}
                               className={`w-8 h-8 rounded-full border-2 transition-all duration-200 ${
                                 available
-                                  ? 'bg-green-500 border-green-500 text-white'
+                                  ? 'bg-green-700 border-green-700 text-white'
                                   : 'bg-white border-gray-300 hover:border-green-400'
                               }`}
                               title={available ? 'Disponible - Click para desactivar' : 'No disponible - Click para activar'}
@@ -218,7 +218,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
                               {available ? '✓' : ''}
                             </button>
                           ) : (
-                            <span className="text-gray-300 text-sm" aria-hidden="true">-</span>
+                            <span className="text-gray-500 text-sm" aria-hidden="true">-</span>
                           )}
                         </td>
                       );
@@ -247,7 +247,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
       <div className="flex justify-between items-center pt-6 border-t border-gray-200">
         <div className="text-sm text-gray-600">
           {getTotalAvailableSlots() > 0 ? (
-            <span className="text-green-600 font-medium">
+            <span className="text-green-700 font-medium">
               ✓ {getTotalAvailableSlots()} horas configuradas
             </span>
           ) : (

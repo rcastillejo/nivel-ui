@@ -144,8 +144,28 @@ export default function CalendarStep({ selectedDate, onDateSelect, isDateOpen }:
           cursor: not-allowed !important;
         }
         
+        /* Días del mes siguiente que sí se pueden elegir: gris legible (4.8:1) */
         .react-datepicker__day--outside-month {
-          color: #d1d5db;
+          color: #6b7280;
+        }
+
+        /* Mes y año: fáciles de tocar en el teléfono */
+        .custom-calendar .react-datepicker__month-select,
+        .custom-calendar .react-datepicker__year-select {
+          min-height: 2rem;
+          padding: 0 0.25rem;
+          border: 1px solid #d1d5db;
+          border-radius: 0.375rem;
+          background-color: #ffffff;
+          color: #374151;
+        }
+
+        /* En el teléfono, 16px evita que el navegador acerque la pantalla al tocar */
+        @media (max-width: 639.98px) {
+          .custom-calendar .react-datepicker__month-select,
+          .custom-calendar .react-datepicker__year-select {
+            font-size: 16px;
+          }
         }
       `}</style>
     </div>

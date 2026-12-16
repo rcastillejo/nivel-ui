@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { observer } from 'mobx-react-lite';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
+import { buttonPrimary } from '@/components/ui/buttonStyles';
 
 const LoginPage = observer(() => {
   const authVM = useAuthViewModel();
@@ -32,7 +33,7 @@ const LoginPage = observer(() => {
   if (authVM.isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-pulse text-gray-400 text-sm">Cargando…</div>
+        <div className="animate-pulse text-gray-500 text-sm">Cargando…</div>
       </div>
     );
   }
@@ -60,7 +61,7 @@ const LoginPage = observer(() => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm placeholder-gray-400
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 placeholder-gray-500
                          focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent
                          disabled:opacity-50"
               placeholder="tu@email.com"
@@ -81,7 +82,7 @@ const LoginPage = observer(() => {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm placeholder-gray-400
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 placeholder-gray-500
                          focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent
                          disabled:opacity-50"
               placeholder="••••••••"
@@ -101,10 +102,7 @@ const LoginPage = observer(() => {
             data-testid="login-submit"
             type="submit"
             disabled={authVM.isLoading}
-            className="w-full py-2.5 px-4 bg-gray-900 text-white text-sm font-medium rounded-lg
-                       hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2
-                       focus:ring-gray-900 disabled:opacity-50 disabled:cursor-not-allowed
-                       transition-colors"
+            className={`${buttonPrimary} w-full`}
           >
             {authVM.isLoading ? 'Iniciando sesión…' : 'Iniciar sesión'}
           </button>
@@ -114,7 +112,7 @@ const LoginPage = observer(() => {
           <>
             <div className="my-6 flex items-center gap-3">
               <div className="h-px flex-1 bg-gray-200" />
-              <span className="text-xs text-gray-400">o continúa con</span>
+              <span className="text-xs text-gray-500">o continúa con</span>
               <div className="h-px flex-1 bg-gray-200" />
             </div>
 

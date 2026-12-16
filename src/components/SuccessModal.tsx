@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ZoneType, ZONE_CONFIG } from '@/core/types';
+import { buttonPrimary } from '@/components/ui/buttonStyles';
 
 interface SuccessModalProps {
   isOpen: boolean;
@@ -79,7 +80,7 @@ export default function SuccessModal({
         <div className="p-6 border-t border-gray-200">
           <button
             onClick={onClose}
-            className="w-full px-4 py-3 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700 transition-colors"
+            className={`${buttonPrimary} w-full`}
           >
             Salir
           </button>
