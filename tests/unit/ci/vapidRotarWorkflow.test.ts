@@ -30,8 +30,10 @@ describe('vapid-rotar.yml', () => {
     }
   });
 
-  it('pide la confirmación como entrada de texto', () => {
-    expect(config()).toMatch(/inputs:\s*\n\s+confirmacion:/);
+  it('pide la confirmación y el correo de contacto como entradas de texto', () => {
+    const source = config();
+    expect(source).toMatch(/inputs:\s*\n\s+confirmacion:/);
+    expect(source).toMatch(/\n\s+contacto:\s*\n/);
   });
 
   it('usa el ambiente production, permisos mínimos y una sola ejecución a la vez', () => {
@@ -50,14 +52,17 @@ describe('vapid-rotar.yml', () => {
     expect(source).not.toContain('ACTIONS_STEP_DEBUG');
   });
 
-  it('corre el script con los secretos y la variable por env', () => {
+  it('corre el script con los secretos de Supabase y las entradas por env', () => {
     const source = config();
     expect(source).toContain('bash scripts/vapid-rotar.sh');
-    expect(source).toMatch(/VERCEL_TOKEN:\s*\$\{\{\s*secrets\.VERCEL_TOKEN\s*\}\}/);
     expect(source).toMatch(/SUPABASE_ACCESS_TOKEN:\s*\$\{\{\s*secrets\.SUPABASE_ACCESS_TOKEN\s*\}\}/);
     expect(source).toMatch(/SUPABASE_PROJECT_ID:\s*\$\{\{\s*secrets\.SUPABASE_PROJECT_ID\s*\}\}/);
-    expect(source).toMatch(/VAPID_SUBJECT:\s*\$\{\{\s*vars\.VAPID_SUBJECT\s*\}\}/);
+    expect(source).toMatch(/VAPID_SUBJECT:\s*\$\{\{\s*inputs\.contacto \|\| vars\.VAPID_SUBJECT\s*\}\}/);
     expect(source).toMatch(/ROTAR_CONFIRMACION:\s*\$\{\{\s*inputs\.confirmacion\s*\}\}/);
+  });
+
+  it('ya no usa Vercel', () => {
+    expect(config()).not.toMatch(/VERCEL/);
   });
 
   it('no mete secretos ni entradas dentro de los comandos', () => {

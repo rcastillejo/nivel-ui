@@ -24,10 +24,11 @@ import { SupabasePushSubscriptionRepository } from '../services/SupabasePushSubs
 import { LocalPushSubscriptionRepository } from '../services/LocalPushSubscriptionRepository';
 import { BrowserPushDevice } from '../services/BrowserPushDevice';
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
-import { IBookingCommands, INoticeTrigger } from '../repositories';
+import { IBookingCommands, INoticeTrigger, IVapidKeySource } from '../repositories';
 import { EdgeFunctionBookingCommands } from '../services/EdgeFunctionBookingCommands';
 import { LocalBookingCommands } from '../services/LocalBookingCommands';
 import { EdgeFunctionNoticeTrigger, NoopNoticeTrigger } from '../services/EdgeFunctionNoticeTrigger';
+import { EdgeFunctionVapidKeySource, StaticVapidKeySource } from '../services/EdgeFunctionVapidKeySource';
 import { getSupabaseBrowserClient } from '@/lib/supabase';
 import { getVapidPublicKey } from '@/lib/env';
 import { useDataService, useIsLocalStorageFallback } from './DataProvider';
@@ -91,7 +92,12 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
       supabase && !isLocalStorageFallback
         ? new SupabasePushSubscriptionRepository(supabase)
         : new LocalPushSubscriptionRepository();
-    const notificationsVM = new NotificationsViewModel(pushSubscriptions, new BrowserPushDevice(), getVapidPublicKey());
+    // Con Supabase la clave pública se pide a la función notices: cambiarla no obliga a redesplegar
+    const vapidKeys: IVapidKeySource =
+      supabase && !isLocalStorageFallback
+        ? new EdgeFunctionVapidKeySource(supabase)
+        : new StaticVapidKeySource(getVapidPublicKey());
+    const notificationsVM = new NotificationsViewModel(pushSubscriptions, new BrowserPushDevice(), vapidKeys);
 
     const onboardingVM = new OnboardingViewModel(new OnboardingModel(), new LocalOnboardingStateStore());
 

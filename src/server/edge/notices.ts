@@ -2,7 +2,7 @@
  * Punto de entrada de la Edge Function `notices` (avisos hito 3, runtime Deno de Supabase).
  * La app la llama después de que el entrenador cancela una cita o congela un plan, para enviar
  * los avisos pendientes sin esperar a la siguiente reserva. Responde 202 enseguida y envía
- * después de responder. Se empaqueta con esbuild (npm run build:functions).
+ * después de responder. Con GET entrega la clave pública VAPID a la app. Se empaqueta con esbuild (npm run build:functions).
  */
 import { dispatchAllNotices } from '../notifications/dispatchNotices';
 import { runAfterResponse, vapidKeysFromEnv, type BackgroundRuntime } from '../notifications/edgeDispatch';
@@ -43,7 +43,7 @@ Deno.serve(async (request) => {
 
   const response = await handleNoticesRequest(
     { method: request.method, authorization: request.headers.get('Authorization') },
-    { authenticate, dispatch },
+    { authenticate, dispatch, publicKey: vapidKeys?.publicKey ?? null },
   );
   return json(response.status, response.body);
 });

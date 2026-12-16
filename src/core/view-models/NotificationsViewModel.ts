@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from 'mobx';
-import { IPushDevice, IPushSubscriptionRepository } from '../repositories';
+import { IPushDevice, IPushSubscriptionRepository, IVapidKeySource } from '../repositories';
 import { PushStatus } from '../types';
 
 const ENABLE_ERROR = 'No se pudieron activar los avisos. Inténtalo de nuevo.';
@@ -14,17 +14,24 @@ export class NotificationsViewModel {
   status: PushStatus = 'hidden';
   isBusy = false;
   error: string | null = null;
+  /** Clave pública VAPID; se pide al servidor la primera vez y se guarda cuando llega. */
+  private vapidPublicKey: string | null = null;
 
   constructor(
     private readonly repo: IPushSubscriptionRepository,
     private readonly device: IPushDevice,
-    private readonly vapidPublicKey: string | null,
+    private readonly keySource: IVapidKeySource,
   ) {
-    makeAutoObservable(this);
+    makeAutoObservable<NotificationsViewModel, 'keySource' | 'repo' | 'device'>(this, {
+      keySource: false,
+      repo: false,
+      device: false,
+    });
   }
 
   /** Estado inicial del celular. Si ya tenía avisos, lo vuelve a guardar a nombre de quien entró. */
   async load(): Promise<void> {
+    await this.ensureKey();
     const status = this.baseStatus();
     if (status !== 'off') {
       this.setStatus(status);
@@ -45,10 +52,15 @@ export class NotificationsViewModel {
   }
 
   async enable(): Promise<void> {
-    if (this.isBusy || !this.vapidPublicKey) return;
+    if (this.isBusy) return;
     this.isBusy = true;
     this.error = null;
     try {
+      const key = await this.ensureKey();
+      if (!key) {
+        this.setStatus('hidden');
+        return;
+      }
       const permission =
         this.device.permission() === 'granted' ? 'granted' : await this.device.requestPermission();
       if (permission === 'denied') {
@@ -59,8 +71,8 @@ export class NotificationsViewModel {
         this.fail('off', PERMISSION_PENDING);
         return;
       }
-      await this.forgetStaleSubscription(this.vapidPublicKey);
-      const subscription = await this.device.subscribe(this.vapidPublicKey);
+      await this.forgetStaleSubscription(key);
+      const subscription = await this.device.subscribe(key);
       try {
         await this.repo.save(subscription);
       } catch (err) {
@@ -97,7 +109,7 @@ export class NotificationsViewModel {
 
   /** Al cerrar sesión: este celular deja de recibir los avisos de esa cuenta. Nunca falla. */
   async forgetDevice(): Promise<void> {
-    if (this.vapidPublicKey && this.device.isSupported()) {
+    if (this.device.isSupported()) {
       try {
         const current = await this.device.currentSubscription();
         if (current) await this.repo.remove(current.endpoint).catch(() => undefined);
@@ -118,6 +130,16 @@ export class NotificationsViewModel {
     } catch {
       // subscribe la reemplaza igual; si el borrado falla, la fila vieja deja de recibir avisos
     }
+  }
+
+  /** Pide la clave si todavía no llegó; si no llega, se vuelve a pedir la próxima vez. */
+  private async ensureKey(): Promise<string | null> {
+    if (this.vapidPublicKey) return this.vapidPublicKey;
+    const key = await this.keySource.getPublicKey().catch(() => null);
+    runInAction(() => {
+      this.vapidPublicKey = key;
+    });
+    return key;
   }
 
   private baseStatus(): PushStatus {

@@ -15,41 +15,33 @@ cita.
   `push_subscriptions` (solo con las funciones `save_push_subscription` y
   `delete_push_subscription`; nadie lee la tabla desde la app).
 - Al apagar o al cerrar sesión, se borra la fila de ese celular.
-- Sin la variable `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, el botón no aparece.
+- La clave pública la pide la app a la función `notices` de Supabase (con la
+  sesión de quien entró). Si a Supabase le falta alguna de las tres claves, la
+  función responde sin clave y el botón no aparece. En modo local (sin
+  Supabase), la clave sale de `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
 
-## Pasos de Ricardo (una vez)
+## Paso de Ricardo (una vez)
 
-El Action **Rotar claves de avisos (VAPID)** genera las claves y las reparte:
-la pública en Vercel (solo Production) y en Supabase, la privada solo en
-Supabase, y redespliega producción. La privada nunca aparece en el log.
+El Action **Rotar claves de avisos (VAPID)** genera las claves y las guarda en
+Supabase. No usa Vercel ni redespliega: la app pide la clave pública a Supabase.
+La privada nunca aparece en el log.
 
-1. En Vercel, Account Settings > Tokens, crea un token con acceso al equipo del
-   proyecto nivel-ui.
-2. En GitHub, repositorio nivel-ui, Settings > Secrets and variables > Actions:
-   - Secreto `VERCEL_TOKEN` con ese token.
-   - Variable `VAPID_SUBJECT` con `mailto:` y el correo de contacto de los
-     avisos (por ejemplo `mailto:contacto@tu-dominio`), o una dirección
-     `https://`.
-   - `SUPABASE_ACCESS_TOKEN` y `SUPABASE_PROJECT_ID` ya existen: son los de los
-     despliegues de Supabase.
-3. En Actions > **Rotar claves de avisos (VAPID)** > Run workflow, deja
-   `confirmacion` vacío y ejecútalo. Si el ambiente `production` pide
-   revisión, apruébala.
-4. Espera el mensaje "Producción redesplegada y lista". Desde ahí el botón
-   **Activar avisos** aparece en la app.
+1. En GitHub, repositorio nivel-ui, Actions > **Rotar claves de avisos (VAPID)** >
+   Run workflow.
+2. En `contacto`, escribe el correo de contacto de los avisos (por ejemplo el del
+   gimnasio). Deja `confirmacion` vacío.
+3. Ejecútalo. Si el ambiente `production` pide revisión, apruébala.
+4. Espera el mensaje "Listo". En unos minutos el botón **Activar avisos** aparece
+   en la app; si no, ciérrala y ábrela de nuevo.
 
-Si el Action falla, el mensaje dice en qué paso y con qué código HTTP. Se niega
-a seguir si:
+Usa los secretos `SUPABASE_ACCESS_TOKEN` y `SUPABASE_PROJECT_ID`, que ya tienen
+los despliegues de Supabase. Si el Action falla, el mensaje dice en qué paso y
+con qué código HTTP. Se niega a seguir si ya hay claves y `confirmacion` no dice
+`ROTAR` (ver "Si cambias las claves"), o si el contacto no es un correo o una
+dirección `https://`.
 
-- Ya hay claves y `confirmacion` no dice `ROTAR` (ver "Si cambias las claves").
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` de Vercel la administra una integración o se
-  comparte entre Production y otros ambientes: sepárala en el panel y ejecuta
-  de nuevo.
-
-Si Supabase rechaza los secretos después de que Vercel ya guardó la pública,
-ejecuta de nuevo con `ROTAR`. Si el redespliegue falla (por ejemplo, por el
-límite diario de despliegues del plan Hobby), las claves ya quedaron guardadas:
-redespliega producción desde el panel de Vercel cuando se pueda.
+Si existe `NEXT_PUBLIC_VAPID_PUBLIC_KEY` en Vercel, la app ya no la usa con
+Supabase; se puede borrar desde el panel cuando quieras.
 
 ## Alternativa: a mano
 
@@ -64,18 +56,11 @@ Si prefieres no usar el Action:
    Muestra una clave pública y una privada. La privada es un secreto: no la
    pegues en chats, issues ni en el repositorio.
 
-2. En Vercel, proyecto nivel-ui, Settings > Environment Variables, crea
-   `NEXT_PUBLIC_VAPID_PUBLIC_KEY` con la clave **pública**, para Production
-   (y Preview si quieres probar en previews).
-
-3. Guarda la clave **privada** en tu gestor de contraseñas. Va solo como
-   secreto de la función de Supabase (paso 5), nunca con el prefijo
+2. Guarda la clave **privada** en tu gestor de contraseñas. Va solo como
+   secreto de la función de Supabase (paso 3), nunca con el prefijo
    `NEXT_PUBLIC_` ni en Vercel.
 
-4. Vuelve a desplegar producción (Deployments > Redeploy) para que la clave
-   pública entre al build.
-
-5. Guarda los tres secretos de las funciones `bookings` y `notices` en Supabase
+3. Guarda los tres secretos de las funciones `bookings` y `notices` en Supabase
    (proyecto de producción; los secretos valen para todas las funciones). En tu computadora, con la CLI de Supabase enlazada al proyecto:
 
    ```bash
@@ -85,8 +70,8 @@ Si prefieres no usar el Action:
 
    O en el panel: Edge Functions > Secrets. `VAPID_SUBJECT` debe empezar con
    `mailto:` o `https://`. Si falta cualquiera de los tres, la función no envía
-   avisos y las reservas siguen igual. Los secretos rigen en la siguiente
-   llamada; no hace falta volver a desplegar la función.
+   avisos, no entrega la clave y las reservas siguen igual. No hace falta
+   desplegar la función ni la app.
 
 ## Qué avisa el hito 2
 
