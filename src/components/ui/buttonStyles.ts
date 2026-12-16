@@ -16,6 +16,9 @@ export const buttonSecondary = `${base} border border-gray-300 bg-white text-gra
 
 export const buttonDanger = `${base} bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500`;
 
+/** Peligro sin relleno: abre una confirmación antes de borrar o cancelar (Cancelar una cita). */
+export const buttonDangerOutline = `${base} border border-red-300 bg-white text-red-700 hover:bg-red-50 focus-visible:ring-red-500`;
+
 /** Botón de texto (Reprogramar, Volver): área de toque de 36px sin mover el diseño. */
 export const textAction =
   'inline-flex items-center -my-2 py-2 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500';

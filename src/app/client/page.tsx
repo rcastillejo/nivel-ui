@@ -28,7 +28,7 @@ export default function ClientPage() {
               <Link
                 href="/client/citas"
                 data-testid="link-my-appointments"
-                className="text-sm font-medium text-blue-600 hover:text-blue-800"
+                className={buttonSecondary}
               >
                 Mis citas
               </Link>

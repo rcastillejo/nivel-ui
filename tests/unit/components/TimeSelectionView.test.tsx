@@ -172,7 +172,7 @@ describe('TimeSelectionView', () => {
     it('uses the booking wording by default', () => {
       renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00' });
 
-      expect(screen.getByTestId('time-selection-confirm')).toHaveTextContent('Confirmar Reserva');
+      expect(screen.getByTestId('time-selection-confirm')).toHaveTextContent('Confirmar reserva');
       expect(screen.getByText('¡Perfecto! Solo falta confirmar tu reserva')).toBeInTheDocument();
     });
 
