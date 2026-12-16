@@ -196,6 +196,12 @@ export interface IPushSubscriptionRepository {
 export type PushPermission = 'default' | 'granted' | 'denied';
 
 /** El celular: permiso de notificaciones y suscripción push del navegador. */
+/** De dónde sale la clave pública VAPID con la que el celular se suscribe a los avisos. */
+export interface IVapidKeySource {
+  /** La clave, o null si no hay (servidor sin claves o sin conexión). Nunca lanza. */
+  getPublicKey(): Promise<string | null>;
+}
+
 export interface IPushDevice {
   isSupported(): boolean;
   /** iPhone o iPad con la app abierta en Safari: debe agregarse a la pantalla de inicio. */

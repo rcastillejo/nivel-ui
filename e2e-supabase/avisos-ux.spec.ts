@@ -7,8 +7,9 @@ import { signIn } from './support/auth';
 /**
  * Revisión de interfaz del botón de avisos (PRD avisos-reservas): cada estado del
  * botón en teléfono y computadora, dentro del encabezado de cliente y entrenador.
- * Requiere que la app se compile con NEXT_PUBLIC_VAPID_PUBLIC_KEY (e2e.yml usa una
- * clave pública de prueba sin clave privada); sin ella el botón no se muestra.
+ * La app pide la clave pública a la función `notices` (claves hito 3). El Supabase local no
+ * tiene claves VAPID, así que la respuesta se simula con una clave pública de prueba sin
+ * clave privada; sin clave el botón no se muestra.
  * El celular se simula en el navegador: nunca se pide una suscripción real.
  */
 
@@ -23,6 +24,15 @@ const OUT_DIR = join('ux-capturas', 'avisos');
 
 type DeviceState = 'off' | 'on' | 'error' | 'needs-install' | 'blocked' | 'unsupported';
 
+/** Clave pública VAPID solo de prueba: no existe su clave privada. */
+const TEST_VAPID_PUBLIC_KEY =
+  'BLoDZgY95PM5TqSpaJ4ZygVachK6E3y41vtTqFfwIYffjz7tWCHuPYdYFVffcvZq_4wqGZZ0YXL9c5adVgsXGTY';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+
 const FAKE_SUBSCRIPTION = {
   endpoint: 'https://push.example.test/nivel-e2e',
   keys: { p256dh: 'BPrueba', auth: 'prueba' },
@@ -36,6 +46,13 @@ async function deviceContext(browser: Browser, viewport: { width: number; height
     ...(iphone ? { userAgent: devices['iPhone 13'].userAgent, hasTouch: true } : {}),
   });
   if (state === 'on' || state === 'error') await context.grantPermissions(['notifications']);
+  // La función responde la clave de prueba; el resto de llamadas a notices sigue a Supabase local
+  await context.route('**/functions/v1/notices', async (route) => {
+    const method = route.request().method();
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (method !== 'GET') return route.continue();
+    return route.fulfill({ status: 200, headers: CORS, json: { publicKey: TEST_VAPID_PUBLIC_KEY } });
+  });
   await context.addInitScript(
     ({ state: s, fake }) => {
       const w = window as unknown as Record<string, unknown>;

@@ -8,34 +8,18 @@ const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'scripts/vapid-rotar.sh');
 const REF = 'bmnlxwgftqrbifycrrsz';
 const SUPABASE_TOKEN = 'sbp_token_de_prueba';
-const VERCEL_TOKEN = 'vercel-token-de-prueba';
 const SUBJECT = 'mailto:avisos@nivel.gym';
 
 const SUPABASE_SECRETS = `^GET https://api\\.supabase\\.com/v1/projects/${REF}/secrets$`;
 const SUPABASE_SET = `^POST https://api\\.supabase\\.com/v1/projects/${REF}/secrets$`;
-const VERCEL_ENVS = '^GET https://api\\.vercel\\.com/v10/projects/nivel-ui/env\\?';
-const VERCEL_SET = '^POST https://api\\.vercel\\.com/v10/projects/nivel-ui/env\\?upsert=true';
-const VERCEL_PROJECT = '^GET https://api\\.vercel\\.com/v9/projects/nivel-ui\\?';
-const VERCEL_LAST = '^GET https://api\\.vercel\\.com/v6/deployments\\?';
-const VERCEL_REDEPLOY = '^POST https://api\\.vercel\\.com/v13/deployments\\?';
-const VERCEL_STATUS = '^GET https://api\\.vercel\\.com/v13/deployments/dpl_nuevo\\?';
 
 interface Options {
   secrets?: string[];
-  vercelEnvs?: unknown[];
-  vercelSetStatus?: number;
   supabaseSetStatus?: number;
-  finalState?: string;
 }
 
 function rules(options: Options = {}): FakeRule[] {
-  const {
-    secrets = ['SUPABASE_URL', 'SUPABASE_ANON_KEY'],
-    vercelEnvs = [],
-    vercelSetStatus = 201,
-    supabaseSetStatus = 201,
-    finalState = 'READY',
-  } = options;
+  const { secrets = ['SUPABASE_URL', 'SUPABASE_ANON_KEY'], supabaseSetStatus = 201 } = options;
   return [
     {
       cmd: 'curl',
@@ -44,27 +28,13 @@ function rules(options: Options = {}): FakeRule[] {
       body: secrets.map((name) => ({ name, value: 'resumen-no-secreto' })),
     },
     { cmd: 'curl', match: SUPABASE_SET, status: supabaseSetStatus, body: {} },
-    { cmd: 'curl', match: VERCEL_ENVS, status: 200, body: { envs: vercelEnvs } },
-    { cmd: 'curl', match: VERCEL_SET, status: vercelSetStatus, body: {} },
-    { cmd: 'curl', match: VERCEL_PROJECT, status: 200, body: { id: 'prj_nivel', name: 'nivel-ui' } },
-    {
-      cmd: 'curl',
-      match: VERCEL_LAST,
-      status: 200,
-      body: { deployments: [{ uid: 'dpl_actual', target: 'production', readyState: 'READY' }] },
-    },
-    { cmd: 'curl', match: VERCEL_REDEPLOY, status: 200, body: { id: 'dpl_nuevo', readyState: 'QUEUED' } },
-    { cmd: 'curl', match: VERCEL_STATUS, status: 200, body: { id: 'dpl_nuevo', readyState: finalState } },
   ];
 }
 
 const env: Record<string, string> = {
   SUPABASE_ACCESS_TOKEN: SUPABASE_TOKEN,
   SUPABASE_PROJECT_ID: REF,
-  VERCEL_TOKEN,
   VAPID_SUBJECT: SUBJECT,
-  VAPID_ESPERA_SEGUNDOS: '0',
-  VAPID_INTENTOS: '3',
 };
 
 function run(options: Options = {}, extra: Record<string, string> = {}) {
@@ -82,20 +52,13 @@ function supabaseBody(calls: FakeCall[]): Record<string, string> {
   return Object.fromEntries(list.map((item) => [item.name, item.value]));
 }
 
-function vercelBody(calls: FakeCall[]): { key: string; value: string; target: string[]; type: string } {
-  const set = call(calls, VERCEL_SET);
-  if (!set) throw new Error('no se guardó la variable de Vercel');
-  return JSON.parse(set.stdin);
-}
-
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 describe('vapid-rotar.sh: generación del par', () => {
-  it('genera un par P-256 válido en base64url y reparte la misma pública', () => {
+  it('genera un par P-256 válido en base64url y lo guarda en Supabase', () => {
     const result = run();
     expect(result.status).toBe(0);
     const secrets = supabaseBody(result.calls);
-    const vercel = vercelBody(result.calls);
 
     expect(secrets.VAPID_PUBLIC_KEY).toMatch(BASE64URL);
     expect(secrets.VAPID_PRIVATE_KEY).toMatch(BASE64URL);
@@ -108,8 +71,6 @@ describe('vapid-rotar.sh: generación del par', () => {
     const ecdh = createECDH('prime256v1');
     ecdh.setPrivateKey(priv);
     expect(ecdh.getPublicKey().equals(pub)).toBe(true);
-
-    expect(vercel.value).toBe(secrets.VAPID_PUBLIC_KEY);
     expect(secrets.VAPID_SUBJECT).toBe(SUBJECT);
   });
 
@@ -134,138 +95,96 @@ describe('vapid-rotar.sh: generación del par', () => {
     expect(lines).toEqual([`::add-mask::${priv}`]);
   });
 
-  it('los tokens nunca van como argumentos de curl', () => {
+  it('el token nunca va como argumento de curl', () => {
     const result = run();
     for (const c of result.calls) {
       expect(c.args.join(' ')).not.toContain(SUPABASE_TOKEN);
-      expect(c.args.join(' ')).not.toContain(VERCEL_TOKEN);
     }
+  });
+});
+
+describe('vapid-rotar.sh: solo Supabase', () => {
+  it('no necesita token de Vercel ni llama a Vercel', () => {
+    const result = run();
+    expect(result.status).toBe(0);
+    for (const c of result.calls) {
+      expect(c.subject).not.toContain('vercel.com');
+    }
+  });
+
+  it('la única escritura es guardar los tres secretos en Supabase', () => {
+    const result = run();
+    expect(writes(result.calls).map((c) => c.subject)).toEqual([
+      `POST https://api.supabase.com/v1/projects/${REF}/secrets`,
+    ]);
+    expect(Object.keys(supabaseBody(result.calls)).sort()).toEqual([
+      'VAPID_PRIVATE_KEY',
+      'VAPID_PUBLIC_KEY',
+      'VAPID_SUBJECT',
+    ]);
+  });
+
+  it('dice que no hace falta redesplegar y qué hacer en el celular', () => {
+    const result = run();
+    expect(result.output).toMatch(/Activar avisos/);
+    expect(result.output).not.toMatch(/redespleg/i);
+  });
+});
+
+describe('vapid-rotar.sh: contacto', () => {
+  it('agrega mailto: a un correo escrito solo', () => {
+    const result = run({}, { VAPID_SUBJECT: 'ricardo@nivel.gym' });
+    expect(result.status).toBe(0);
+    expect(supabaseBody(result.calls).VAPID_SUBJECT).toBe('mailto:ricardo@nivel.gym');
+  });
+
+  it('quita espacios al inicio y al final', () => {
+    const result = run({}, { VAPID_SUBJECT: '  ricardo@nivel.gym ' });
+    expect(result.status).toBe(0);
+    expect(supabaseBody(result.calls).VAPID_SUBJECT).toBe('mailto:ricardo@nivel.gym');
+  });
+
+  it('acepta un remitente https', () => {
+    const result = run({}, { VAPID_SUBJECT: 'https://nivel-ui.vercel.app' });
+    expect(result.status).toBe(0);
+    expect(supabaseBody(result.calls).VAPID_SUBJECT).toBe('https://nivel-ui.vercel.app');
   });
 });
 
 describe('vapid-rotar.sh: guardas', () => {
   it.each([
-    ['falta el token de Vercel', { VERCEL_TOKEN: '' }],
     ['falta el token de Supabase', { SUPABASE_ACCESS_TOKEN: '' }],
     ['el ref no tiene forma de ref', { SUPABASE_PROJECT_ID: 'otro/../proyecto' }],
-    ['el remitente no es mailto ni https', { VAPID_SUBJECT: 'avisos@nivel.gym' }],
-    ['el remitente trae espacios', { VAPID_SUBJECT: 'mailto:a b@nivel.gym' }],
-    ['falta el remitente', { VAPID_SUBJECT: '' }],
+    ['el contacto no es correo ni https', { VAPID_SUBJECT: 'avisos' }],
+    ['el contacto trae espacios dentro', { VAPID_SUBJECT: 'mailto:a b@nivel.gym' }],
+    ['el contacto es http sin s', { VAPID_SUBJECT: 'http://nivel.gym' }],
+    ['falta el contacto', { VAPID_SUBJECT: '' }],
   ])('se detiene sin llamar a nada si %s', (_caso, extra) => {
     const result = run({}, extra);
     expect(result.status).toBe(1);
     expect(result.calls).toEqual([]);
   });
 
-  it('acepta un remitente https', () => {
-    const result = run({}, { VAPID_SUBJECT: 'https://nivel-ui.vercel.app' });
-    expect(result.status).toBe(0);
-  });
-
-  it('se niega a cambiar claves que ya existen en Supabase sin la confirmación', () => {
+  it('se niega a cambiar claves que ya existen sin la confirmación', () => {
     const result = run({ secrets: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] });
     expect(result.status).toBe(1);
     expect(writes(result.calls)).toEqual([]);
     expect(result.output).toContain('ROTAR');
   });
 
-  it('se niega si la pública ya está en Vercel sin la confirmación', () => {
-    const result = run({
-      vercelEnvs: [{ key: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', target: ['production'], value: 'valor-actual' }],
-    });
-    expect(result.status).toBe(1);
-    expect(writes(result.calls)).toEqual([]);
-    expect(result.output).not.toContain('valor-actual');
-  });
-
   it('cambia las claves existentes con ROTAR_CONFIRMACION=ROTAR', () => {
     const result = run(
-      {
-        secrets: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'],
-        vercelEnvs: [{ key: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', target: ['production'] }],
-      },
+      { secrets: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] },
       { ROTAR_CONFIRMACION: 'ROTAR' },
     );
     expect(result.status).toBe(0);
     expect(call(result.calls, SUPABASE_SET)).toBeDefined();
   });
 
-  it('se niega si la variable de Vercel la administra una integración', () => {
-    const result = run(
-      {
-        vercelEnvs: [{ key: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', target: ['production'], configurationId: 'icfg_x' }],
-      },
-      { ROTAR_CONFIRMACION: 'ROTAR' },
-    );
-    expect(result.status).toBe(1);
-    expect(writes(result.calls)).toEqual([]);
-    expect(result.output).toMatch(/integraci/);
-  });
-
-  it('se niega si la variable de Vercel se comparte con previews', () => {
-    const result = run(
-      { vercelEnvs: [{ key: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY', target: ['production', 'preview'] }] },
-      { ROTAR_CONFIRMACION: 'ROTAR' },
-    );
-    expect(result.status).toBe(1);
-    expect(writes(result.calls)).toEqual([]);
-  });
-});
-
-describe('vapid-rotar.sh: orden y errores', () => {
-  it('guarda en Vercel, luego en Supabase y redespliega al final', () => {
-    const result = run();
-    expect(result.status).toBe(0);
-    const order = writes(result.calls).map((c) => c.subject);
-    const vercel = order.findIndex((s) => new RegExp(VERCEL_SET).test(s));
-    const supabase = order.findIndex((s) => new RegExp(SUPABASE_SET).test(s));
-    const redeploy = order.findIndex((s) => new RegExp(VERCEL_REDEPLOY).test(s));
-    expect(vercel).toBe(0);
-    expect(supabase).toBe(1);
-    expect(redeploy).toBe(2);
-  });
-
-  it('carga la pública solo para Production de Vercel, en el equipo del proyecto', () => {
-    const result = run();
-    const body = vercelBody(result.calls);
-    expect(body.key).toBe('NEXT_PUBLIC_VAPID_PUBLIC_KEY');
-    expect(body.target).toEqual(['production']);
-    expect(call(result.calls, VERCEL_SET)?.subject).toContain('slug=ricardocastillejo-2326s-projects');
-  });
-
-  it('redespliega el último despliegue de producción y espera a que esté listo', () => {
-    const result = run();
-    const redeploy = call(result.calls, VERCEL_REDEPLOY);
-    expect(redeploy).toBeDefined();
-    expect(JSON.parse(redeploy!.stdin)).toMatchObject({
-      name: 'nivel-ui',
-      deploymentId: 'dpl_actual',
-      target: 'production',
-    });
-    expect(call(result.calls, VERCEL_STATUS)).toBeDefined();
-    expect(result.output).toMatch(/redesplegada y lista/);
-  });
-
-  it('falla si el despliegue nuevo termina con error', () => {
-    const result = run({ finalState: 'ERROR' });
-    expect(result.status).toBe(1);
-    expect(result.output).toContain('ERROR');
-  });
-
-  it('si Vercel rechaza la escritura, no toca Supabase ni redespliega', () => {
-    const result = run({ vercelSetStatus: 403 });
-    expect(result.status).toBe(1);
-    expect(call(result.calls, SUPABASE_SET)).toBeUndefined();
-    expect(call(result.calls, VERCEL_REDEPLOY)).toBeUndefined();
-    expect(result.output).toContain('403');
-  });
-
-  it('si Supabase rechaza los secretos, no redespliega ni imprime la privada', () => {
+  it('si Supabase rechaza los secretos, falla sin imprimir la privada', () => {
     const result = run({ supabaseSetStatus: 500 });
     expect(result.status).toBe(1);
-    expect(call(result.calls, VERCEL_REDEPLOY)).toBeUndefined();
     expect(result.output).toContain('500');
-    expect(result.output).toContain('ROTAR');
     const set = call(result.calls, SUPABASE_SET);
     const priv = (JSON.parse(set!.stdin) as { name: string; value: string }[]).find(
       (s) => s.name === 'VAPID_PRIVATE_KEY',
