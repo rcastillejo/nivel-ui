@@ -68,8 +68,8 @@ export class RescheduleViewModel {
   }
 
   async start(booking: Booking): Promise<void> {
-    this.resetSelection();
     this.target = booking;
+    this.resetSelection();
 
     if (!this.businessHours) {
       try {
@@ -171,7 +171,7 @@ export class RescheduleViewModel {
   clearSlot(): void {
     this.selectedTrainer = null;
     this.selectedTime = null;
-    this.selectedZone = null;
+    this.selectedZone = this.target?.zone ?? null;
   }
 
   async confirm(): Promise<boolean> {
@@ -219,7 +219,8 @@ export class RescheduleViewModel {
     this.selectedDate = null;
     this.selectedTrainer = null;
     this.selectedTime = null;
-    this.selectedZone = null;
+    // La ubicación actual de la cita viene elegida: se cambia solo si se quiere otra
+    this.selectedZone = this.target?.zone ?? null;
     this.availableSlotsByTrainer = {};
     this.bookings = [];
     this.error = null;

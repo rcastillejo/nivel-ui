@@ -81,7 +81,15 @@ describe('RescheduleViewModel', () => {
       expect(vm.trainers.map((t) => t.id)).toEqual(['trainer1', 'trainer2']);
       expect(vm.selectedDate).toBeNull();
       expect(vm.selectedTime).toBeNull();
-      expect(vm.selectedZone).toBeNull();
+    });
+
+    it('preselects the zone the booking is in now', async () => {
+      await vm.start(original);
+      expect(vm.selectedZone).toBe('gym');
+
+      vm.close();
+      await vm.start({ ...original, zone: 'gabinete' });
+      expect(vm.selectedZone).toBe('gabinete');
     });
 
     it('does not reload the trainers when they are already loaded', async () => {
@@ -141,7 +149,8 @@ describe('RescheduleViewModel', () => {
 
       expect(vm.selectedTime).toBeNull();
       expect(vm.selectedTrainer).toBeNull();
-      expect(vm.selectedZone).toBeNull();
+      // Vuelve a la zona actual de la cita, no a ninguna
+      expect(vm.selectedZone).toBe('gym');
     });
 
     it('is loading while the slots are requested', async () => {
@@ -223,14 +232,23 @@ describe('RescheduleViewModel', () => {
 
       expect(vm.selectedTrainer).toBeNull();
       expect(vm.selectedTime).toBeNull();
-      expect(vm.selectedZone).toBeNull();
+      expect(vm.selectedZone).toBe('gym');
       expect(vm.selectedDate).toEqual(newDate);
       expect(vm.availableSlotsByTrainer.trainer2).toEqual(['11:00']);
     });
   });
 
   describe('canConfirm', () => {
-    it('is false until a date, a slot and a zone are chosen', async () => {
+    it('with the current zone preselected, choosing another date and slot is enough', async () => {
+      await vm.start(original);
+      await vm.setDate(newDate);
+      vm.selectSlot('trainer2', '11:00');
+
+      expect(vm.selectedZone).toBe('gym');
+      expect(vm.canConfirm).toBe(true);
+    });
+
+    it('is false until a date and a slot are chosen (the zone starts as the current one)', async () => {
       await vm.start(original);
       expect(vm.canConfirm).toBe(false);
 
@@ -238,9 +256,15 @@ describe('RescheduleViewModel', () => {
       expect(vm.canConfirm).toBe(false);
 
       vm.selectSlot('trainer2', '11:00');
-      expect(vm.canConfirm).toBe(false);
+      expect(vm.canConfirm).toBe(true);
+    });
 
+    it('changing the zone keeps it confirmable', async () => {
+      await vm.start(original);
+      await vm.setDate(newDate);
+      vm.selectSlot('trainer2', '11:00');
       vm.setZone('gabinete');
+
       expect(vm.canConfirm).toBe(true);
     });
 
