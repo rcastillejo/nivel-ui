@@ -79,9 +79,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
           }
         />
 
-        <div className="mb-6">
-          <TrainerOnboarding onNavigate={navigateFromGuide} />
-        </div>
+        <TrainerOnboarding onNavigate={navigateFromGuide} />
 
         {/* Navigation tabs */}
         <div className="bg-white rounded-xl shadow-lg mb-6">

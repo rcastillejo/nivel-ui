@@ -84,7 +84,7 @@ const mockDataService: IDataService = {
   bookings: mockBookingRepository,
   programs: mockProgramRepository,
   businessHours: mockBusinessHoursRepository,
-  settings: { getRequirePlan: vi.fn(), setRequirePlan: vi.fn() },
+  settings: { getRequirePlan: vi.fn(), setRequirePlan: vi.fn(), getOnboardingGuideEnabled: vi.fn(), setOnboardingGuideEnabled: vi.fn() },
   initialize: vi.fn(),
   clear: vi.fn()
 }

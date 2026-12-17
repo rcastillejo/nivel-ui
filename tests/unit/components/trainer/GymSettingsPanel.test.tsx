@@ -18,6 +18,9 @@ type VMState = Partial<{
   isSaving: boolean;
   saveError: string | null;
   savedMessage: string | null;
+  onboardingGuideEnabled: boolean | null;
+  isSavingGuide: boolean;
+  guideSaveError: string | null;
 }>;
 
 function setup(state: VMState) {
@@ -29,6 +32,11 @@ function setup(state: VMState) {
     isSaving: false,
     saveError: null,
     savedMessage: null,
+    onboardingGuideEnabled: false,
+    isSavingGuide: false,
+    guideSaveError: null,
+    loadOnboardingGuide: vi.fn().mockResolvedValue(undefined),
+    setOnboardingGuide: vi.fn().mockResolvedValue(undefined),
     load: vi.fn().mockResolvedValue(undefined),
     askToChange: vi.fn(),
     cancel: vi.fn(),
@@ -119,10 +127,58 @@ describe('GymSettingsPanel', () => {
   });
 
   it('si no pudo leer el ajuste no muestra el interruptor', () => {
-    setup({ requirePlan: null, error: 'No se pudo leer los ajustes del gimnasio: timeout' });
+    setup({ requirePlan: null, onboardingGuideEnabled: null, error: 'No se pudo leer los ajustes del gimnasio: timeout' });
     render(<GymSettingsPanel />);
 
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo leer los ajustes del gimnasio: timeout');
+  });
+
+  describe('guía de primeros pasos', () => {
+    it('carga el ajuste de la guía al abrirse', () => {
+      const vm = setup({});
+      render(<GymSettingsPanel />);
+      expect(vm.loadOnboardingGuide).toHaveBeenCalledTimes(1);
+    });
+
+    it('la guía se muestra apagada por defecto', () => {
+      setup({ onboardingGuideEnabled: false });
+      render(<GymSettingsPanel />);
+
+      const toggle = screen.getByRole('switch', { name: 'Guía de primeros pasos' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('el administrador la enciende con un toque', () => {
+      const vm = setup({ onboardingGuideEnabled: false });
+      render(<GymSettingsPanel />);
+
+      fireEvent.click(screen.getByTestId('switch-onboarding-guide'));
+
+      expect(vm.setOnboardingGuide).toHaveBeenCalledWith(true);
+    });
+
+    it('si está encendida, el toque la apaga', () => {
+      const vm = setup({ onboardingGuideEnabled: true });
+      render(<GymSettingsPanel />);
+
+      fireEvent.click(screen.getByTestId('switch-onboarding-guide'));
+
+      expect(vm.setOnboardingGuide).toHaveBeenCalledWith(false);
+    });
+
+    it('sin poder leer el ajuste no ofrece el interruptor', () => {
+      setup({ onboardingGuideEnabled: null });
+      render(<GymSettingsPanel />);
+
+      expect(screen.queryByTestId('switch-onboarding-guide')).not.toBeInTheDocument();
+    });
+
+    it('muestra el error si no pudo guardar', () => {
+      setup({ guideSaveError: 'Solo un administrador del gimnasio puede cambiar este ajuste' });
+      render(<GymSettingsPanel />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Solo un administrador');
+    });
   });
 });

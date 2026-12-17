@@ -86,6 +86,14 @@ export async function deleteTestAccount(account: Pick<TestAccount, 'userId'> | u
   }
 }
 
+/** Enciende o apaga la guía de primeros pasos del gimnasio (nace apagada; la cambia el administrador). */
+export async function setOnboardingGuideEnabled(enabled: boolean): Promise<void> {
+  const { error } = await adminSupabase().from('gym_settings').update({ onboarding_guide_enabled: enabled }).eq('id', true);
+  if (error) {
+    throw new Error(`No se pudo cambiar la guía de primeros pasos: ${error.message}`);
+  }
+}
+
 /** Hace administrador del gimnasio a la cuenta temporal (puede editar el horario de atención). */
 export async function grantGymAdmin(account: Pick<TestAccount, 'userId'>): Promise<void> {
   const { error } = await adminSupabase().from('gym_admins').insert({ user_id: account.userId });

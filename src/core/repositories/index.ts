@@ -155,6 +155,10 @@ export interface IGymSettingsRepository {
   getRequirePlan(): Promise<boolean>;
   /** Lo enciende o apaga; lanza GymSettingsSaveError si no es administrador. */
   setRequirePlan(enabled: boolean): Promise<void>;
+  /** Si la guía de primeros pasos se muestra a clientes y entrenadores (apagada por defecto). */
+  getOnboardingGuideEnabled(): Promise<boolean>;
+  /** La enciende o apaga; lanza GymSettingsSaveError si no es administrador. */
+  setOnboardingGuideEnabled(enabled: boolean): Promise<void>;
 }
 
 export interface IDataService {

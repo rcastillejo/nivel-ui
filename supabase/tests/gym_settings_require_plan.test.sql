@@ -173,3 +173,55 @@ BEGIN
   RAISE NOTICE 'ok: el administrador cambia el ajuste';
 END $$;
 ROLLBACK;
+
+-- ------------------------------------------------------------
+-- Guía de primeros pasos (20270101000000_gym_settings_onboarding_guide.sql):
+-- nace apagada, todos la leen y solo un administrador la cambia
+-- ------------------------------------------------------------
+
+DO $$
+BEGIN
+  PERFORM ts.eq((SELECT onboarding_guide_enabled FROM public.gym_settings), false, 'la guía nace apagada');
+  PERFORM ts.eq(public.gym_onboarding_guide_enabled(), false, 'la lectura de la guía dice apagada');
+  PERFORM ts.eq(has_function_privilege('anon', 'public.gym_onboarding_guide_enabled()', 'EXECUTE'), false,
+    'anon no lee la guía');
+  PERFORM ts.eq(has_function_privilege('authenticated', 'public.gym_onboarding_guide_enabled()', 'EXECUTE'), true,
+    'authenticated lee la guía');
+  PERFORM ts.eq(has_function_privilege('anon', 'public.set_gym_onboarding_guide_enabled(boolean)', 'EXECUTE'), false,
+    'anon no cambia la guía');
+  RAISE NOTICE 'ok: la guía nace apagada';
+END $$;
+
+BEGIN;
+SELECT set_config('ts.user', ts.make_user('coach-guia@test.local', false)::text, true);
+SELECT ts.act_as(current_setting('ts.user')::uuid);
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM ts.eq(public.gym_onboarding_guide_enabled(), false, 'el entrenador lee la guía');
+  PERFORM ts.raises('SELECT public.set_gym_onboarding_guide_enabled(true)', 'gym_settings:not_admin',
+    'no administrador no enciende la guía');
+  PERFORM ts.eq(public.gym_onboarding_guide_enabled(), false, 'la guía sigue apagada');
+  RAISE NOTICE 'ok: no administrador y la guía';
+END $$;
+ROLLBACK;
+
+BEGIN;
+SELECT set_config('ts.admin', ts.make_user('admin-guia@test.local', true)::text, true);
+SELECT ts.act_as(current_setting('ts.admin')::uuid);
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+  v_admin UUID := current_setting('ts.admin')::uuid;
+BEGIN
+  PERFORM ts.eq(public.set_gym_onboarding_guide_enabled(true), true, 'encender la guía devuelve el valor');
+  PERFORM ts.eq(public.gym_onboarding_guide_enabled(), true, 'la guía queda encendida');
+  PERFORM ts.eq(ts.updated_by(), v_admin, 'guarda quién cambió la guía');
+  -- No toca el otro ajuste
+  PERFORM ts.eq(public.gym_require_plan(), false, 'exigir plan no cambia');
+  PERFORM ts.eq(public.set_gym_onboarding_guide_enabled(false), false, 'apagar la guía devuelve el valor');
+  PERFORM ts.raises('SELECT public.set_gym_onboarding_guide_enabled(NULL)', 'gym_settings:invalid',
+    'valor vacío en la guía');
+  RAISE NOTICE 'ok: el administrador cambia la guía';
+END $$;
+ROLLBACK;

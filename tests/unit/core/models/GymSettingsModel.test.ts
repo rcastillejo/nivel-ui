@@ -5,10 +5,21 @@ import { GymSettingsSaveError } from '@/core/types/errors';
 
 // Exigir plan para reservar desde la app (planes hito 12, PR B)
 
-const makeService = (settings: { getRequirePlan?: unknown; setRequirePlan?: unknown } = {}) =>
+type SettingsMocks = Record<
+  'getRequirePlan' | 'setRequirePlan' | 'getOnboardingGuideEnabled' | 'setOnboardingGuideEnabled',
+  ReturnType<typeof vi.fn>
+>;
+
+const makeService = (settings: Partial<SettingsMocks> = {}) =>
   ({
-    settings: { getRequirePlan: vi.fn(), setRequirePlan: vi.fn(), ...settings },
-  }) as unknown as IDataService & { settings: { getRequirePlan: ReturnType<typeof vi.fn>; setRequirePlan: ReturnType<typeof vi.fn> } };
+    settings: {
+      getRequirePlan: vi.fn(),
+      setRequirePlan: vi.fn(),
+      getOnboardingGuideEnabled: vi.fn(),
+      setOnboardingGuideEnabled: vi.fn(),
+      ...settings,
+    },
+  }) as unknown as IDataService & { settings: SettingsMocks };
 
 describe('GymSettingsModel', () => {
   it('lee si se exige plan para reservar', async () => {
@@ -29,5 +40,29 @@ describe('GymSettingsModel', () => {
     const service = makeService({ setRequirePlan: vi.fn().mockRejectedValue(new GymSettingsSaveError('not_admin')) });
 
     await expect(new GymSettingsModel(service).setRequirePlan(true)).rejects.toBeInstanceOf(GymSettingsSaveError);
+  });
+
+  it('lee si la guía de primeros pasos está encendida', async () => {
+    const service = makeService({ getOnboardingGuideEnabled: vi.fn().mockResolvedValue(true) });
+
+    await expect(new GymSettingsModel(service).getOnboardingGuideEnabled()).resolves.toBe(true);
+  });
+
+  it('guarda si la guía está encendida', async () => {
+    const service = makeService({ setOnboardingGuideEnabled: vi.fn().mockResolvedValue(undefined) });
+
+    await new GymSettingsModel(service).setOnboardingGuideEnabled(true);
+
+    expect(service.settings.setOnboardingGuideEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it('deja pasar el rechazo al cambiar la guía', async () => {
+    const service = makeService({
+      setOnboardingGuideEnabled: vi.fn().mockRejectedValue(new GymSettingsSaveError('not_admin')),
+    });
+
+    await expect(new GymSettingsModel(service).setOnboardingGuideEnabled(true)).rejects.toBeInstanceOf(
+      GymSettingsSaveError,
+    );
   });
 });

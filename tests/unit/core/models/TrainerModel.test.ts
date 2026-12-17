@@ -54,7 +54,7 @@ const mockDataService: IDataService = {
     delete: vi.fn()
   },
   businessHours: { getSchedule: vi.fn(), isAdmin: vi.fn(), save: vi.fn(), countBookingsOutside: vi.fn(), listChanges: vi.fn() },
-  settings: { getRequirePlan: vi.fn(), setRequirePlan: vi.fn() },
+  settings: { getRequirePlan: vi.fn(), setRequirePlan: vi.fn(), getOnboardingGuideEnabled: vi.fn(), setOnboardingGuideEnabled: vi.fn() },
   initialize: vi.fn(),
   clear: vi.fn()
 };

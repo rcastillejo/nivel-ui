@@ -15,4 +15,13 @@ export class GymSettingsModel {
   setRequirePlan(enabled: boolean): Promise<void> {
     return this.dataService.settings.setRequirePlan(enabled);
   }
+
+  /** Si la guía de primeros pasos se muestra a clientes y entrenadores. Nace apagada. */
+  getOnboardingGuideEnabled(): Promise<boolean> {
+    return this.dataService.settings.getOnboardingGuideEnabled();
+  }
+
+  setOnboardingGuideEnabled(enabled: boolean): Promise<void> {
+    return this.dataService.settings.setOnboardingGuideEnabled(enabled);
+  }
 }
