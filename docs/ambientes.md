@@ -167,7 +167,8 @@ Para apagarlo de nuevo, borra `STAGING_ENABLED` o ponla en `false`.
 Las URLs de Auth y el inicio de sesión con Google de staging **viven en el repo**: el bloque `[remotes.staging]` de
 `supabase/config.toml`, que **Supabase Staging Deploy** aplica en cada despliegue (ver
 [Configuración por código](#configuración-por-código)). No los copies en el panel: lo que cambies ahí a mano se
-pierde en el siguiente despliegue. Staging usa el correo integrado de Supabase; no hace falta SMTP propio.
+pierde en el siguiente despliegue. Staging usa el correo integrado de Supabase; no hace falta SMTP propio
+(producción sí: ver [correo-acceso.md](correo-acceso.md)).
 
 El despliegue también aplica a staging la base de `config.toml` (la que usa el entorno local): contraseña de 6
 caracteres como mínimo, registro abierto, sin confirmación de correo y sesión de 1 hora. Si producción usa otros
@@ -184,6 +185,8 @@ No uses `seed.sql`. Si definiste `STAGING_TRAINER_EMAIL`, el workflow (paso **En
    paso lo avisa y no falla.
    Solo cuenta un usuario con el correo confirmado (Google lo confirma al entrar; si lo creas en Authentication →
    Add user, marca *Auto Confirm User*).
+
+En producción el alta de entrenadores es un paso manual: ver [alta-entrenadores.md](alta-entrenadores.md).
 
 Para clientes de prueba, entra con otras cuentas de Google o crea usuarios en Authentication → Add user con
 contraseñas propias que no se publiquen en ningún lado.
