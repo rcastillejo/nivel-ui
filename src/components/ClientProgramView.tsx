@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
+import { sessionsLabel } from '@/core/utils/plurals';
 
 const ClientProgramView = observer(() => {
   const vm = useProgramViewModel();
@@ -133,7 +134,7 @@ const ClientProgramView = observer(() => {
       {/* Contador de sesiones pendientes */}
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="bg-gray-50 rounded-lg p-3 text-center border border-gray-200">
-          <div className="text-2xl font-bold text-gray-900">{program.usedSessions}</div>
+          <div className="text-2xl font-bold text-gray-900">{vm.completedSessions ?? '—'}</div>
           <div className="text-xs text-gray-500 mt-1">Sesiones realizadas</div>
         </div>
         <div className={`rounded-lg p-3 text-center border ${
@@ -163,7 +164,7 @@ const ClientProgramView = observer(() => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
           <p className="text-sm text-orange-800">
-            <span className="font-semibold">¡Quedan pocas sesiones!</span> Te quedan {pendingSessions} sesión{pendingSessions !== 1 ? 'es' : ''}.
+            <span className="font-semibold">¡Quedan pocas sesiones!</span> Te quedan {sessionsLabel(pendingSessions)}.
             Habla con tu entrenador para renovar el plan.
           </p>
         </div>

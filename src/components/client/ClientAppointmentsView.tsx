@@ -4,7 +4,11 @@ import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useClientAppointmentsViewModel, useRescheduleViewModel } from '@/core/providers/ViewModelProvider';
+import {
+  useClientAppointmentsViewModel,
+  useOnboardingViewModel,
+  useRescheduleViewModel,
+} from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Booking, ZONE_CONFIG } from '@/core/types';
 import CancelAppointmentDialog from './CancelAppointmentDialog';
@@ -97,6 +101,7 @@ const ClientAppointmentsView = observer(() => {
   const vm = useClientAppointmentsViewModel();
   const rescheduleVM = useRescheduleViewModel();
   const authVM = useAuthViewModel();
+  const onboarding = useOnboardingViewModel();
 
   useEffect(() => {
     const userId = authVM.currentUser?.id;
@@ -104,6 +109,15 @@ const ClientAppointmentsView = observer(() => {
       vm.load(userId);
     }
   }, [vm, authVM.currentUser]);
+
+  // Ver Mis citas completa el paso de la guía, entre por donde entre: enlace, guía o recarga directa.
+  // `start` es idempotente y va primero para que el paso se guarde aunque la guía aún no se haya cargado.
+  useEffect(() => {
+    const userId = authVM.currentUser?.id;
+    if (!userId) return;
+    onboarding.start(userId, 'client');
+    onboarding.markSeen('appointments');
+  }, [onboarding, authVM.currentUser]);
 
   if (vm.isLoading) {
     return (

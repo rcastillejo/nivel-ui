@@ -117,11 +117,11 @@ describe('ClientOnboarding', () => {
     expect(notifications.enable).toHaveBeenCalled();
   });
 
-  it('ir a Mis citas marca el paso como visto y abre la página', async () => {
+  it('ir a Mis citas abre la página; el paso lo marca la propia vista de citas (único punto)', async () => {
     const { store } = setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Ir a Mis citas' }));
-    expect(store.save).toHaveBeenCalledWith('client:cliente-1', { dismissed: false, seen: ['appointments'] });
     expect(push).toHaveBeenCalledWith('/client/citas');
+    expect(store.save).not.toHaveBeenCalled();
   });
 
   it('reservar lleva a la sección de reserva', async () => {
