@@ -216,6 +216,17 @@ export class NextProgramAlreadyExistsError extends Error {
   }
 }
 
+/** Su único plan está pendiente: aún no empieza (lo activa su primera reserva), así que no hay "siguiente". */
+export class PendingProgramNotStartedError extends Error {
+  constructor(
+    public clientId: string,
+    public clientName: string = clientId
+  ) {
+    super(`El cliente '${clientName}' ya tiene un plan registrado que aún no empieza. Empezará con su primera reserva; no se puede registrar otro todavía`);
+    this.name = 'PendingProgramNotStartedError';
+  }
+}
+
 export class ActiveProgramAlreadyExistsError extends Error {
   constructor(
     public clientId: string,

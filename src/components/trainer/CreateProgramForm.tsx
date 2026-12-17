@@ -69,9 +69,9 @@ const CreateProgramForm = observer(function CreateProgramForm() {
 
   return (
     <form data-testid="create-program-form" onSubmit={handleSubmit} className="space-y-5">
-      {programVM.error && (
+      {programVM.createError && (
         <div data-testid="create-program-error" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-          {programVM.error}
+          {programVM.createError}
         </div>
       )}
 
@@ -294,8 +294,7 @@ const CreateProgramForm = observer(function CreateProgramForm() {
           type="button"
           onClick={() => {
             programVM.resetForm();
-            programVM.setFormTrainerId(trainerId);
-            programVM.clearError();
+            programVM.clearCreateError();
           }}
           className={buttonSecondary}
         >

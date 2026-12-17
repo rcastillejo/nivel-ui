@@ -18,6 +18,7 @@ import { ProgramViewModel } from '@/core/view-models/ProgramViewModel';
 import { Program } from '@/core/types';
 import {
   NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramExpiredError,
   ProgramNotFoundError,
   ProgramValidationError,
@@ -122,12 +123,12 @@ describe('ProgramModel ↔ LocalStorageDataService', () => {
       expect(p1.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     });
 
-    it('lanza NextProgramAlreadyExistsError si el cliente ya tiene un plan pendiente', async () => {
+    it('lanza PendingProgramNotStartedError si su único plan está pendiente y aún no empieza', async () => {
       await model.createProgram(validPlanData());
 
       await expect(
         model.createProgram(validPlanData())
-      ).rejects.toThrow(NextProgramAlreadyExistsError);
+      ).rejects.toThrow(PendingProgramNotStartedError);
     });
 
     it('con un plan vigente registra el siguiente como pendiente (hito 3)', async () => {
@@ -499,7 +500,7 @@ describe('ProgramViewModel ↔ ProgramModel ↔ LocalStorageDataService', () => 
     const result = await viewModel.createProgram();
 
     expect(result).toBe(false);
-    expect(viewModel.error).not.toBeNull();
+    expect(viewModel.createError).not.toBeNull();
   });
 
   it('expireProgram a través del ViewModel limpia activeProgram', async () => {

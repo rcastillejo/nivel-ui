@@ -45,7 +45,7 @@ We'll know we're right when **una nueva ronda de QA en producción recorre el fl
 
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
-| 1 | Alta de planes sin bloqueos | El entrenador registra planes seguidos sin recargar la página; al rechazar un plan, el mensaje es correcto (error de dominio concreto), único y no convive con el aviso de éxito anterior | pending | — |
+| 1 | Alta de planes sin bloqueos | El entrenador registra planes seguidos sin recargar la página; al rechazar un plan, el mensaje es correcto (error de dominio concreto), único y no convive con el aviso de éxito anterior | in-progress | `.claude/plans/qa-produccion-lanzamiento-hito-1.plan.md` |
 | 2 | Textos y contadores del cliente | "Sesiones realizadas" cuenta solo citas confirmadas ya pasadas (dato nuevo; `usedSessions` no cambia); el aviso de reserva no promete correos; sin la errata "sesiónes"; el paso "Revisa tus citas" se completa al ver Mis citas por cualquier vía (pestaña, enlace, guía, recarga directa) con un único punto de marcado | pending | — |
 | 3 | Seguridad de la base de datos | Funciones con `search_path` fijo y permisos mínimos sobre un inventario de las RPC que usa la app; sin avisos de seguridad sin justificar; protección contra contraseñas filtradas documentada para activar en el panel | pending | — |
 | 4 | Coherencia de datos y avisos | Ninguna lectura ni función SQL trata como activo un plan vencido (alineadas con `statusOnDate`); los avisos sin dispositivos quedan como `skipped` (cambio de esquema) | pending | — |
