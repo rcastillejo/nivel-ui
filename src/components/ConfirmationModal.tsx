@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ZoneType, ZONE_CONFIG } from '@/core/types';
+import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -33,7 +34,7 @@ export default function ConfirmationModal({
         {/* Header */}
         <div className="p-6 border-b border-gray-200">
           <h3 className="text-xl font-semibold text-gray-900 text-center">
-            Confirmar Reserva
+            Confirmar reserva
           </h3>
         </div>
 
@@ -89,13 +90,13 @@ export default function ConfirmationModal({
         <div className="p-6 border-t border-gray-200 flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 px-4 py-3 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+            className={`${buttonSecondary} flex-1`}
           >
             Cancelar
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 px-4 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors"
+            className={`${buttonPrimary} flex-1`}
           >
             Confirmar
           </button>

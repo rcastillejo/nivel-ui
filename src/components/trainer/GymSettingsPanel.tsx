@@ -3,6 +3,7 @@
 import { useEffect, useId } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useGymSettingsViewModel } from '@/core/providers/ViewModelProvider';
+import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 /**
  * Ajustes de reservas del administrador (planes hito 12): exigir o no un plan vigente
@@ -85,7 +86,7 @@ const GymSettingsPanel = observer(function GymSettingsPanel() {
               data-testid="confirm-require-plan"
               disabled={vm.isSaving}
               onClick={() => vm.confirm()}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              className={buttonPrimary}
             >
               {vm.isSaving ? 'Guardando…' : vm.pending ? 'Sí, exigir plan' : 'Sí, dejar de exigir'}
             </button>
@@ -93,7 +94,7 @@ const GymSettingsPanel = observer(function GymSettingsPanel() {
               type="button"
               disabled={vm.isSaving}
               onClick={() => vm.cancel()}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+              className={buttonSecondary}
             >
               Cancelar
             </button>

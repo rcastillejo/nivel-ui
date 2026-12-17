@@ -14,6 +14,7 @@ import { TrainerOnboarding } from '@/components/trainer/TrainerOnboarding';
 import type { OnboardingStepId, TrainerPanelView } from '@/core/types';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
 import { PageHeader } from '@/components/PageHeader';
+import { buttonSecondary } from '@/components/ui/buttonStyles';
 
 /** Espacio sin corte antes del guion: en el teléfono el título parte en «Panel del Entrenador - / Nivel Gym». */
 const TRAINER_TITLE = 'Panel del Entrenador\u00a0- Nivel Gym';
@@ -70,7 +71,7 @@ const TrainerDashboard = observer(function TrainerDashboard() {
               <NotificationsToggle />
               <button
                 onClick={() => authVM.signOut()}
-                className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+                className={`${buttonSecondary} flex-1 sm:flex-none`}
               >
                 Cerrar sesión
               </button>

@@ -1,7 +1,7 @@
 import { IPushDevice, PushPermission } from '../repositories';
 import { DevicePushSubscription } from '../types';
 import { PushSubscriptionError } from '../types/errors';
-import { isPushSupported, needsHomeScreenInstall, subscriptionFromJson, urlBase64ToUint8Array } from '../utils/pushSupport';
+import { applicationServerKeyMatches, isPushSupported, needsHomeScreenInstall, subscriptionFromJson, urlBase64ToUint8Array } from '../utils/pushSupport';
 
 const SERVICE_WORKER_URL = '/sw.js';
 
@@ -39,9 +39,24 @@ export class BrowserPushDevice implements IPushDevice {
     return subscription ? subscriptionFromJson(subscription.toJSON(), navigator.userAgent) : null;
   }
 
+  async subscriptionKeyMatches(applicationServerKey: string): Promise<boolean> {
+    const registration = await this.registration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return true;
+    return applicationServerKeyMatches(subscription.options?.applicationServerKey, applicationServerKey) !== false;
+  }
+
   async subscribe(applicationServerKey: string): Promise<DevicePushSubscription> {
     const registration = await navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: '/' });
     await navigator.serviceWorker.ready;
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      // Con otra clave (o sin saber cuál) el navegador rechaza subscribe: se da de baja primero
+      if (applicationServerKeyMatches(existing.options?.applicationServerKey, applicationServerKey) === true) {
+        return subscriptionFromJson(existing.toJSON(), navigator.userAgent);
+      }
+      await existing.unsubscribe();
+    }
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(applicationServerKey),

@@ -74,14 +74,14 @@ describe('dispatchTrainerNotices', () => {
     expect(result).toEqual({ sent: 0, failed: 0, skipped: 1 });
   });
 
-  it('sin celulares activos el aviso queda fallido para el correo de respaldo', async () => {
+  it('sin celulares activos el aviso queda omitido, no fallido', async () => {
     const store = makeStore([notice()], {});
 
     const result = await dispatchTrainerNotices({ store, send });
 
     expect(send).not.toHaveBeenCalled();
-    expect(store.finish).toHaveBeenCalledWith('e1', 'u-diego', 'push', 'failed', 0, 'sin_celulares');
-    expect(result).toEqual({ sent: 0, failed: 1, skipped: 0 });
+    expect(store.finish).toHaveBeenCalledWith('e1', 'u-diego', 'push', 'skipped', 0, 'sin_celulares');
+    expect(result).toEqual({ sent: 0, failed: 0, skipped: 1 });
   });
 
   it('apaga el celular que el servicio da por vencido y cuenta solo los que recibieron', async () => {
@@ -238,17 +238,17 @@ describe('dispatchClientNotices', () => {
     expect(result).toEqual({ sent: 0, failed: 0, skipped: 1 });
   });
 
-  it('sin celulares los avisos quedan fallidos para el correo de respaldo', async () => {
+  it('sin celulares los avisos quedan omitidos, no fallidos', async () => {
     const store = makeStore([], {}, [clientCancel({ eventId: 'c1' }), clientCancel({ eventId: 'c2' })]);
 
     const result = await dispatchClientNotices({ store, send });
 
     expect(send).not.toHaveBeenCalled();
     expect(store.finish.mock.calls).toEqual([
-      ['c1', 'u-ana', 'push', 'failed', 0, 'sin_celulares'],
-      ['c2', 'u-ana', 'push', 'failed', 0, 'sin_celulares'],
+      ['c1', 'u-ana', 'push', 'skipped', 0, 'sin_celulares'],
+      ['c2', 'u-ana', 'push', 'skipped', 0, 'sin_celulares'],
     ]);
-    expect(result).toEqual({ sent: 0, failed: 2, skipped: 0 });
+    expect(result).toEqual({ sent: 0, failed: 0, skipped: 2 });
   });
 
   it('un celular vencido (404/410) se apaga y el aviso llega a los demás', async () => {

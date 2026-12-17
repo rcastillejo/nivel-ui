@@ -7,6 +7,7 @@ import { es } from 'date-fns/locale';
 import { useProgramViewModel, useClientViewModel } from '@/core/providers/ViewModelProvider';
 import { Program } from '@/core/types';
 import { MAX_EXTENSION_NOTE, validExtensionNote } from '@/core/utils/planEligibility';
+import { buttonPrimary, buttonSecondary, closeIconButton } from '@/components/ui/buttonStyles';
 
 interface FreezeProgramModalProps {
   program: Program;
@@ -93,7 +94,7 @@ const FreezeProgramModal = observer(function FreezeProgramModal({
             data-testid="freeze-modal-close-x"
             onClick={onClose}
             aria-label="Cerrar"
-            className="text-gray-400 hover:text-gray-600 text-xl font-bold"
+            className={closeIconButton}
           >
             ×
           </button>
@@ -211,7 +212,7 @@ const FreezeProgramModal = observer(function FreezeProgramModal({
           <button
             data-testid="freeze-modal-cancel"
             onClick={onClose}
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            className={`${buttonSecondary} flex-1`}
           >
             Cancelar
           </button>
@@ -219,7 +220,7 @@ const FreezeProgramModal = observer(function FreezeProgramModal({
             data-testid="freeze-modal-submit"
             onClick={handleFreeze}
             disabled={programVM.isLoading || !isValid}
-            className="flex-1 px-4 py-2 bg-sky-600 text-white rounded-lg text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={`${buttonPrimary} flex-1`}
           >
             {programVM.isLoading ? 'Congelando...' : 'Congelar'}
           </button>

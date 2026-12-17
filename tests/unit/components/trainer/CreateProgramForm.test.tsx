@@ -39,6 +39,7 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     endDatePreview: new Date(2027, 1, 14),
     isLoading: false,
     error: null,
+    createError: null,
     showSuccessModal: false,
     createdProgram: null,
     canCreateProgram: false,
@@ -55,6 +56,7 @@ function mockProgramVM(overrides: Partial<ReturnType<typeof useProgramViewModel>
     hasManualStart: false,
     resetForm: vi.fn(),
     clearError: vi.fn(),
+    clearCreateError: vi.fn(),
     createProgram: vi.fn(),
     ...overrides,
   } as unknown as ReturnType<typeof useProgramViewModel>;
@@ -164,6 +166,18 @@ describe('CreateProgramForm', () => {
     vi.mocked(programVM.setFormTrainerId).mock.calls.forEach((call) => {
       expect(call[0]).toBe(trainerRowId);
     });
+  });
+
+  it('muestra el error del formulario y no el error general de la lista de planes', () => {
+    mockAuthenticatedTrainer(crypto.randomUUID());
+    mockTrainerVM(crypto.randomUUID());
+    mockProgramVM({ createError: 'Ya tiene un plan que aún no empieza', error: 'error de la lista' });
+    mockClientVM();
+
+    render(<CreateProgramForm />);
+
+    expect(screen.getByTestId('create-program-error')).toHaveTextContent('Ya tiene un plan que aún no empieza');
+    expect(screen.queryByText('error de la lista')).toBeNull();
   });
 
   describe('registro por catálogo', () => {

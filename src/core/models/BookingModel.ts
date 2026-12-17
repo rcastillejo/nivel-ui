@@ -23,13 +23,25 @@ import { IDataService, PlanRequirement } from '../repositories';
 import { zonedDateTimeToUtc } from '../utils/timezone';
 import { businessHoursCheck, hoursOn, isWithinBusinessHours } from '../utils/businessHours';
 import { pickPlanForBooking, planToday, sessionDay } from '../utils/planEligibility';
+import { BOOKING_DURATION_MINUTES, SLOT_MINUTES, bookingsOverlap, peakSeats } from '../utils/bookingSlots';
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns';
 
 /** Cupos que ocupa una reserva: una reserva dúo cubre a dos personas. */
 const seats = (booking: Pick<Booking, 'isDuo'>): number => (booking.isDuo ? 2 : 1);
 
-/** Cupos ocupados por un grupo de reservas. */
-const seatsTaken = (bookings: Booking[]): number => bookings.reduce((total, b) => total + seats(b), 0);
+/** Duración de una reserva; las que no la traen duran lo de siempre. */
+const durationOf = (booking: Pick<Booking, 'duration'>): number => booking.duration || BOOKING_DURATION_MINUTES;
+
+/**
+ * Máximo de cupos ocupados a la vez dentro de [time, time + duration) por un grupo de reservas
+ * (una reserva dúo ocupa 2). Una reserva de 09:00 de 60 minutos también ocupa las 09:30.
+ */
+const peakSeatsDuring = (bookings: Booking[], time: string, duration: number): number =>
+  peakSeats(
+    bookings.map(b => ({ time: b.time, duration: durationOf(b), seats: seats(b) })),
+    time,
+    duration
+  );
 
 export class BookingModel {
   constructor(private dataService: IDataService) {}
@@ -273,14 +285,9 @@ export class BookingModel {
     const existingBookings = await this.getBookingsExcluding(date, ignoreBookingId);
     const maxCapacity = 10;
 
-    return withinHours.filter(slot => {
-      const bookingsForSlot = existingBookings.filter(
-        b => b.trainerId === trainerId &&
-             b.time === slot &&
-             b.status === 'confirmed'
-      );
-      return seatsTaken(bookingsForSlot) < maxCapacity; // Disponible si quedan cupos (una reserva dúo ocupa 2)
-    });
+    const trainerBookings = existingBookings.filter(b => b.trainerId === trainerId && b.status === 'confirmed');
+    // Una reserva nueva dura 60 minutos: cabe si, en toda su duración, quedan cupos (una reserva dúo ocupa 2)
+    return withinHours.filter(slot => peakSeatsDuring(trainerBookings, slot, BOOKING_DURATION_MINUTES) < maxCapacity);
   }
 
   private hasEnoughNotice(booking: Booking, now: Date): boolean {
@@ -356,8 +363,8 @@ export class BookingModel {
     const hasSameSlot = clientBookings.some(
       b => b.id !== ignoreBookingId &&
            b.status === 'confirmed' &&
-           b.time === booking.time &&
-           isSameDay(b.date, booking.date)
+           isSameDay(b.date, booking.date) &&
+           bookingsOverlap(b.time, durationOf(b), booking.time, durationOf(booking))
     );
     if (hasSameSlot) {
       throw new BookingDuplicateError();
@@ -381,17 +388,16 @@ export class BookingModel {
   ): Promise<void> {
     const existingBookings = await this.getBookingsExcluding(booking.date, ignoreBookingId);
     
-    // Filtrar reservas para la misma zona y horario
+    // Reservas de la misma zona ese día; el aforo se mide en toda la duración de la reserva nueva
     const sameZoneBookings = existingBookings.filter(
       b => isSameDay(b.date, booking.date) &&
-           b.time === booking.time &&
            b.zone === booking.zone &&
            b.status === 'confirmed'
     );
     
     // Obtener la capacidad máxima de la zona
     const maxCapacity = ZONE_CONFIG[booking.zone].maxCapacity;
-    const currentOccupancy = seatsTaken(sameZoneBookings);
+    const currentOccupancy = peakSeatsDuring(sameZoneBookings, booking.time, durationOf(booking));
     
     // Si la reserva excede la capacidad, lanzar error específico
     if (currentOccupancy >= maxCapacity) {
@@ -432,23 +438,22 @@ export class BookingModel {
     if (zone === 'gym') {
       const gymBookings = existingBookings.filter(
         b => isSameDay(b.date, date) &&
-             b.time === time &&
              b.zone === 'gym' &&
              b.status === 'confirmed' &&
              // Filtrar por trainer SOLO si se especifica
              (!trainerId || b.trainerId === trainerId)
       );
-      return seatsTaken(gymBookings);
+      // Cuentan las reservas en curso a esa hora: una de 09:00 sigue ocupando cupo a las 09:30
+      return peakSeatsDuring(gymBookings, time, SLOT_MINUTES);
     }
 
     // Para GABINETE: capacidad global por horario (ignora trainerId)
     const gabineteBookings = existingBookings.filter(
       b => isSameDay(b.date, date) &&
-           b.time === time &&
            b.zone === 'gabinete' &&
            b.status === 'confirmed'
     );
-    return seatsTaken(gabineteBookings);
+    return peakSeatsDuring(gabineteBookings, time, SLOT_MINUTES);
   }
 
   async getAllZonesOccupancy(date: Date, time: string, trainerId?: string): Promise<Record<ZoneType, number>> {

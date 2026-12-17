@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ZoneType, ZONE_CONFIG } from '@/core/types';
+import { buttonPrimary } from '@/components/ui/buttonStyles';
 
 interface SuccessModalProps {
   isOpen: boolean;
@@ -65,7 +66,7 @@ export default function SuccessModal({
           </div>
 
           <div className="text-center text-sm text-gray-600 mb-4">
-            <p>📧 Recibirás un email de confirmación</p>
+            <p>Puedes ver, reprogramar o cancelar tu cita en Mis citas</p>
             <p className="mt-2 text-xs flex items-center justify-center gap-1">
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -79,7 +80,7 @@ export default function SuccessModal({
         <div className="p-6 border-t border-gray-200">
           <button
             onClick={onClose}
-            className="w-full px-4 py-3 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700 transition-colors"
+            className={`${buttonPrimary} w-full`}
           >
             Salir
           </button>

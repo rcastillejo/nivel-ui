@@ -4,6 +4,7 @@ import {
   ProgramNotFoundError,
   ProgramExpiredError,
   NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramValidationError,
   InvalidSessionCountError,
   ProgramFreezeError
@@ -241,6 +242,24 @@ export class ProgramModel {
   }
 
   /** Citas confirmadas del plan desde hoy (día de Lima), de cualquiera de sus clientes. */
+  /** Sesiones cumplidas: citas confirmadas del plan con día anterior a hoy (hoy cuenta como futura). */
+  async countCompletedSessions(programId: string): Promise<number> {
+    const program = await this.dataService.programs.getById(programId);
+    if (!program) {
+      throw new ProgramNotFoundError(programId);
+    }
+    const today = planToday(this.now());
+    const ids = new Set<string>();
+    for (const clientId of program.clientIds) {
+      for (const booking of await this.dataService.bookings.getByClient(clientId)) {
+        if (booking.programId === programId && booking.status === 'confirmed' && sessionDay(booking) < today) {
+          ids.add(booking.id);
+        }
+      }
+    }
+    return ids.size;
+  }
+
   async countFutureBookings(programId: string): Promise<number> {
     const program = await this.dataService.programs.getById(programId);
     if (!program) {
@@ -402,7 +421,12 @@ export class ProgramModel {
     for (const clientId of clientIds) {
       const programs = await this.getProgramsByClient(clientId);
       if (programs.some(p => p.status === 'pending')) {
-        throw new NextProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
+        const clientName = await this.getClientName(clientId);
+        // Sin plan iniciado, el pendiente es el actual (aún sin empezar), no un "siguiente".
+        if (!programs.some(p => STARTED_STATUSES.includes(p.status))) {
+          throw new PendingProgramNotStartedError(clientId, clientName);
+        }
+        throw new NextProgramAlreadyExistsError(clientId, clientName);
       }
     }
   }

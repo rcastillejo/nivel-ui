@@ -8,6 +8,7 @@ import { useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { DaySchedule, TrainerSchedule } from '@/core/types';
 import { businessDaySlots, trainerDayWeekday } from '@/core/utils/businessHours';
+import { hoursLabel } from '@/core/utils/plurals';
 
 // Semana del entrenador: 0 = lunes … 6 = domingo (el domingo se muestra si el gimnasio abre)
 const WEEK_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -162,7 +163,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
             Configurar Horario Semanal
           </h3>
           <div className="text-sm text-gray-600">
-            Total de horas disponibles: <span className="font-semibold">{getTotalAvailableSlots()}</span>
+            Total de horas disponibles: <span className="font-semibold">{hoursLabel(getTotalAvailableSlots())}</span>
           </div>
         </div>
 
@@ -210,7 +211,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
                               onClick={() => handleSlotToggle(dayIndex, time)}
                               className={`w-8 h-8 rounded-full border-2 transition-all duration-200 ${
                                 available
-                                  ? 'bg-green-500 border-green-500 text-white'
+                                  ? 'bg-green-700 border-green-700 text-white'
                                   : 'bg-white border-gray-300 hover:border-green-400'
                               }`}
                               title={available ? 'Disponible - Click para desactivar' : 'No disponible - Click para activar'}
@@ -218,7 +219,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
                               {available ? '✓' : ''}
                             </button>
                           ) : (
-                            <span className="text-gray-300 text-sm" aria-hidden="true">-</span>
+                            <span className="text-gray-500 text-sm" aria-hidden="true">-</span>
                           )}
                         </td>
                       );
@@ -247,8 +248,8 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
       <div className="flex justify-between items-center pt-6 border-t border-gray-200">
         <div className="text-sm text-gray-600">
           {getTotalAvailableSlots() > 0 ? (
-            <span className="text-green-600 font-medium">
-              ✓ {getTotalAvailableSlots()} horas configuradas
+            <span className="text-green-700 font-medium">
+              ✓ {hoursLabel(getTotalAvailableSlots())} configuradas
             </span>
           ) : (
             <span className="text-gray-500">
@@ -274,7 +275,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
         isOpen={showSaveModal}
         trainerName={trainerName}
         specialization=""
-        totalHours={getTotalAvailableSlots()}
+        totalSlots={getTotalAvailableSlots()}
         onConfirm={handleConfirmSave}
         onCancel={handleCancelSave}
         isSaving={isSaving}
@@ -285,7 +286,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
         isOpen={showSuccessModal}
         trainerName={trainerName}
         specialization=""
-        totalHours={getTotalAvailableSlots()}
+        totalSlots={getTotalAvailableSlots()}
         onClose={handleCloseSuccess}
       />
     </div>

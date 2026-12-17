@@ -4,11 +4,16 @@ import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useClientAppointmentsViewModel, useRescheduleViewModel } from '@/core/providers/ViewModelProvider';
+import {
+  useClientAppointmentsViewModel,
+  useOnboardingViewModel,
+  useRescheduleViewModel,
+} from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Booking, ZONE_CONFIG } from '@/core/types';
 import CancelAppointmentDialog from './CancelAppointmentDialog';
 import RescheduleDialog from './RescheduleDialog';
+import { buttonDangerOutline, buttonSecondary } from '@/components/ui/buttonStyles';
 
 const STATUS_LABELS: Record<Booking['status'], string> = {
   confirmed: 'Confirmada',
@@ -36,54 +41,58 @@ function AppointmentItem({ booking, cancel }: { booking: Booking; cancel?: Cance
   return (
     <li
       data-testid={`appointment-item-${booking.id}`}
-      className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 p-4"
+      className="rounded-lg border border-gray-200 p-4"
     >
-      <div>
-        <p className="font-semibold text-gray-900 first-letter:uppercase">
-          {format(booking.date, "EEEE, d 'de' MMMM", { locale: es })} · {booking.time}
-        </p>
-        <p className="text-sm text-gray-600">
-          {booking.trainerName} · {zone.icon} {zone.name}
-        </p>
-        {booking.isDuo && (
-          <p data-testid={`appointment-duo-${booking.id}`} className="mt-1 text-xs font-medium text-violet-700">
-            Dúo: entrenas con tu acompañante
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold text-gray-900 first-letter:uppercase">
+            {format(booking.date, "EEEE, d 'de' MMMM", { locale: es })} · {booking.time}
           </p>
-        )}
-        {cancel && !cancel.canCancel && !cancel.canReschedule && (
-          <p data-testid={`appointment-cancel-blocked-${booking.id}`} className="mt-1 text-xs text-gray-500">
-            {cancel.notice}
+          <p className="text-sm text-gray-600">
+            {booking.trainerName} · {zone.icon} {zone.name}
           </p>
-        )}
-      </div>
-      <div className="flex flex-col items-end gap-2">
+          {booking.isDuo && (
+            <p data-testid={`appointment-duo-${booking.id}`} className="mt-1 text-xs font-medium text-violet-700">
+              Dúo: entrenas con tu acompañante
+            </p>
+          )}
+          {cancel && !cancel.canCancel && !cancel.canReschedule && (
+            <p data-testid={`appointment-cancel-blocked-${booking.id}`} className="mt-1 text-xs text-gray-500">
+              {cancel.notice}
+            </p>
+          )}
+        </div>
         <span
           data-testid={`appointment-status-${booking.id}`}
-          className={`px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[booking.status]}`}
+          className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium ${STATUS_STYLES[booking.status]}`}
         >
           {STATUS_LABELS[booking.status]}
         </span>
-        {cancel?.canReschedule && (
-          <button
-            type="button"
-            data-testid={`appointment-reschedule-${booking.id}`}
-            onClick={cancel.onReschedule}
-            className="text-sm font-medium text-blue-600 hover:text-blue-800"
-          >
-            Reprogramar
-          </button>
-        )}
-        {cancel?.canCancel && (
-          <button
-            type="button"
-            data-testid={`appointment-cancel-${booking.id}`}
-            onClick={cancel.onRequest}
-            className="text-sm font-medium text-red-600 hover:text-red-800"
-          >
-            Cancelar
-          </button>
-        )}
       </div>
+      {(cancel?.canReschedule || cancel?.canCancel) && (
+        <div className="mt-3 flex gap-3 sm:justify-end">
+          {cancel?.canReschedule && (
+            <button
+              type="button"
+              data-testid={`appointment-reschedule-${booking.id}`}
+              onClick={cancel.onReschedule}
+              className={`${buttonSecondary} flex-1 sm:flex-none`}
+            >
+              Reprogramar
+            </button>
+          )}
+          {cancel?.canCancel && (
+            <button
+              type="button"
+              data-testid={`appointment-cancel-${booking.id}`}
+              onClick={cancel.onRequest}
+              className={`${buttonDangerOutline} flex-1 sm:flex-none`}
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -92,6 +101,7 @@ const ClientAppointmentsView = observer(() => {
   const vm = useClientAppointmentsViewModel();
   const rescheduleVM = useRescheduleViewModel();
   const authVM = useAuthViewModel();
+  const onboarding = useOnboardingViewModel();
 
   useEffect(() => {
     const userId = authVM.currentUser?.id;
@@ -99,6 +109,15 @@ const ClientAppointmentsView = observer(() => {
       vm.load(userId);
     }
   }, [vm, authVM.currentUser]);
+
+  // Ver Mis citas completa el paso de la guía, entre por donde entre: enlace, guía o recarga directa.
+  // `start` es idempotente y va primero para que el paso se guarde aunque la guía aún no se haya cargado.
+  useEffect(() => {
+    const userId = authVM.currentUser?.id;
+    if (!userId) return;
+    onboarding.start(userId, 'client');
+    onboarding.markSeen('appointments');
+  }, [onboarding, authVM.currentUser]);
 
   if (vm.isLoading) {
     return (

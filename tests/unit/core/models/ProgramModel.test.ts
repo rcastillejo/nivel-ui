@@ -8,6 +8,7 @@ import {
   ProgramExpiredError,
   ActiveProgramAlreadyExistsError,
   NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramValidationError,
   InvalidSessionCountError,
   ProgramFreezeError
@@ -215,12 +216,25 @@ describe('ProgramModel', () => {
       );
     });
 
-    it('rechaza si el cliente ya tiene un plan pendiente (como máximo un plan siguiente)', async () => {
+    it('rechaza con PendingProgramNotStartedError si su único plan está pendiente y aún no empieza', async () => {
       mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status: 'pending' })]);
 
-      await expect(programModel.createProgram(basePlan)).rejects.toThrow(NextProgramAlreadyExistsError);
+      await expect(programModel.createProgram(basePlan)).rejects.toThrow(PendingProgramNotStartedError);
       expect(mockProgramRepository.create).not.toHaveBeenCalled();
     });
+
+    it.each(['active', 'frozen'] as const)(
+      'rechaza con NextProgramAlreadyExistsError si ya hay un plan %s y otro pendiente (como máximo un siguiente)',
+      async (status) => {
+        mockProgramRepository.getByClient.mockResolvedValue([
+          pendingProgram({ id: 'p-current', status }),
+          pendingProgram({ id: 'p-next', status: 'pending' })
+        ]);
+
+        await expect(programModel.createProgram(basePlan)).rejects.toThrow(NextProgramAlreadyExistsError);
+        expect(mockProgramRepository.create).not.toHaveBeenCalled();
+      }
+    );
 
     it.each(['active', 'frozen'] as const)(
       'con un plan %s en curso registra el siguiente como pendiente (hito 3)',
@@ -244,8 +258,28 @@ describe('ProgramModel', () => {
       await expect(programModel.createProgram(basePlan)).resolves.toMatchObject({ status: 'pending' });
     });
 
-    it('el aviso nombra al cliente (no su id) y dice que ya tiene su siguiente plan', async () => {
+    it('el aviso del plan sin empezar nombra al cliente (no su id) y no habla de un plan en curso', async () => {
       mockProgramRepository.getByClient.mockResolvedValue([pendingProgram({ status: 'pending' })]);
+      vi.mocked(mockDataService.clients.getById).mockResolvedValue({
+        id: 'client1',
+        name: 'Juan Pérez',
+        email: 'juan@example.com',
+        phone: '555-0000',
+        status: 'active',
+        createdAt: new Date()
+      });
+
+      const error = await programModel.createProgram(basePlan).catch((e: Error) => e);
+
+      expect((error as Error).message).toContain("El cliente 'Juan Pérez' ya tiene un plan registrado que aún no empieza");
+      expect((error as Error).message).not.toContain('siguiente plan');
+    });
+
+    it('el aviso del siguiente plan nombra al cliente cuando ya hay un plan en curso', async () => {
+      mockProgramRepository.getByClient.mockResolvedValue([
+        pendingProgram({ id: 'p-current', status: 'active' }),
+        pendingProgram({ id: 'p-next', status: 'pending' })
+      ]);
       vi.mocked(mockDataService.clients.getById).mockResolvedValue({
         id: 'client1',
         name: 'Juan Pérez',
@@ -936,6 +970,39 @@ describe('ProgramModel: cambio de plan al terminar (hito 3)', () => {
     );
 
     await expect(model.countFutureBookings('p1')).resolves.toBe(3);
+  });
+
+  it('cuenta las sesiones cumplidas: citas confirmadas del plan con día anterior a hoy', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1', { clientIds: ['client1', 'client2'] }));
+    vi.mocked(mockDataService.bookings.getByClient).mockImplementation(async (clientId: string) =>
+      clientId === 'client1'
+        ? [
+            booking('b1', '2026-12-12'),
+            booking('b3', '2026-12-11'),
+            booking('b7', '2026-12-01'),
+            booking('b4', '2026-12-05', { status: 'cancelled' }),
+            booking('b5', '2026-12-02', { programId: 'otro' }),
+            booking('b9', '2026-12-20')
+          ]
+        : [booking('b3', '2026-12-11'), booking('b8', '2026-12-10', { clientId: 'client2' })]
+    );
+
+    // hoy (12 dic) y el futuro no cuentan; canceladas y de otro plan tampoco; el dúo no duplica
+    await expect(model.countCompletedSessions('p1')).resolves.toBe(3);
+  });
+
+  it('una cita de hoy no es cumplida: sigue contando como futura, nunca en ambos lados', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1'));
+    vi.mocked(mockDataService.bookings.getByClient).mockResolvedValue([booking('hoy', '2026-12-12')]);
+
+    await expect(model.countCompletedSessions('p1')).resolves.toBe(0);
+    await expect(model.countFutureBookings('p1')).resolves.toBe(1);
+  });
+
+  it('contar sesiones cumplidas de un plan que no existe lanza ProgramNotFoundError', async () => {
+    mockProgramRepository.getById.mockResolvedValue(null);
+
+    await expect(model.countCompletedSessions('p1')).rejects.toThrow(ProgramNotFoundError);
   });
 
   it('el plan siguiente es el pendiente de un cliente con un plan en curso', async () => {

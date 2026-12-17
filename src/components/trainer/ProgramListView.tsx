@@ -10,6 +10,7 @@ import { Program } from '@/core/types';
 import RenewProgramModal from './RenewProgramModal';
 import FreezeProgramModal from './FreezeProgramModal';
 import PlanSessionsView from './PlanSessionsView';
+import { buttonDanger, buttonSecondary } from '@/components/ui/buttonStyles';
 
 function SessionsBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;
@@ -27,7 +28,7 @@ function SessionsBar({ used, total }: { used: number; total: number }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="text-xs text-gray-400 mt-1 text-right">{total} total</div>
+      <div className="text-xs text-gray-500 mt-1 text-right">{total} total</div>
     </div>
   );
 }
@@ -286,14 +287,14 @@ const ProgramListView = observer(function ProgramListView() {
               <button
                 data-testid="end-program-confirm-cancel"
                 onClick={() => setEndTarget(null)}
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                className={`${buttonSecondary} flex-1`}
               >
                 Cancelar
               </button>
               <button
                 data-testid="end-program-confirm-submit"
                 onClick={handleEndConfirm}
-                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
+                className={`${buttonDanger} flex-1`}
               >
                 Terminar plan
               </button>

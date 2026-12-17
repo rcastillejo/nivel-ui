@@ -16,6 +16,8 @@ import {
 import {
   ProgramNotFoundError,
   ActiveProgramAlreadyExistsError,
+  NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramValidationError,
   InvalidSessionCountError
 } from '../types/errors';
@@ -60,10 +62,31 @@ function emptyForm(): ProgramFormData {
 
 const ONGOING: Program['status'][] = ['pending', 'active', 'frozen'];
 
+const CREATE_FALLBACK_MESSAGE = 'No se pudo registrar el plan. Inténtalo de nuevo';
+
+type CreateDomainError =
+  | ActiveProgramAlreadyExistsError
+  | NextProgramAlreadyExistsError
+  | PendingProgramNotStartedError
+  | ProgramValidationError
+  | InvalidSessionCountError;
+
+function isCreateDomainError(err: unknown): err is CreateDomainError {
+  return (
+    err instanceof ActiveProgramAlreadyExistsError ||
+    err instanceof NextProgramAlreadyExistsError ||
+    err instanceof PendingProgramNotStartedError ||
+    err instanceof ProgramValidationError ||
+    err instanceof InvalidSessionCountError
+  );
+}
+
 export class ProgramViewModel {
   // Estado observable
   programs: Program[] = [];
   activeProgram: Program | null = null;
+  /** Citas ya cumplidas del plan en curso (null: sin plan o sin dato). No es el saldo `usedSessions`. */
+  completedSessions: number | null = null;
   /** Último plan vencido, solo cuando el cliente no tiene plan en curso. */
   expiredProgram: Program | null = null;
   /** Plan siguiente (pendiente) del cliente, que empieza cuando termine el actual. */
@@ -72,6 +95,8 @@ export class ProgramViewModel {
   clientsWithoutPlan: string[] = [];
   isLoading = false;
   error: string | null = null;
+  /** Error del formulario de registro; solo lo muestra ese formulario (no la lista de planes). */
+  createError: string | null = null;
 
   // Estado del formulario por catálogo: sin fechas, el plan empieza con la primera reserva
   formData: ProgramFormData = emptyForm();
@@ -150,9 +175,12 @@ export class ProgramViewModel {
       const program = await this.model.getCurrentProgram(clientId);
       const expired = program ? null : await this.model.getLatestExpiredProgram(clientId);
       const next = program ? await this.model.getNextProgram(clientId) : null;
+      // Un conteo que falla no debe esconder el plan: queda sin dato
+      const completed = program ? await this.loadCompletedSessions(program.id) : null;
       if (request !== this.activeProgramRequest) return;
       runInAction(() => {
         this.activeProgram = program;
+        this.completedSessions = completed;
         this.expiredProgram = expired;
         this.nextProgram = next ?? null;
         this.error = null;
@@ -163,6 +191,15 @@ export class ProgramViewModel {
       });
     } finally {
       this.setLoading(false);
+    }
+  }
+
+  /** Sesiones cumplidas del plan; null si no se pudieron contar (no debe afectar al resto de Mi Plan). */
+  private async loadCompletedSessions(programId: string): Promise<number | null> {
+    try {
+      return (await this.model.countCompletedSessions(programId)) ?? null;
+    } catch {
+      return null;
     }
   }
 
@@ -184,7 +221,7 @@ export class ProgramViewModel {
   async createProgram(): Promise<boolean> {
     if (!this.canCreateProgram) {
       runInAction(() => {
-        this.error = 'Faltan datos para crear el programa';
+        this.createError = 'Faltan datos para crear el programa';
       });
       return false;
     }
@@ -208,7 +245,7 @@ export class ProgramViewModel {
       const createdProgram = await this.model.createProgram(programData);
 
       runInAction(() => {
-        this.error = null;
+        this.createError = null;
         this.programs.push(createdProgram);
         this.openSuccessModal(createdProgram);
         this.resetForm();
@@ -217,15 +254,10 @@ export class ProgramViewModel {
       return true;
     } catch (err) {
       runInAction(() => {
-        if (err instanceof ActiveProgramAlreadyExistsError) {
-          this.error = err.message;
-        } else if (err instanceof ProgramValidationError) {
-          this.error = err.message;
-        } else if (err instanceof InvalidSessionCountError) {
-          this.error = err.message;
-        } else {
-          this.error = err instanceof Error ? err.message : 'Error creando programa';
-        }
+        // Un rechazo no puede convivir con el aviso de éxito del plan anterior
+        this.closeSuccessModal();
+        // Solo los errores de dominio llegan a la UI; el resto (infraestructura) se oculta
+        this.createError = isCreateDomainError(err) ? err.message : CREATE_FALLBACK_MESSAGE;
       });
       return false;
     } finally {
@@ -516,12 +548,17 @@ export class ProgramViewModel {
     this.browseSessions = null;
   }
 
+  /** Vacía el formulario; el entrenador es contexto (no un campo) y se conserva. */
   resetForm() {
-    this.formData = emptyForm();
+    this.formData = { ...emptyForm(), trainerId: this.formData.trainerId };
   }
 
   clearError() {
     this.error = null;
+  }
+
+  clearCreateError() {
+    this.createError = null;
   }
 
   private setLoading(loading: boolean) {

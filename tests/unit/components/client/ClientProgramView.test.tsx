@@ -30,10 +30,11 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
   };
 }
 
-function mockProgramVM(program: Program | null, expiredProgram: Program | null = null) {
+function mockProgramVM(program: Program | null, expiredProgram: Program | null = null, completedSessions: number | null = 0) {
   const pending = program ? program.totalSessions - program.usedSessions : null;
   const vm = {
     activeProgram: program,
+    completedSessions,
     hasCurrentProgram: !!program && ['pending', 'active', 'frozen'].includes(program.status),
     hasActiveProgram: program?.status === 'active',
     activeProgramPendingSessions: pending,
@@ -274,5 +275,50 @@ describe('ClientProgramView: "Plan" en lugar de "Programa" (hito 7)', () => {
 
     expect(container).not.toHaveTextContent('¡Ya ves resultados!');
     expect(container).not.toHaveTextContent('sesiones mínimas recomendadas');
+  });
+});
+
+describe('ClientProgramView: sesiones realizadas (QA #297, hito 2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuthViewModel).mockReturnValue({
+      currentUser: { id: 'client1', email: 'cliente@nivel.gym', role: 'client' },
+    } as ReturnType<typeof useAuthViewModel>);
+  });
+
+  it('"Sesiones realizadas" muestra las cumplidas y no las reservas futuras', () => {
+    // 5 reservadas (saldo consumido) pero solo 2 ya pasaron
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 5 }), null, 2);
+
+    render(<ClientProgramView />);
+
+    const card = screen.getByText('Sesiones realizadas').parentElement as HTMLElement;
+    expect(card).toHaveTextContent('2');
+    expect(card).not.toHaveTextContent('5');
+  });
+
+  it('las pendientes siguen saliendo del saldo (total menos reservadas)', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 5 }), null, 2);
+
+    render(<ClientProgramView />);
+
+    expect(screen.getByText('Sesiones pendientes').parentElement).toHaveTextContent('7');
+  });
+
+  it('sin dato de realizadas muestra un guion y no un número inventado', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 5 }), null, null);
+
+    render(<ClientProgramView />);
+
+    expect(screen.getByText('Sesiones realizadas').parentElement).toHaveTextContent('—');
+  });
+
+  it('con pocas sesiones el aviso dice "sesiones" y no "sesiónes"', () => {
+    mockProgramVM(makeProgram({ status: 'active', usedSessions: 10 }), null, 8);
+
+    render(<ClientProgramView />);
+
+    expect(document.body.textContent).toContain('Te quedan 2 sesiones');
+    expect(document.body.textContent).not.toContain('sesiónes');
   });
 });

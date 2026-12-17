@@ -12,6 +12,7 @@ export interface DispatchDeps {
 export interface DispatchResult {
   sent: number;
   failed: number;
+  /** Sin enviar y sin error: otro envío lo reservó, o la persona no tiene celulares activos. */
   skipped: number;
 }
 
@@ -26,7 +27,7 @@ function add(a: DispatchResult, b: DispatchResult): DispatchResult {
 
 /** Resultado de un envío a todos los celulares de una persona. */
 interface Delivery {
-  status: 'sent' | 'failed';
+  status: 'sent' | 'failed' | 'skipped';
   devices: number;
   detail: string | null;
 }
@@ -36,7 +37,7 @@ async function sendToDevices(deps: DispatchDeps, userId: string, payload: string
   const { store, send } = deps;
   try {
     const devices = await store.activeDevices(userId);
-    if (devices.length === 0) return { status: 'failed', devices: 0, detail: 'sin_celulares' };
+    if (devices.length === 0) return { status: 'skipped', devices: 0, detail: 'sin_celulares' };
 
     let delivered = 0;
     const failures: string[] = [];

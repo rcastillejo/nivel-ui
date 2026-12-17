@@ -7,6 +7,7 @@ import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { NotificationsToggle } from '@/components/NotificationsToggle';
 import { ClientOnboarding } from '@/components/client/ClientOnboarding';
 import { PageHeader } from '@/components/PageHeader';
+import { buttonSecondary } from '@/components/ui/buttonStyles';
 
 export default function ClientPage() {
   const authVM = useAuthViewModel();
@@ -27,14 +28,14 @@ export default function ClientPage() {
               <Link
                 href="/client/citas"
                 data-testid="link-my-appointments"
-                className="text-sm font-medium text-blue-600 hover:text-blue-800"
+                className={`${buttonSecondary} w-full sm:w-auto`}
               >
                 Mis citas
               </Link>
               <NotificationsToggle />
               <button
                 onClick={() => authVM.signOut()}
-                className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+                className={`${buttonSecondary} flex-1 sm:flex-none`}
               >
                 Cerrar sesión
               </button>

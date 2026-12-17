@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Booking, ZONE_CONFIG } from '@/core/types';
+import { buttonDanger, buttonSecondary } from '@/components/ui/buttonStyles';
 
 interface CancelAppointmentDialogProps {
   booking: Booking;
@@ -60,7 +61,7 @@ export default function CancelAppointmentDialog({
             data-testid="cancel-dismiss"
             onClick={onDismiss}
             disabled={isCancelling}
-            className="flex-1 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className={`${buttonSecondary} flex-1`}
           >
             Mantener cita
           </button>
@@ -69,7 +70,7 @@ export default function CancelAppointmentDialog({
             data-testid="cancel-confirm"
             onClick={onConfirm}
             disabled={isCancelling}
-            className="flex-1 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+            className={`${buttonDanger} flex-1`}
           >
             {isCancelling ? 'Cancelando...' : 'Sí, cancelar'}
           </button>

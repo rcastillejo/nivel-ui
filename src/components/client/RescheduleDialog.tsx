@@ -8,6 +8,7 @@ import { useRescheduleViewModel } from '@/core/providers/ViewModelProvider';
 import { ZONE_CONFIG, ZoneType } from '@/core/types';
 import CalendarStep from '../CalendarStep';
 import TimeSelectionView from '../TimeSelectionView';
+import { closeIconButton } from '@/components/ui/buttonStyles';
 
 // Una cita dúo solo se mueve dentro del gym
 const GYM_ONLY: readonly ZoneType[] = ['gym'];
@@ -66,7 +67,7 @@ const RescheduleDialog = observer(function RescheduleDialog({ onRescheduled }: R
             aria-label="Cerrar"
             onClick={() => vm.close()}
             disabled={vm.isSubmitting}
-            className="text-2xl leading-none text-gray-500 hover:text-gray-700 disabled:opacity-50"
+            className={`${closeIconButton} disabled:opacity-50`}
           >
             ×
           </button>

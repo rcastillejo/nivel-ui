@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useNotificationsViewModel } from '@/core/providers/ViewModelProvider';
+import { buttonBase } from '@/components/ui/buttonStyles';
 
 /**
  * Ayuda, error o estado de los avisos: ocupa su propia fila debajo de los botones de la cuenta,
@@ -49,7 +50,7 @@ export const NotificationsToggle = observer(function NotificationsToggle() {
         disabled={vm.isBusy}
         aria-pressed={isOn}
         data-testid="notifications-toggle"
-        className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-60 ${
+        className={`${buttonBase} flex-1 sm:flex-none focus-visible:ring-blue-500 ${
           isOn
             ? 'bg-green-50 text-green-800 border border-green-300 hover:bg-green-100'
             : 'bg-white text-blue-700 border border-blue-300 hover:bg-blue-50'
