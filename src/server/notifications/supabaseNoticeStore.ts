@@ -98,7 +98,7 @@ export class SupabaseNoticeStore implements NoticeStore {
     eventId: string,
     recipientId: string,
     channel: NoticeChannel,
-    status: 'sent' | 'failed',
+    status: 'sent' | 'failed' | 'skipped',
     devices: number,
     detail: string | null,
   ): Promise<void> {

@@ -119,12 +119,12 @@ describe('SupabaseNoticeStore', () => {
     await expect(store.claim('e1', 'u1', 'push')).resolves.toBe(true);
     expect(rpc).toHaveBeenCalledWith('claim_notice', { p_event_id: 'e1', p_recipient_id: 'u1', p_channel: 'push' });
 
-    await store.finish('e1', 'u1', 'push', 'failed', 0, 'sin_celulares');
+    await store.finish('e1', 'u1', 'push', 'skipped', 0, 'sin_celulares');
     expect(rpc).toHaveBeenCalledWith('finish_notice', {
       p_event_id: 'e1',
       p_recipient_id: 'u1',
       p_channel: 'push',
-      p_status: 'failed',
+      p_status: 'skipped',
       p_devices: 0,
       p_detail: 'sin_celulares',
     });

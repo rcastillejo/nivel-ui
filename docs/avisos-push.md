@@ -82,8 +82,10 @@ Si prefieres no usar el Action:
   la zona. Tocarlo abre la pestaña del entrenador.
 - Cada cambio queda en `booking_events`; cada intento de envío, en
   `notification_log`. Un cambio de hace más de 2 horas ya no se envía.
-- Si el entrenador no tiene celulares activos, el intento queda como `failed`
-  con `sin_celulares` (el hito 4 lo enviará por correo).
+- Si el entrenador no tiene celulares activos, el intento queda como `skipped`
+  con `sin_celulares`: no es un error, no había a dónde enviar (el hito 4 lo
+  enviará por correo). `failed` queda para los envíos que sí se intentaron y
+  fallaron.
 
 ## Qué avisa el hito 3
 
@@ -98,7 +100,7 @@ Si prefieres no usar el Action:
   reservas del cliente también envían lo pendiente del otro lado.
 - Si esa llamada falla, el aviso queda pendiente y sale con la siguiente
   cancelación o reserva, siempre que no hayan pasado 2 horas.
-- Sin celulares activos del cliente queda `failed` con `sin_celulares`.
+- Sin celulares activos del cliente queda `skipped` con `sin_celulares`.
 
 ## Cómo probar
 
