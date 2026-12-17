@@ -3,6 +3,7 @@ import { Booking, Trainer, ZoneType } from '../types';
 import { BookingValidationError, InvalidTimeZoneError } from '../types/errors';
 import { isValidTimeZone, zonedDateTimeToUtc } from '../utils/timezone';
 import { GYM_TIME_ZONE } from '../utils/businessHours';
+import { BOOKING_DURATION_MINUTES } from '../utils/bookingSlots';
 import { BookingModel } from './BookingModel';
 import { ProgramModel } from './ProgramModel';
 
@@ -27,7 +28,6 @@ export interface RescheduleBookingInput {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
-const BOOKING_DURATION_MINUTES = 60;
 
 /**
  * Si reservar y reprogramar exigen un plan usable. Una función se consulta en cada reserva o
