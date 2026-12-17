@@ -79,3 +79,50 @@ test.describe('recorrido base de planes', () => {
     await clientContext.close();
   });
 });
+
+test.describe('alta de planes seguidos (QA #297, hito 1)', () => {
+  let trainer: TestAccount | undefined;
+  let first: TestAccount | undefined;
+  let second: TestAccount | undefined;
+
+  test.beforeAll(async () => {
+    trainer = await createTestAccount('trainer');
+    first = await createTestAccount('client');
+    second = await createTestAccount('client');
+  });
+
+  test.afterAll(async () => {
+    await deleteTestAccount(first);
+    await deleteTestAccount(second);
+    await deleteTestAccount(trainer);
+  });
+
+  test('registra dos planes seguidos sin recargar y el rechazo muestra un solo mensaje correcto', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signIn(page, trainer as TestAccount);
+
+    // 1. Primer plan: tras registrarlo, el formulario sigue listo para otro.
+    await createPlanAsTrainer(page, { clientId: (first as TestAccount).userId, sessions: '8' });
+
+    // 2. Segundo plan para otro cliente, sin recargar ni pulsar "Limpiar".
+    await page.getByTestId(`client-checkbox-${(second as TestAccount).userId}`).check();
+    await expect(page.getByTestId('btn-submit-program')).toBeEnabled();
+    await page.getByTestId('btn-submit-program').click();
+    await expect(page.getByTestId('create-program-success')).toContainText('registrado');
+
+    // 3. Un tercer plan para quien ya tiene uno sin empezar se rechaza con el mensaje correcto.
+    await page.getByTestId(`client-checkbox-${(first as TestAccount).userId}`).check();
+    await page.getByTestId('btn-submit-program').click();
+
+    const error = page.getByTestId('create-program-error');
+    await expect(error).toBeVisible();
+    await expect(error).toContainText('aún no empieza');
+    await expect(error).not.toContainText('siguiente plan');
+    // Sin el aviso verde del plan anterior y con el error una sola vez en pantalla.
+    await expect(page.getByTestId('create-program-success')).toBeHidden();
+    await expect(page.getByText('aún no empieza')).toHaveCount(1);
+
+    await context.close();
+  });
+});

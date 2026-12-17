@@ -10,6 +10,7 @@ import {
   ProgramValidationError,
   InvalidSessionCountError,
   NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramFreezeError
 } from '@/core/types/errors';
 
@@ -130,7 +131,7 @@ describe('ProgramViewModel', () => {
 
       programViewModel.resetForm();
 
-      expect(programViewModel.formData).toEqual(EMPTY_FORM);
+      expect(programViewModel.formData).toEqual({ ...EMPTY_FORM, trainerId: 'trainer1' });
     });
   });
 
@@ -325,7 +326,8 @@ describe('ProgramViewModel', () => {
       expect(programViewModel.error).toBeNull();
       expect(programViewModel.showSuccessModal).toBe(true);
       expect(programViewModel.createdProgram).toEqual(newProgram);
-      expect(programViewModel.formData).toEqual(EMPTY_FORM);
+      expect(programViewModel.formData).toEqual({ ...EMPTY_FORM, trainerId: 'trainer1' });
+      expect(programViewModel.canCreateProgram).toBe(false);
     });
 
     it('registra un plan Especial con las sesiones escritas', async () => {
@@ -349,7 +351,8 @@ describe('ProgramViewModel', () => {
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(false);
-      expect(programViewModel.error).toBe('El plan debe tener al menos 1 sesión');
+      expect(programViewModel.createError).toBe('El plan debe tener al menos 1 sesión');
+      expect(programViewModel.error).toBeNull();
     });
 
     it('should handle active program already exists error', async () => {
@@ -360,7 +363,75 @@ describe('ProgramViewModel', () => {
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(false);
-      expect(programViewModel.error).toContain('cliente');
+      expect(programViewModel.createError).toContain('cliente');
+    });
+
+    it('permite registrar dos planes seguidos sin recargar ni limpiar el formulario', async () => {
+      fillForm();
+      mockProgramModel.createProgram.mockResolvedValue(newProgram);
+      await programViewModel.createProgram();
+
+      programViewModel.setFormClientIds(['client2']);
+
+      expect(programViewModel.formData.trainerId).toBe('trainer1');
+      expect(programViewModel.canCreateProgram).toBe(true);
+      await expect(programViewModel.createProgram()).resolves.toBe(true);
+      expect(mockProgramModel.createProgram).toHaveBeenCalledTimes(2);
+    });
+
+    it('un rechazo tras un éxito cierra el aviso de éxito y muestra un solo error', async () => {
+      fillForm();
+      mockProgramModel.createProgram.mockResolvedValueOnce(newProgram);
+      await programViewModel.createProgram();
+      expect(programViewModel.showSuccessModal).toBe(true);
+
+      programViewModel.setFormClientIds(['client1']);
+      mockProgramModel.createProgram.mockRejectedValueOnce(new PendingProgramNotStartedError('client1', 'Juan'));
+      const result = await programViewModel.createProgram();
+
+      expect(result).toBe(false);
+      expect(programViewModel.showSuccessModal).toBe(false);
+      expect(programViewModel.createdProgram).toBeNull();
+      expect(programViewModel.createError).toContain('aún no empieza');
+      expect(programViewModel.error).toBeNull();
+    });
+
+    it('un éxito tras un rechazo limpia el error del formulario', async () => {
+      fillForm();
+      mockProgramModel.createProgram.mockRejectedValueOnce(new PendingProgramNotStartedError('client1', 'Juan'));
+      await programViewModel.createProgram();
+      expect(programViewModel.createError).not.toBeNull();
+
+      programViewModel.setFormClientIds(['client2']);
+      mockProgramModel.createProgram.mockResolvedValueOnce(newProgram);
+      await programViewModel.createProgram();
+
+      expect(programViewModel.createError).toBeNull();
+      expect(programViewModel.showSuccessModal).toBe(true);
+    });
+
+    it('no muestra mensajes de infraestructura: un error que no es de dominio da un mensaje genérico', async () => {
+      fillForm();
+      mockProgramModel.createProgram.mockRejectedValue(new Error('duplicate key value violates unique constraint "programs_pkey"'));
+
+      await programViewModel.createProgram();
+
+      expect(programViewModel.createError).toBe('No se pudo registrar el plan. Inténtalo de nuevo');
+      expect(programViewModel.createError).not.toContain('constraint');
+    });
+
+    it('clearCreateError limpia solo el error del formulario', async () => {
+      fillForm();
+      mockProgramModel.createProgram.mockRejectedValue(new PendingProgramNotStartedError('client1', 'Juan'));
+      await programViewModel.createProgram();
+      runInAction(() => {
+        programViewModel.error = 'otro error';
+      });
+
+      programViewModel.clearCreateError();
+
+      expect(programViewModel.createError).toBeNull();
+      expect(programViewModel.error).toBe('otro error');
     });
 
     it('should return false when form is incomplete', async () => {
@@ -369,7 +440,7 @@ describe('ProgramViewModel', () => {
       const result = await programViewModel.createProgram();
 
       expect(result).toBe(false);
-      expect(programViewModel.error).toBe('Faltan datos para crear el programa');
+      expect(programViewModel.createError).toBe('Faltan datos para crear el programa');
       expect(mockProgramModel.createProgram).not.toHaveBeenCalled();
     });
   });

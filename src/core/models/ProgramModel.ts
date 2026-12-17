@@ -4,6 +4,7 @@ import {
   ProgramNotFoundError,
   ProgramExpiredError,
   NextProgramAlreadyExistsError,
+  PendingProgramNotStartedError,
   ProgramValidationError,
   InvalidSessionCountError,
   ProgramFreezeError
@@ -402,7 +403,12 @@ export class ProgramModel {
     for (const clientId of clientIds) {
       const programs = await this.getProgramsByClient(clientId);
       if (programs.some(p => p.status === 'pending')) {
-        throw new NextProgramAlreadyExistsError(clientId, await this.getClientName(clientId));
+        const clientName = await this.getClientName(clientId);
+        // Sin plan iniciado, el pendiente es el actual (aún sin empezar), no un "siguiente".
+        if (!programs.some(p => STARTED_STATUSES.includes(p.status))) {
+          throw new PendingProgramNotStartedError(clientId, clientName);
+        }
+        throw new NextProgramAlreadyExistsError(clientId, clientName);
       }
     }
   }
