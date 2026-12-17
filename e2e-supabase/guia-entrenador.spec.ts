@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createTestAccount, deleteTestAccount, grantGymAdmin, type TestAccount } from './support/accounts';
+import { createTestAccount, deleteTestAccount, grantGymAdmin, setOnboardingGuideEnabled, type TestAccount } from './support/accounts';
 import { signIn } from './support/auth';
 import { seedTrainerSlot } from './support/schedule';
 import { nextBookableLimaDate } from './support/limaDate';
@@ -18,9 +18,12 @@ test.describe('guía de primeros pasos del entrenador', () => {
     trainer = await createTestAccount('trainer');
     admin = await createTestAccount('trainer');
     await grantGymAdmin(admin);
+    // La guía nace apagada: el administrador la enciende
+    await setOnboardingGuideEnabled(true);
   });
 
   test.afterAll(async () => {
+    await setOnboardingGuideEnabled(false);
     await deleteTestAccount(trainer);
     await deleteTestAccount(admin);
   });

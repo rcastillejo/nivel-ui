@@ -5,6 +5,7 @@ import { observer } from 'mobx-react-lite';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import {
   useBusinessHoursViewModel,
+  useGymSettingsViewModel,
   useNotificationsViewModel,
   useOnboardingViewModel,
   useProgramViewModel,
@@ -40,6 +41,7 @@ export const TrainerOnboarding = observer(function TrainerOnboarding({ onNavigat
   const programVM = useProgramViewModel();
   const businessHoursVM = useBusinessHoursViewModel();
   const notificationsVM = useNotificationsViewModel();
+  const settingsVM = useGymSettingsViewModel();
 
   const userId = authVM.currentUser?.id ?? null;
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export const TrainerOnboarding = observer(function TrainerOnboarding({ onNavigat
     let alive = true;
     void (async () => {
       try {
+        void settingsVM.loadOnboardingGuide();
         await trainerVM.loadCurrentTrainer(userId);
         const trainerId = trainerVM.selectedTrainerId;
         if (trainerId) await programVM.loadPrograms(trainerId);
@@ -61,7 +64,7 @@ export const TrainerOnboarding = observer(function TrainerOnboarding({ onNavigat
     return () => {
       alive = false;
     };
-  }, [userId, onboarding, trainerVM, programVM]);
+  }, [userId, onboarding, trainerVM, programVM, settingsVM]);
 
   const trainerId = trainerVM.selectedTrainerId;
   const linked = trainerId !== null;
@@ -79,7 +82,8 @@ export const TrainerOnboarding = observer(function TrainerOnboarding({ onNavigat
     }
   }, [loaded, known, linked, hasAvailability, programCount, isAdmin, notifications, onboarding]);
 
-  if (!userId) return null;
+  // La guía viene apagada: solo se muestra si el administrador la encendió
+  if (!userId || settingsVM.onboardingGuideEnabled !== true) return null;
 
   const handleAction = (step: OnboardingStep) => {
     if (step.action === 'enable-notifications') {
@@ -91,16 +95,18 @@ export const TrainerOnboarding = observer(function TrainerOnboarding({ onNavigat
   };
 
   return (
-    <OnboardingGuide
-      steps={onboarding.steps}
-      pendingCount={onboarding.pendingCount}
-      doneCount={onboarding.doneCount}
-      total={onboarding.total}
-      isReady={onboarding.isReady}
-      isOpen={onboarding.isOpen}
-      onOpen={() => onboarding.open()}
-      onClose={() => onboarding.close()}
-      onAction={handleAction}
-    />
+    <div className="mb-6">
+      <OnboardingGuide
+        steps={onboarding.steps}
+        pendingCount={onboarding.pendingCount}
+        doneCount={onboarding.doneCount}
+        total={onboarding.total}
+        isReady={onboarding.isReady}
+        isOpen={onboarding.isOpen}
+        onOpen={() => onboarding.open()}
+        onClose={() => onboarding.close()}
+        onAction={handleAction}
+      />
+    </div>
   );
 });

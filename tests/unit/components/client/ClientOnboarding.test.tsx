@@ -37,6 +37,7 @@ interface Setup {
   bookings?: number;
   requirePlan?: boolean | null;
   notifications?: PushStatus;
+  guideEnabled?: boolean | null;
 }
 
 function setup(options: Setup = {}) {
@@ -58,7 +59,12 @@ function setup(options: Setup = {}) {
     past: [],
     load: vi.fn(async () => {}),
   };
-  const settings = { requirePlan: options.requirePlan ?? false, load: vi.fn(async () => {}) };
+  const settings = {
+    requirePlan: options.requirePlan ?? false,
+    onboardingGuideEnabled: options.guideEnabled === undefined ? true : options.guideEnabled,
+    load: vi.fn(async () => {}),
+    loadOnboardingGuide: vi.fn(async () => {}),
+  };
   const notifications = { status: options.notifications ?? 'off', enable: vi.fn(async () => {}) };
   const booking = { showSuccessModal: false };
 
@@ -79,6 +85,16 @@ describe('ClientOnboarding', () => {
 
   it('sin sesión no muestra nada', () => {
     setup({ userId: null });
+    expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
+  });
+
+  it('con la guía apagada por el administrador no muestra nada', () => {
+    setup({ guideEnabled: false });
+    expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
+  });
+
+  it('mientras no sabe si está encendida no la muestra', () => {
+    setup({ guideEnabled: null });
     expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
   });
 

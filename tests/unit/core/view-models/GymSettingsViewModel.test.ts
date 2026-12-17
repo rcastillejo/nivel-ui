@@ -8,6 +8,8 @@ import { GymSettingsSaveError } from '@/core/types/errors';
 const model = {
   getRequirePlan: vi.fn(),
   setRequirePlan: vi.fn(),
+  getOnboardingGuideEnabled: vi.fn(),
+  setOnboardingGuideEnabled: vi.fn(),
 };
 
 describe('GymSettingsViewModel', () => {
@@ -106,5 +108,58 @@ describe('GymSettingsViewModel', () => {
     vm.askToChange();
 
     expect(vm.pending).toBeNull();
+  });
+
+  describe('guía de primeros pasos', () => {
+    it('al inicio no se sabe si está encendida', () => {
+      expect(vm.onboardingGuideEnabled).toBeNull();
+    });
+
+    it('carga si está encendida', async () => {
+      model.getOnboardingGuideEnabled.mockResolvedValue(true);
+
+      await vm.loadOnboardingGuide();
+
+      expect(vm.onboardingGuideEnabled).toBe(true);
+    });
+
+    it('la guía viene apagada', async () => {
+      model.getOnboardingGuideEnabled.mockResolvedValue(false);
+
+      await vm.loadOnboardingGuide();
+
+      expect(vm.onboardingGuideEnabled).toBe(false);
+    });
+
+    it('si no puede leerla la deja sin valor (oculta) y no muestra error', async () => {
+      model.getOnboardingGuideEnabled.mockRejectedValue(new Error('timeout'));
+
+      await vm.loadOnboardingGuide();
+
+      expect(vm.onboardingGuideEnabled).toBeNull();
+      expect(vm.error).toBeNull();
+    });
+
+    it('al encenderla la guarda sin pedir confirmar', async () => {
+      model.setOnboardingGuideEnabled.mockResolvedValue(undefined);
+
+      await vm.setOnboardingGuide(true);
+
+      expect(model.setOnboardingGuideEnabled).toHaveBeenCalledWith(true);
+      expect(vm.onboardingGuideEnabled).toBe(true);
+      expect(vm.guideSaveError).toBeNull();
+      expect(vm.isSavingGuide).toBe(false);
+    });
+
+    it('si no es administrador muestra el motivo y no cambia el valor', async () => {
+      model.getOnboardingGuideEnabled.mockResolvedValue(false);
+      await vm.loadOnboardingGuide();
+      model.setOnboardingGuideEnabled.mockRejectedValue(new GymSettingsSaveError('not_admin'));
+
+      await vm.setOnboardingGuide(true);
+
+      expect(vm.onboardingGuideEnabled).toBe(false);
+      expect(vm.guideSaveError).toBe('Solo un administrador del gimnasio puede cambiar este ajuste');
+    });
   });
 });

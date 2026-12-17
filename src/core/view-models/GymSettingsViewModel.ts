@@ -22,6 +22,11 @@ export class GymSettingsViewModel {
   saveError: string | null = null;
   savedMessage: string | null = null;
 
+  /** Guía de primeros pasos: null mientras no se sepa (se oculta); apagada por defecto. */
+  onboardingGuideEnabled: boolean | null = null;
+  isSavingGuide = false;
+  guideSaveError: string | null = null;
+
   constructor(private model: GymSettingsModel) {
     makeAutoObservable(this);
   }
@@ -42,6 +47,41 @@ export class GymSettingsViewModel {
     } finally {
       runInAction(() => {
         this.isLoading = false;
+      });
+    }
+  }
+
+  /** Sin poder leer el ajuste la guía queda oculta: mejor no mostrarla que mostrarla sin permiso. */
+  async loadOnboardingGuide(): Promise<void> {
+    try {
+      const enabled = await this.model.getOnboardingGuideEnabled();
+      runInAction(() => {
+        this.onboardingGuideEnabled = enabled;
+      });
+    } catch {
+      runInAction(() => {
+        this.onboardingGuideEnabled = null;
+      });
+    }
+  }
+
+  /** Enciende o apaga la guía para todos. No pide confirmar: no cambia reservas ni planes. */
+  async setOnboardingGuide(enabled: boolean): Promise<void> {
+    if (this.isSavingGuide) return;
+    this.isSavingGuide = true;
+    this.guideSaveError = null;
+    try {
+      await this.model.setOnboardingGuideEnabled(enabled);
+      runInAction(() => {
+        this.onboardingGuideEnabled = enabled;
+      });
+    } catch (err) {
+      runInAction(() => {
+        this.guideSaveError = errorMessage(err, 'No se pudo guardar los ajustes del gimnasio');
+      });
+    } finally {
+      runInAction(() => {
+        this.isSavingGuide = false;
       });
     }
   }

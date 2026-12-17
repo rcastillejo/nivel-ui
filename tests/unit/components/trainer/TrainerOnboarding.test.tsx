@@ -14,6 +14,7 @@ vi.mock('@/core/providers/ViewModelProvider', () => ({
   useTrainerViewModel: vi.fn(),
   useProgramViewModel: vi.fn(),
   useBusinessHoursViewModel: vi.fn(),
+  useGymSettingsViewModel: vi.fn(),
   useNotificationsViewModel: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ import {
   useTrainerViewModel,
   useProgramViewModel,
   useBusinessHoursViewModel,
+  useGymSettingsViewModel,
   useNotificationsViewModel,
 } from '@/core/providers/ViewModelProvider';
 import { TrainerOnboarding } from '@/components/trainer/TrainerOnboarding';
@@ -35,6 +37,7 @@ interface Setup {
   programs?: number;
   isAdmin?: boolean;
   notifications?: PushStatus;
+  guideEnabled?: boolean | null;
 }
 
 function schedule(available: boolean): TrainerSchedule {
@@ -63,6 +66,10 @@ function setup(options: Setup = {}) {
   };
   const businessHours = { isAdmin: options.isAdmin ?? false };
   const notifications = { status: options.notifications ?? 'off', enable: vi.fn(async () => {}) };
+  const settings = {
+    onboardingGuideEnabled: options.guideEnabled === undefined ? true : options.guideEnabled,
+    loadOnboardingGuide: vi.fn(async () => {}),
+  };
   const onNavigate = vi.fn();
 
   vi.mocked(useAuthViewModel).mockReturnValue({ currentUser: userId ? { id: userId, email: 'd@x.com', role: 'trainer' } : null } as never);
@@ -71,9 +78,10 @@ function setup(options: Setup = {}) {
   vi.mocked(useProgramViewModel).mockReturnValue(program as never);
   vi.mocked(useBusinessHoursViewModel).mockReturnValue(businessHours as never);
   vi.mocked(useNotificationsViewModel).mockReturnValue(notifications as never);
+  vi.mocked(useGymSettingsViewModel).mockReturnValue(settings as never);
 
   render(<TrainerOnboarding onNavigate={onNavigate} />);
-  return { onboarding, trainer, program, notifications, onNavigate };
+  return { onboarding, trainer, program, notifications, settings, onNavigate };
 }
 
 const guide = () => screen.findByRole('region', { name: 'Primeros pasos' });
@@ -84,6 +92,21 @@ describe('TrainerOnboarding', () => {
   it('sin sesión no muestra nada', () => {
     setup({ userId: null });
     expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
+  });
+
+  it('con la guía apagada por el administrador no muestra nada', () => {
+    setup({ guideEnabled: false });
+    expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
+  });
+
+  it('mientras no sabe si está encendida no la muestra', () => {
+    setup({ guideEnabled: null });
+    expect(screen.queryByRole('button', { name: /Primeros pasos/ })).not.toBeInTheDocument();
+  });
+
+  it('pide el ajuste de la guía al gimnasio', async () => {
+    const { settings } = setup();
+    await waitFor(() => expect(settings.loadOnboardingGuide).toHaveBeenCalled());
   });
 
   it('carga al entrenador de la cuenta y luego sus planes', async () => {
