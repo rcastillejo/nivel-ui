@@ -109,4 +109,37 @@ describe('CalendarStep', () => {
       expect(dayCell(container, nextSunday).getAttribute('aria-disabled')).toBe('false');
     });
   });
+
+  describe('etiquetas de accesibilidad en español', () => {
+    it('los días llevan etiqueta en español y no en inglés', () => {
+      const { container } = render(<CalendarStep selectedDate={null} onDateSelect={vi.fn()} />);
+
+      const labels = Array.from(container.querySelectorAll('.react-datepicker__day'))
+        .map((el) => el.getAttribute('aria-label') ?? '')
+        .filter(Boolean);
+
+      expect(labels.length).toBeGreaterThan(20);
+      expect(labels.every((l) => /^(Elegir|No disponible) /.test(l))).toBe(true);
+      expect(labels.some((l) => /Choose|Not available/.test(l))).toBe(false);
+    });
+
+    it('un día cerrado se anuncia como no disponible', () => {
+      const openOnlySunday = (date: Date): boolean => date.getDay() === 0;
+      const { container } = render(<CalendarStep selectedDate={null} onDateSelect={vi.fn()} isDateOpen={openOnlySunday} />);
+
+      const disabled = Array.from(container.querySelectorAll('.react-datepicker__day--disabled'));
+
+      expect(disabled.length).toBeGreaterThan(0);
+      expect(disabled[0].getAttribute('aria-label')).toMatch(/^No disponible /);
+    });
+
+    it('los botones de mes y año están en español', () => {
+      const { container } = render(<CalendarStep selectedDate={null} onDateSelect={vi.fn()} />);
+
+      const aria = Array.from(container.querySelectorAll('[aria-label]')).map((el) => el.getAttribute('aria-label') ?? '');
+
+      expect(aria).toContain('Mes siguiente');
+      expect(`${container.textContent}|${aria.join('|')}`).not.toMatch(/Previous|Next/);
+    });
+  });
 });

@@ -8,6 +8,7 @@ import { useTrainerViewModel } from '@/core/providers/ViewModelProvider';
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { DaySchedule, TrainerSchedule } from '@/core/types';
 import { businessDaySlots, trainerDayWeekday } from '@/core/utils/businessHours';
+import { hoursLabel } from '@/core/utils/plurals';
 
 // Semana del entrenador: 0 = lunes … 6 = domingo (el domingo se muestra si el gimnasio abre)
 const WEEK_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -162,7 +163,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
             Configurar Horario Semanal
           </h3>
           <div className="text-sm text-gray-600">
-            Total de horas disponibles: <span className="font-semibold">{getTotalAvailableSlots()}</span>
+            Total de horas disponibles: <span className="font-semibold">{hoursLabel(getTotalAvailableSlots())}</span>
           </div>
         </div>
 
@@ -248,7 +249,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
         <div className="text-sm text-gray-600">
           {getTotalAvailableSlots() > 0 ? (
             <span className="text-green-700 font-medium">
-              ✓ {getTotalAvailableSlots()} horas configuradas
+              ✓ {hoursLabel(getTotalAvailableSlots())} configuradas
             </span>
           ) : (
             <span className="text-gray-500">
@@ -274,7 +275,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
         isOpen={showSaveModal}
         trainerName={trainerName}
         specialization=""
-        totalHours={getTotalAvailableSlots()}
+        totalSlots={getTotalAvailableSlots()}
         onConfirm={handleConfirmSave}
         onCancel={handleCancelSave}
         isSaving={isSaving}
@@ -285,7 +286,7 @@ const TrainerScheduleComponent = observer(function TrainerSchedule() {
         isOpen={showSuccessModal}
         trainerName={trainerName}
         specialization=""
-        totalHours={getTotalAvailableSlots()}
+        totalSlots={getTotalAvailableSlots()}
         onClose={handleCloseSuccess}
       />
     </div>
