@@ -972,6 +972,39 @@ describe('ProgramModel: cambio de plan al terminar (hito 3)', () => {
     await expect(model.countFutureBookings('p1')).resolves.toBe(3);
   });
 
+  it('cuenta las sesiones cumplidas: citas confirmadas del plan con día anterior a hoy', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1', { clientIds: ['client1', 'client2'] }));
+    vi.mocked(mockDataService.bookings.getByClient).mockImplementation(async (clientId: string) =>
+      clientId === 'client1'
+        ? [
+            booking('b1', '2026-12-12'),
+            booking('b3', '2026-12-11'),
+            booking('b7', '2026-12-01'),
+            booking('b4', '2026-12-05', { status: 'cancelled' }),
+            booking('b5', '2026-12-02', { programId: 'otro' }),
+            booking('b9', '2026-12-20')
+          ]
+        : [booking('b3', '2026-12-11'), booking('b8', '2026-12-10', { clientId: 'client2' })]
+    );
+
+    // hoy (12 dic) y el futuro no cuentan; canceladas y de otro plan tampoco; el dúo no duplica
+    await expect(model.countCompletedSessions('p1')).resolves.toBe(3);
+  });
+
+  it('una cita de hoy no es cumplida: sigue contando como futura, nunca en ambos lados', async () => {
+    mockProgramRepository.getById.mockResolvedValue(plan('p1'));
+    vi.mocked(mockDataService.bookings.getByClient).mockResolvedValue([booking('hoy', '2026-12-12')]);
+
+    await expect(model.countCompletedSessions('p1')).resolves.toBe(0);
+    await expect(model.countFutureBookings('p1')).resolves.toBe(1);
+  });
+
+  it('contar sesiones cumplidas de un plan que no existe lanza ProgramNotFoundError', async () => {
+    mockProgramRepository.getById.mockResolvedValue(null);
+
+    await expect(model.countCompletedSessions('p1')).rejects.toThrow(ProgramNotFoundError);
+  });
+
   it('el plan siguiente es el pendiente de un cliente con un plan en curso', async () => {
     const next = plan('p2', { status: 'pending', startDate: null, endDate: null, usedSessions: 0 });
     mockProgramRepository.getByClient.mockResolvedValue([plan('p1'), next]);

@@ -10,6 +10,7 @@ vi.mock('@/core/providers/AuthProvider', () => ({
 vi.mock('@/core/providers/ViewModelProvider', () => ({
   useClientAppointmentsViewModel: vi.fn(),
   useRescheduleViewModel: vi.fn(),
+  useOnboardingViewModel: vi.fn(),
 }));
 
 // El diálogo tiene sus propios tests: aquí solo se comprueba cómo lo conecta la vista
@@ -22,8 +23,14 @@ vi.mock('@/components/client/RescheduleDialog', () => ({
 }));
 
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
-import { useClientAppointmentsViewModel, useRescheduleViewModel } from '@/core/providers/ViewModelProvider';
+import {
+  useClientAppointmentsViewModel,
+  useOnboardingViewModel,
+  useRescheduleViewModel,
+} from '@/core/providers/ViewModelProvider';
 
+const onboardingStart = vi.fn();
+const onboardingMarkSeen = vi.fn();
 const load = vi.fn();
 const refresh = vi.fn();
 const startReschedule = vi.fn();
@@ -90,6 +97,30 @@ describe('ClientAppointmentsView', () => {
     vi.mocked(useRescheduleViewModel).mockReturnValue({
       start: startReschedule,
     } as unknown as ReturnType<typeof useRescheduleViewModel>);
+    vi.mocked(useOnboardingViewModel).mockReturnValue({
+      start: onboardingStart,
+      markSeen: onboardingMarkSeen,
+    } as unknown as ReturnType<typeof useOnboardingViewModel>);
+  });
+
+  it('al abrirse marca el paso "Revisa tus citas" de la guía, entre por donde entre (QA #297)', () => {
+    mockVm({});
+
+    render(<ClientAppointmentsView />);
+
+    expect(onboardingStart).toHaveBeenCalledWith('u1', 'client');
+    expect(onboardingMarkSeen).toHaveBeenCalledWith('appointments');
+    // La guía se inicia antes de marcar, para que el paso se guarde aunque se haya recargado la página
+    expect(onboardingStart.mock.invocationCallOrder[0]).toBeLessThan(onboardingMarkSeen.mock.invocationCallOrder[0]);
+  });
+
+  it('sin sesión no marca ningún paso', () => {
+    vi.mocked(useAuthViewModel).mockReturnValue({ currentUser: null } as ReturnType<typeof useAuthViewModel>);
+    mockVm({});
+
+    render(<ClientAppointmentsView />);
+
+    expect(onboardingMarkSeen).not.toHaveBeenCalled();
   });
 
   it('loads the appointments of the authenticated client', () => {

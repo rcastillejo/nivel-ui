@@ -236,6 +236,17 @@ describe('TimeSelectionView', () => {
       expect(screen.queryByText('Mi Plan:')).not.toBeInTheDocument();
     });
 
+    it('con varias sesiones restantes dice "sesiones" y no "sesiónes" (QA #297)', () => {
+      vi.mocked(useProgramViewModel).mockReturnValue({
+        hasActiveProgram: true,
+        activeProgramPendingSessions: 4,
+      } as unknown as ReturnType<typeof useProgramViewModel>);
+      renderView({ selectedTrainerName: 'Entrenador Diego', selectedTime: '10:00' });
+
+      expect(screen.getByText(/te quedarán/i)).toHaveTextContent('3 sesiones');
+      expect(document.body.textContent).not.toContain('sesiónes');
+    });
+
     it('con una sola sesión pendiente avisa que es la última del plan (hito 7)', () => {
       vi.mocked(useProgramViewModel).mockReturnValue({
         hasActiveProgram: true,

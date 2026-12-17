@@ -85,6 +85,8 @@ export class ProgramViewModel {
   // Estado observable
   programs: Program[] = [];
   activeProgram: Program | null = null;
+  /** Citas ya cumplidas del plan en curso (null: sin plan o sin dato). No es el saldo `usedSessions`. */
+  completedSessions: number | null = null;
   /** Último plan vencido, solo cuando el cliente no tiene plan en curso. */
   expiredProgram: Program | null = null;
   /** Plan siguiente (pendiente) del cliente, que empieza cuando termine el actual. */
@@ -173,9 +175,12 @@ export class ProgramViewModel {
       const program = await this.model.getCurrentProgram(clientId);
       const expired = program ? null : await this.model.getLatestExpiredProgram(clientId);
       const next = program ? await this.model.getNextProgram(clientId) : null;
+      // Un conteo que falla no debe esconder el plan: queda sin dato
+      const completed = program ? await this.loadCompletedSessions(program.id) : null;
       if (request !== this.activeProgramRequest) return;
       runInAction(() => {
         this.activeProgram = program;
+        this.completedSessions = completed;
         this.expiredProgram = expired;
         this.nextProgram = next ?? null;
         this.error = null;
@@ -186,6 +191,15 @@ export class ProgramViewModel {
       });
     } finally {
       this.setLoading(false);
+    }
+  }
+
+  /** Sesiones cumplidas del plan; null si no se pudieron contar (no debe afectar al resto de Mi Plan). */
+  private async loadCompletedSessions(programId: string): Promise<number | null> {
+    try {
+      return (await this.model.countCompletedSessions(programId)) ?? null;
+    } catch {
+      return null;
     }
   }
 

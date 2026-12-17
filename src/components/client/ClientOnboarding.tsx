@@ -92,7 +92,7 @@ export const ClientOnboarding = observer(function ClientOnboarding() {
         goToSection(CLIENT_SECTION_IDS.booking);
         break;
       case 'go-appointments':
-        onboarding.markSeen('appointments');
+        // El paso lo marca la propia vista de Mis citas al abrirse (único punto)
         router.push('/client/citas');
         break;
       case 'enable-notifications':

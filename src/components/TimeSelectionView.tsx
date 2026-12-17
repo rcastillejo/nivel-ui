@@ -6,6 +6,7 @@ import { format, isSameDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useProgramViewModel } from '@/core/providers/ViewModelProvider';
 import { Booking, ZoneType, ZONE_CONFIG } from '@/core/types';
+import { sessionsLabel } from '@/core/utils/plurals';
 import { buttonPrimary, buttonSecondary } from '@/components/ui/buttonStyles';
 
 // Muestra las sesiones pendientes del programa activo en la sección de confirmación
@@ -37,7 +38,7 @@ const ProgramSessionInfo = observer(() => {
             : (
               <>
                 Después de esta reserva te quedarán{' '}
-                <span className="font-semibold">{pendingAfterBooking} sesión{pendingAfterBooking !== 1 ? 'es' : ''}</span>.
+                <span className="font-semibold">{sessionsLabel(pendingAfterBooking)}</span>.
                 {isLow && ' ¡Considera renovar pronto!'}
               </>
             )}

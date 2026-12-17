@@ -30,6 +30,7 @@ const mockProgramModel = {
   getNextProgram: vi.fn(),
   endProgramEarly: vi.fn(),
   countFutureBookings: vi.fn(),
+  countCompletedSessions: vi.fn(),
   computeEndDate: vi.fn(),
   freezeProgram: vi.fn(),
   freezeDaysLeft: vi.fn(),
@@ -1325,5 +1326,59 @@ describe('ProgramViewModel: fecha de inicio manual (hito 10)', () => {
     expect(vm.hasManualStart).toBe(true);
     vm.setFormStartDate('');
     expect(vm.hasManualStart).toBe(false);
+  });
+});
+
+describe('ProgramViewModel: sesiones realizadas (QA #297, hito 2)', () => {
+  const activeProgram: Program = {
+    id: 'program1',
+    name: 'Mensual · 12 sesiones',
+    description: '',
+    trainerId: 'trainer1',
+    clientIds: ['client1'],
+    startDate: new Date(),
+    endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    totalSessions: 12,
+    usedSessions: 5,
+    status: 'active'
+  };
+  let vm: ProgramViewModel;
+
+  beforeEach(() => {
+    vm = new ProgramViewModel(mockProgramModel as unknown as ProgramModel);
+    vi.clearAllMocks();
+    mockProgramModel.getCurrentProgram.mockResolvedValue(activeProgram);
+    mockProgramModel.getNextProgram.mockResolvedValue(null);
+    mockProgramModel.getLatestExpiredProgram.mockResolvedValue(null);
+  });
+
+  it('carga las sesiones realizadas junto con el plan, sin tocar usedSessions', async () => {
+    mockProgramModel.countCompletedSessions.mockResolvedValue(2);
+
+    await vm.loadActiveProgram('client1');
+
+    expect(mockProgramModel.countCompletedSessions).toHaveBeenCalledWith('program1');
+    expect(vm.completedSessions).toBe(2);
+    expect(vm.activeProgram?.usedSessions).toBe(5);
+    expect(vm.activeProgramPendingSessions).toBe(7);
+  });
+
+  it('si el conteo falla, el plan igual se carga y las realizadas quedan sin dato', async () => {
+    mockProgramModel.countCompletedSessions.mockRejectedValue(new Error('boom'));
+
+    await vm.loadActiveProgram('client1');
+
+    expect(vm.activeProgram?.id).toBe('program1');
+    expect(vm.completedSessions).toBeNull();
+    expect(vm.error).toBeNull();
+  });
+
+  it('sin plan en curso no hay sesiones realizadas', async () => {
+    mockProgramModel.getCurrentProgram.mockResolvedValue(null);
+
+    await vm.loadActiveProgram('client1');
+
+    expect(mockProgramModel.countCompletedSessions).not.toHaveBeenCalled();
+    expect(vm.completedSessions).toBeNull();
   });
 });

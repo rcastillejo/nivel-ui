@@ -57,4 +57,25 @@ test.describe('guía de primeros pasos del cliente', () => {
     const step = page.getByTestId('onboarding-step-appointments');
     await expect(step).toContainText('Hecho');
   });
+
+  test('entrar a Mis citas por el enlace del encabezado también deja el paso hecho (QA #297)', async ({ page }) => {
+    await signIn(page, client as TestAccount);
+    await page.goto('/client');
+    await expect(page.getByTestId('onboarding-step-appointments')).not.toContainText('Hecho');
+
+    await page.getByRole('link', { name: 'Mis citas' }).first().click();
+    await expect(page).toHaveURL(/\/client\/citas/);
+
+    await page.goto('/client');
+    await expect(page.getByTestId('onboarding-step-appointments')).toContainText('Hecho');
+  });
+
+  test('abrir Mis citas directamente (recarga o enlace guardado) deja el paso hecho (QA #297)', async ({ page }) => {
+    await signIn(page, client as TestAccount);
+    await page.goto('/client/citas');
+    await expect(page.getByTestId('link-back-to-booking')).toBeVisible();
+
+    await page.goto('/client');
+    await expect(page.getByTestId('onboarding-step-appointments')).toContainText('Hecho');
+  });
 });
