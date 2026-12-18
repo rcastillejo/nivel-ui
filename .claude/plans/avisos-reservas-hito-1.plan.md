@@ -106,6 +106,6 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres npm run
 | Chromium sin servicio de push en CI no permite suscribir en E2E | Alta | La suscripción se prueba con el dispositivo simulado; E2E solo revisa manifest y service worker |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented
