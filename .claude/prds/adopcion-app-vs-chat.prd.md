@@ -30,13 +30,18 @@ We'll know we're right when **durante la prueba piloto el cliente habitual reser
 | Metric | Target | How measured |
 |---|---|---|
 | Tiempo y pasos para reservar la hora de siempre, app vs. mensaje de WhatsApp | La app no es más lenta ni tiene más pasos que el mensaje (línea base del chat: 1 mensaje) | Observación cronometrada con clientes piloto |
-| % de reservas de clientes piloto hechas en la app (sin aviso paralelo por chat) | TBD — needs validation via línea base de la prueba | Reservas en la app vs. mensajes de asistencia del grupo durante 4 semanas |
+| % de reservas de clientes piloto hechas por el propio cliente en la app (no registradas por el entrenador desde el chat) | TBD — needs validation via línea base de la prueba | Reservas con origen "cliente" vs. "entrenador" vs. mensajes de asistencia del grupo durante 4 semanas |
+| Tiempo del entrenador en registrar una asistencia avisada por chat | Menor que contarla y confirmarla a mano hoy (TBD) | Observación cronometrada a Diego y JP |
 | Mensajes de asistencia en el grupo por semana | Baja respecto a la línea base del chat (TBD) | Conteo semanal del chat durante la prueba |
 | Clientes piloto que completan la primera reserva solos (sin pedir ayuda por WhatsApp) | TBD | Observación y consulta a los piloto |
 | Tiempo de Diego confirmando y contando aforo | Baja respecto a hoy (TBD) | Entrevista a Diego y JP antes y después |
 
 ## Scope
-**MVP** — Prueba piloto con 5–8 clientes habituales más Diego y JP durante 4 semanas, con el chat como respaldo, para validar que reservar en la app no cuesta más que escribir el mensaje. Se mide el primer acceso, la reserva de la hora de siempre, la cancelación o cambio, y la carga de Diego.
+**MVP** — Prueba piloto con 5–8 clientes habituales más Diego y JP durante 4 semanas, para validar que reservar en la app no cuesta más que escribir el mensaje. Se mide el primer acceso, la reserva de la hora de siempre, la cancelación o cambio, y la carga de Diego.
+
+**Decisiones de Ricardo (2026-12-18)**
+- **El chat sigue siendo un canal válido durante la prueba.** Es probable que los entrenadores registren a mano en la app las asistencias que los clientes avisan por el chat, salvo que exista una forma más simple. Por eso el MVP incluye que registrar una asistencia a nombre de un cliente sea rápido para el entrenador (hoy la app no lo ofrece; TBD confirmar).
+- **"Repetir mi última hora" o reserva recurrente entra al MVP si hace la reserva más simple y fácil** (criterio: menos pasos que el flujo completo; se confirma en la prueba).
 
 **Out of scope**
 - Reemplazar el grupo de WhatsApp como espacio social — es comunidad, no reserva.
@@ -52,14 +57,16 @@ We'll know we're right when **durante la prueba piloto el cliente habitual reser
 |---|---|---|---|---|
 | 1 | Línea base y reglas de convivencia | Se conoce el tiempo y los pasos de avisar por WhatsApp y se define qué canal vale durante la prueba | pending | — |
 | 2 | Reserva habitual tan simple como el mensaje | El cliente habitual reserva "la hora de siempre" sin recorrer todo el flujo | pending | — |
+| 2b | Registro rápido del entrenador | Diego y JP registran en la app la asistencia que un cliente avisó por chat, en pocos pasos | pending | — |
 | 3 | Primer acceso sin fricción | Un cliente nuevo entra y reserva su primera sesión sin pedir ayuda, sin fallos de envío de correo | pending | — |
 | 4 | Lanzamiento acompañado en el grupo | Los clientes piloto reciben una guía corta en el grupo y Diego recibe avisos de cada reserva | pending | — |
 | 5 | Lectura de la prueba | Decisión con datos: publicar a todos, ajustar o volver al chat | pending | — |
 
 ## Open Questions
-- [ ] ¿Debe la app ofrecer "repetir mi última hora" o reserva recurrente? Es el mayor riesgo de paridad con el chat.
-- [ ] ¿Durante la prueba el chat sigue siendo canal válido o se pide dejar de usarlo? Define cómo se mide la adopción.
-- [ ] ¿Qué aviso recibe Diego cuando alguien reserva, y desde qué hito de `avisos-reservas`?
+- [x] ¿Debe la app ofrecer "repetir mi última hora" o reserva recurrente? — Sí, si hace la reserva más simple y fácil (decisión de Ricardo, 2026-12-18). Queda por definir cuál de las dos formas es más simple.
+- [x] ¿Durante la prueba el chat sigue siendo canal válido? — Sí. Los entrenadores probablemente registren las asistencias a mano, salvo que haya una forma más simple (decisión de Ricardo, 2026-12-18).
+- [ ] ¿Existe una forma más simple que el registro manual del entrenador para capturar lo que se avisa por el chat? (a explorar en `/plan`; hoy la app no tiene registro de reserva a nombre del cliente).
+- [ ] ¿Qué aviso recibe Diego cuando alguien reserva, y desde qué hito de `avisos-reservas`? — Pendiente (Ricardo, 2026-12-18).
 - [ ] ¿Qué se hace con las horas intermedias que el cliente usa hoy (6:10, 6:15, 7:45) frente a las franjas de 30 minutos?
 - [ ] ¿Cómo se informan los cierres puntuales (feriados) dentro de la app?
 - [ ] ¿Cuál es el perfil real (edad, comodidad con el celular, iPhone o Android) de los clientes habituales?
@@ -70,7 +77,8 @@ We'll know we're right when **durante la prueba piloto el cliente habitual reser
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | La app es más lenta que el mensaje para el cliente habitual y no se adopta | Alta | Alta | Medir tiempo y pasos antes de abrir a todos; priorizar la reserva habitual (hito 2) |
-| Dos canales a la vez duplican reservas o dejan huecos | Media | Alta | Regla de convivencia explícita para la prueba (hito 1) |
+| Dos canales a la vez duplican reservas o dejan huecos (el chat sigue válido y el entrenador registra a mano) | Alta | Alta | Regla de convivencia explícita (hito 1) y registro rápido del entrenador (hito 2b) |
+| El registro manual del entrenador recarga a Diego y JP y no baja su carga | Media | Alta | Medir su tiempo en la prueba; explorar una forma más simple antes de generalizar |
 | Falla el envío de correos al entrar muchos clientes la misma semana | Media | Alta | Prueba escalonada con los piloto y revisión del acceso antes del lanzamiento |
 | Diego no se entera de las reservas y pierde la confianza en la app | Media | Alta | Avisos activos antes de la prueba (hito 4) |
 | El perfil del cliente es distinto al supuesto y el flujo no le resulta intuitivo | Media | Media | Observación con piloto reales antes de ajustar |
