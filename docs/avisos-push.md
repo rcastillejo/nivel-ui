@@ -83,8 +83,8 @@ Si prefieres no usar el Action:
 - Cada cambio queda en `booking_events`; cada intento de envío, en
   `notification_log`. Un cambio de hace más de 2 horas ya no se envía.
 - Si el entrenador no tiene celulares activos, el intento queda como `skipped`
-  con `sin_celulares`: no es un error, no había a dónde enviar (el hito 4 lo
-  enviará por correo). `failed` queda para los envíos que sí se intentaron y
+  con `sin_celulares`: no es un error, no había a dónde enviar. El correo
+  de respaldo para estos casos está diferido (issue #308). `failed` queda para los envíos que sí se intentaron y
   fallaron.
 
 ## Qué avisa el hito 3
