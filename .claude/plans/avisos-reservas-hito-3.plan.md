@@ -85,6 +85,6 @@ npm run build
 | Choque de número de migración con otro hilo | Media | Medio | Revisar main justo antes de crear la migración; la prueba de versiones duplicadas lo detecta |
 
 ## Acceptance
-- [ ] All tasks complete
-- [ ] Validation passes
-- [ ] Patterns mirrored, not reinvented
+- [x] All tasks complete
+- [x] Validation passes
+- [x] Patterns mirrored, not reinvented

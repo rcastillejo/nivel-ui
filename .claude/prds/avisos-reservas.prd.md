@@ -64,16 +64,19 @@ We'll know we're right when **los 2 entrenadores tienen el push activo y cada re
 | 1 | App instalable y avisos activables | Cliente y entrenador pueden instalar la app en el celular y activar o apagar los avisos en ese celular; iPhone muestra cómo agregarla a la pantalla de inicio | complete | `.claude/plans/avisos-reservas-hito-1.plan.md` |
 | 2 | Aviso al entrenador por cambios de citas | Todo cambio de cita queda registrado sin afectar la reserva, y el entrenador recibe un push cuando un cliente reserva, cancela o reprograma en su horario (a los dos si cambia de entrenador), con registro de cada aviso | complete | `.claude/plans/avisos-reservas-hito-2.plan.md` |
 | 3 | Aviso al cliente por citas canceladas por el gym | El cliente recibe un push cuando el entrenador le cancela una cita o le congela el plan | complete | `.claude/plans/avisos-reservas-hito-3.plan.md` |
-| 4 | Correo de respaldo | Quien no tiene el push activo recibe el mismo aviso por correo | pending | — |
+| 4 | Correo de respaldo | Quien no tiene el push activo recibe el mismo aviso por correo | deferred (issue #308) | — |
 
 ## Open Questions
+Decisiones de Ricardo (2026-12-18), tras probar los avisos push con éxito:
+- [x] Diego no recibe copia de los avisos: cada entrenador recibe solo los de su horario.
+- [x] Los avisos al entrenador quedan como están hoy (reserva, cancelación y cambio).
+- [x] No hay horario de silencio.
+- [x] No se avisa al borrar un usuario o un entrenador.
+- [x] Probado en celulares: el push funciona.
+
+Diferidas con el hito 4 (issue #308):
 - [ ] ¿Desde qué correo se envían los avisos? El envío gratis necesita un dominio propio verificado; no se sabe si el gym tiene uno.
-- [ ] ¿Diego quiere copia de todos los avisos o cada entrenador solo los de su horario?
-- [ ] ¿Los entrenadores quieren aviso de cada reserva o solo de cancelaciones y cambios?
-- [ ] ¿Los entrenadores usan iPhone con iOS 16.4 o más nuevo, o Android?
-- [ ] ¿Los avisos tienen horario de silencio (por ejemplo, de noche)?
 - [ ] ¿El correo de respaldo necesita un enlace para darse de baja?
-- [ ] ¿Qué pasa con las citas borradas al eliminar un usuario o un entrenador: se avisa o no?
 - [ ] ¿El correo de respaldo se envía solo a quien nunca activó el push o también cuando el push falla?
 
 ## Risks
@@ -89,4 +92,4 @@ We'll know we're right when **los 2 entrenadores tienen el push activo y cada re
 | Vercel Hobby es para uso no comercial | Media | Medio | Mantener el envío en Supabase cuando sea posible; revisar el plan antes de salir con clientes reales |
 
 ---
-*Status: DRAFT — requirements only. Implementation planning pending via /plan.*
+*Status: hitos 1 a 3 completos y probados; hito 4 diferido (issue #308).*
