@@ -19,4 +19,11 @@ describe('LocalStorageDataService: ajustes del gimnasio', () => {
     );
     await expect(service.settings.getRequirePlan()).resolves.toBe(false);
   });
+
+  it('en el modo de demostración la guía de primeros pasos queda apagada y nadie la cambia', async () => {
+    const service = new LocalStorageDataService();
+
+    await expect(service.settings.getOnboardingGuideEnabled()).resolves.toBe(false);
+    await expect(service.settings.setOnboardingGuideEnabled(true)).rejects.toBeInstanceOf(GymSettingsSaveError);
+  });
 });

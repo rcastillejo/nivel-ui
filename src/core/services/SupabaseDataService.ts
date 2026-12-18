@@ -638,7 +638,7 @@ export class SupabaseBusinessHoursRepository implements IBusinessHoursRepository
 const GYM_SETTINGS_PREFIX = 'gym_settings:';
 const GYM_SETTINGS_SAVE_REASONS: readonly GymSettingsSaveReason[] = ['not_admin', 'invalid'];
 
-/** Ajustes del gimnasio (planes hito 12): leer y cambiar si se exige plan para reservar. */
+/** Ajustes del gimnasio: exigir plan para reservar (planes hito 12) y mostrar la guía de primeros pasos. */
 export class SupabaseGymSettingsRepository implements IGymSettingsRepository {
   constructor(private readonly client: SupabaseClient) {}
 
@@ -650,7 +650,21 @@ export class SupabaseGymSettingsRepository implements IGymSettingsRepository {
   }
 
   async setRequirePlan(enabled: boolean): Promise<void> {
-    const { error } = await this.client.rpc('set_gym_require_plan', { p_enabled: enabled });
+    await this.save('set_gym_require_plan', enabled);
+  }
+
+  async getOnboardingGuideEnabled(): Promise<boolean> {
+    const { data, error } = await this.client.rpc('gym_onboarding_guide_enabled');
+    if (error) throw new Error(`No se pudo leer los ajustes del gimnasio: ${error.message}`);
+    return data === true;
+  }
+
+  async setOnboardingGuideEnabled(enabled: boolean): Promise<void> {
+    await this.save('set_gym_onboarding_guide_enabled', enabled);
+  }
+
+  private async save(rpc: string, enabled: boolean): Promise<void> {
+    const { error } = await this.client.rpc(rpc, { p_enabled: enabled });
     if (!error) return;
     if (error.code === 'P0001' && error.message.startsWith(GYM_SETTINGS_PREFIX)) {
       const reason = error.message.slice(GYM_SETTINGS_PREFIX.length) as GymSettingsSaveReason;

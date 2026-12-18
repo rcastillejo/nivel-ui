@@ -51,6 +51,7 @@ export const ClientOnboarding = observer(function ClientOnboarding() {
       programVM.loadActiveProgram(userId),
       appointmentsVM.load(userId),
       settingsVM.load(),
+      settingsVM.loadOnboardingGuide(),
     ]).then(() => {
       if (alive) setLoadedFor(userId);
     });
@@ -81,7 +82,8 @@ export const ClientOnboarding = observer(function ClientOnboarding() {
     if (loaded) onboarding.setClientFacts({ plan, bookingCount, requirePlan, notifications });
   }, [loaded, plan, bookingCount, requirePlan, notifications, onboarding]);
 
-  if (!userId) return null;
+  // La guía viene apagada: solo se muestra si el administrador la encendió
+  if (!userId || settingsVM.onboardingGuideEnabled !== true) return null;
 
   const handleAction = (step: OnboardingStep) => {
     switch (step.action) {

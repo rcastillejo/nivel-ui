@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createTestAccount, deleteTestAccount, type TestAccount } from './support/accounts';
+import { createTestAccount, deleteTestAccount, setOnboardingGuideEnabled, type TestAccount } from './support/accounts';
 import { signIn } from './support/auth';
 
 /**
@@ -13,9 +13,12 @@ test.describe('guía de primeros pasos del cliente', () => {
 
   test.beforeAll(async () => {
     client = await createTestAccount('client');
+    // La guía nace apagada: el administrador la enciende
+    await setOnboardingGuideEnabled(true);
   });
 
   test.afterAll(async () => {
+    await setOnboardingGuideEnabled(false);
     if (client) await deleteTestAccount(client);
   });
 

@@ -749,13 +749,21 @@ class LocalStorageBusinessHoursRepository implements IBusinessHoursRepository {
   }
 }
 
-/** En el modo de demostración no se exige plan y nadie administra los ajustes. */
+/** En el modo de demostración no se exige plan, la guía queda apagada y nadie administra los ajustes. */
 class LocalStorageGymSettingsRepository implements IGymSettingsRepository {
   async getRequirePlan(): Promise<boolean> {
     return false;
   }
 
   async setRequirePlan(): Promise<void> {
+    throw new GymSettingsSaveError('not_admin');
+  }
+
+  async getOnboardingGuideEnabled(): Promise<boolean> {
+    return false;
+  }
+
+  async setOnboardingGuideEnabled(): Promise<void> {
     throw new GymSettingsSaveError('not_admin');
   }
 }

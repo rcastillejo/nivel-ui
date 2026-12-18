@@ -1430,6 +1430,42 @@ describe('SupabaseGymSettingsRepository', () => {
     expect(client.rpc).toHaveBeenCalledWith('set_gym_require_plan', { p_enabled: true });
   });
 
+  it('lee si la guía de primeros pasos está encendida con gym_onboarding_guide_enabled', async () => {
+    const client = rpcClient({ data: true, error: null });
+
+    await expect(new SupabaseGymSettingsRepository(client).getOnboardingGuideEnabled()).resolves.toBe(true);
+    expect(client.rpc).toHaveBeenCalledWith('gym_onboarding_guide_enabled');
+  });
+
+  it('la guía solo se enciende con un true explícito', async () => {
+    await expect(
+      new SupabaseGymSettingsRepository(rpcClient({ data: null, error: null })).getOnboardingGuideEnabled(),
+    ).resolves.toBe(false);
+  });
+
+  it('si no puede leer la guía, falla', async () => {
+    const client = rpcClient({ data: null, error: { message: 'timeout' } });
+
+    await expect(new SupabaseGymSettingsRepository(client).getOnboardingGuideEnabled()).rejects.toThrow(
+      'No se pudo leer los ajustes del gimnasio: timeout',
+    );
+  });
+
+  it('guarda la guía con set_gym_onboarding_guide_enabled', async () => {
+    const client = rpcClient({ data: true, error: null });
+
+    await expect(new SupabaseGymSettingsRepository(client).setOnboardingGuideEnabled(true)).resolves.toBeUndefined();
+    expect(client.rpc).toHaveBeenCalledWith('set_gym_onboarding_guide_enabled', { p_enabled: true });
+  });
+
+  it('traduce el rechazo de la guía por no ser administrador', async () => {
+    const client = rpcClient({ data: null, error: { message: 'gym_settings:not_admin', code: 'P0001' } });
+
+    await expect(new SupabaseGymSettingsRepository(client).setOnboardingGuideEnabled(true)).rejects.toMatchObject({
+      reason: 'not_admin',
+    });
+  });
+
   it('traduce el rechazo por no ser administrador', async () => {
     const client = rpcClient({ data: null, error: { message: 'gym_settings:not_admin', code: 'P0001' } });
 

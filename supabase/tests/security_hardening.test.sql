@@ -107,10 +107,12 @@ BEGIN
     'public.freeze_program(uuid, date, integer, boolean, text)',
     'public.count_bookings_outside_business_hours(date, jsonb)',
     'public.gym_require_plan()',
+    'public.gym_onboarding_guide_enabled()',
     'public.is_gym_admin()',
     'public.list_gym_business_hours_changes()',
     'public.save_gym_business_hours(date, jsonb)',
     'public.set_gym_require_plan(boolean)',
+    'public.set_gym_onboarding_guide_enabled(boolean)',
     'public.save_push_subscription(text, text, text, text)',
     'public.delete_push_subscription(text)'
   ]::REGPROCEDURE[] LOOP
