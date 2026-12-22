@@ -4,6 +4,7 @@ import { BookingModel } from '@/core/models/BookingModel';
 import { ClientModel } from '@/core/models/ClientModel';
 import { IBookingCommands } from '@/core/repositories';
 import { Booking, Client } from '@/core/types';
+import { BookingDuplicateError } from '@/core/types/errors';
 
 const mockBookingModel = { getAvailableSlots: vi.fn() };
 const mockClientModel = { getAll: vi.fn() };
@@ -127,6 +128,18 @@ describe('RegisterAttendanceViewModel', () => {
     expect(vm.clientId).toBe('');
     expect(vm.time).toBeNull();
     expect(vm.isOpen).toBe(true);
+  });
+
+  it('explica el choque de horario desde el lado del entrenador, con el nombre del cliente', async () => {
+    // El servidor solo devuelve el mensaje, escrito para el cliente
+    mockCommands.register.mockRejectedValue(new Error(new BookingDuplicateError().message));
+    await vm.open('t1');
+    vm.selectClient('c2');
+    vm.selectTime('07:00');
+
+    expect(await vm.submit()).toBe(false);
+
+    expect(vm.error).toBe('ana Torres ya tiene una cita a esa hora');
   });
 
   it('muestra el mensaje del servidor cuando no se puede registrar y conserva lo elegido', async () => {

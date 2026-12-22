@@ -6,6 +6,7 @@ import { ClientModel } from '../models/ClientModel';
 import { IBookingCommands } from '../repositories';
 import { Client, ZoneType } from '../types';
 import { getBrowserTimeZone } from '../utils/timezone';
+import { BookingDuplicateError } from '../types/errors';
 
 /** Días que se ofrecen como botones: hoy y los 6 siguientes. */
 export const REGISTER_DAY_OPTIONS = 7;
@@ -114,8 +115,9 @@ export class RegisterAttendanceViewModel {
         timeZone: this.getTimeZone(),
       });
     } catch (err) {
+      const name = this.clients.find(c => c.id === clientId)?.name ?? 'Tu cliente';
       runInAction(() => {
-        this.error = err instanceof Error ? err.message : 'No se pudo registrar la cita';
+        this.error = trainerErrorMessage(err, name);
         this.isSubmitting = false;
       });
       return false;
@@ -179,4 +181,16 @@ export class RegisterAttendanceViewModel {
       });
     }
   }
+}
+
+/**
+ * El servidor escribe el choque de horario para el cliente ("Ya tienes…"); aquí lo lee el
+ * entrenador, así que se cuenta desde su lado.
+ */
+function trainerErrorMessage(err: unknown, clientName: string): string {
+  if (!(err instanceof Error)) return 'No se pudo registrar la cita';
+  if (err instanceof BookingDuplicateError || err.message === new BookingDuplicateError().message) {
+    return `${clientName} ya tiene una cita a esa hora`;
+  }
+  return err.message;
 }

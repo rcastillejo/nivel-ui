@@ -181,6 +181,9 @@ test.describe('revisión final de experiencia de la adopción', () => {
       await capture(client, config, '02-hora-de-siempre', issues);
       await option.click();
       await expect(client.getByTestId('usual-booking-confirmed')).toBeVisible();
+      // Con la reserva hecha ya no queda ningún botón en "Reservando…" y el día sale de la lista
+      await expect(client.getByTestId('usual-booking').getByText('Reservando…')).toHaveCount(0);
+      await expect(option).toHaveCount(0);
       await capture(client, config, '03-hora-de-siempre-lista', issues);
       await client.context().close();
 
@@ -202,7 +205,7 @@ test.describe('revisión final de experiencia de la adopción', () => {
       if (await sameTime.count()) {
         await sameTime.click();
         await coach.getByTestId('register-attendance-submit').click();
-        await expect(coach.getByTestId('register-attendance-error')).toBeVisible();
+        await expect(coach.getByTestId('register-attendance-error')).toContainText('ya tiene una cita a esa hora');
       }
       await capture(coach, config, '06-registrar-cita-error', issues, 6);
       await coach.context().close();
