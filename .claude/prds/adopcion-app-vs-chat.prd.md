@@ -57,7 +57,7 @@ We'll know we're right when **durante la prueba piloto el cliente habitual reser
 |---|---|---|---|---|
 | 1 | Línea base y reglas de convivencia | Se conoce el tiempo y los pasos de avisar por WhatsApp y se define qué canal vale durante la prueba | in-progress | `.claude/plans/adopcion-app-vs-chat-hito-1.plan.md` |
 | 2 | Reserva habitual tan simple como el mensaje | El cliente habitual reserva "la hora de siempre" sin recorrer todo el flujo | complete | `.claude/plans/adopcion-app-vs-chat-hito-2.plan.md` |
-| 2b | Registro rápido del entrenador | Diego y JP registran en la app la asistencia que un cliente avisó por chat, en pocos pasos | pending | — |
+| 2b | Registro rápido del entrenador | Diego y JP registran en la app la asistencia que un cliente avisó por chat, en pocos pasos | in-progress | `.claude/plans/adopcion-app-vs-chat-hito-2b.plan.md` |
 | 3 | Primer acceso sin fricción | Un cliente nuevo entra y reserva su primera sesión sin pedir ayuda, sin fallos de envío de correo | pending | — |
 | 4 | Lanzamiento acompañado en el grupo | Los clientes piloto reciben una guía corta en el grupo y Diego recibe avisos de cada reserva | pending | — |
 | 5 | Lectura de la prueba | Decisión con datos: publicar a todos, ajustar o volver al chat | pending | — |
