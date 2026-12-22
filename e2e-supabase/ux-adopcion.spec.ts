@@ -129,12 +129,15 @@ test.describe('revisión final de experiencia de la adopción', () => {
     test.setTimeout(240_000);
     trainer = await createTestAccount('trainer');
     const trainerId = trainer.trainerId as string;
+    // Las cuentas se crean antes de entrar como entrenador: el formulario de planes
+    // carga la lista de clientes una sola vez al abrir el panel.
+    for (const config of CONFIGS) {
+      clients[config.name] = { usual: await createTestAccount('client'), registered: await createTestAccount('client') };
+    }
     const trainerPage = await browser.newPage();
     await signIn(trainerPage, trainer);
     for (const config of CONFIGS) {
-      const usual = await createTestAccount('client');
-      const registered = await createTestAccount('client');
-      clients[config.name] = { usual, registered };
+      const { usual, registered } = clients[config.name];
       await seedTrainerSlot(trainerId, first.isoDate, config.usualTime);
       await seedTrainerSlot(trainerId, second.isoDate, config.usualTime);
       await seedTrainerSlot(trainerId, first.isoDate, config.registerTime);
