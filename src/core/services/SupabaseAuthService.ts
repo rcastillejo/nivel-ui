@@ -1,13 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AuthUser, UserRole } from '../types';
 import { IAuthService } from '../repositories/auth';
+import { toAuthenticationError } from './authErrorMessages';
 
 export class SupabaseAuthService implements IAuthService {
   constructor(private readonly client: SupabaseClient) {}
 
   async signIn(email: string, password: string): Promise<AuthUser> {
     const { data, error } = await this.client.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
+    if (error) throw toAuthenticationError(error, 'No pudimos iniciar sesión. Inténtalo de nuevo.');
 
     const role = await this.fetchRole(data.user.id, data.user.email ?? undefined);
     return { id: data.user.id, email: data.user.email!, role };
@@ -19,12 +20,12 @@ export class SupabaseAuthService implements IAuthService {
       provider: 'google',
       options: { redirectTo },
     });
-    if (error) throw new Error(error.message);
+    if (error) throw toAuthenticationError(error, 'No pudimos abrir Google. Inténtalo de nuevo.');
   }
 
   async signOut(): Promise<void> {
     const { error } = await this.client.auth.signOut();
-    if (error) throw new Error(error.message);
+    if (error) throw toAuthenticationError(error, 'No pudimos cerrar la sesión. Inténtalo de nuevo.');
   }
 
   async getCurrentUser(): Promise<AuthUser | null> {

@@ -141,13 +141,25 @@ describe('SupabaseAuthService', () => {
       expect(result.role).toBe('trainer');
     });
 
-    it('throws when Supabase auth returns an error', async () => {
+    it('throws a Spanish message when the credentials are wrong', async () => {
       client = makeAuthClient({
-        signInResult: { data: { user: null }, error: { message: 'Invalid credentials' } },
+        signInResult: {
+          data: { user: null },
+          error: { message: 'Invalid login credentials', code: 'invalid_credentials', status: 400 },
+        },
       });
       service = new SupabaseAuthService(client);
 
-      await expect(service.signIn('bad@email.com', 'wrong')).rejects.toThrow('Invalid credentials');
+      await expect(service.signIn('bad@email.com', 'wrong')).rejects.toThrow('El correo o la contraseña no son correctos.');
+    });
+
+    it('never shows an unknown Supabase message in English', async () => {
+      client = makeAuthClient({
+        signInResult: { data: { user: null }, error: { message: 'Database error querying schema', status: 500 } },
+      });
+      service = new SupabaseAuthService(client);
+
+      await expect(service.signIn('a@b.com', 'x')).rejects.toThrow('No pudimos iniciar sesión. Inténtalo de nuevo.');
     });
   });
 
@@ -178,7 +190,7 @@ describe('SupabaseAuthService', () => {
       });
       service = new SupabaseAuthService(client);
 
-      await expect(service.signInWithGoogle()).rejects.toThrow('OAuth error');
+      await expect(service.signInWithGoogle()).rejects.toThrow('No pudimos abrir Google. Inténtalo de nuevo.');
     });
   });
 
@@ -196,7 +208,7 @@ describe('SupabaseAuthService', () => {
       client = makeAuthClient({ signOutResult: { error: { message: 'Session expired' } } });
       service = new SupabaseAuthService(client);
 
-      await expect(service.signOut()).rejects.toThrow('Session expired');
+      await expect(service.signOut()).rejects.toThrow('No pudimos cerrar la sesión. Inténtalo de nuevo.');
     });
   });
 

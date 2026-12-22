@@ -24,7 +24,7 @@ export default function AuthCallbackPage() {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error || !data.user) {
         setStatus('error');
-        setTimeout(() => router.replace('/login'), 1500);
+        setTimeout(() => router.replace('/login'), 2500);
         return;
       }
 
@@ -62,7 +62,7 @@ export default function AuthCallbackPage() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       {status === 'error' ? (
         <p data-testid="callback-error" className="text-sm text-red-600">
-          Error al autenticar. Redirigiendo…
+          No pudimos entrar con Google. Te llevamos al inicio para intentarlo de nuevo.
         </p>
       ) : (
         <div className="animate-pulse text-gray-500 text-sm">Autenticando…</div>
