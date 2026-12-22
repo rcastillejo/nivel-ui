@@ -175,8 +175,10 @@ describe('BookingCommandsModel', () => {
     });
 
     it('does not mark a client booking as registered by someone else', async () => {
-      const { registeredBy: _ignored, ...clientInput } = input;
-      await model.createBooking(clientInput, now);
+      await model.createBooking(
+        { clientId: input.clientId, trainerId: input.trainerId, date: input.date, time: input.time, zone: input.zone, timeZone: input.timeZone },
+        now
+      );
 
       expect(mockBookingModel.createBooking.mock.calls[0][0].createdBy).toBeUndefined();
     });

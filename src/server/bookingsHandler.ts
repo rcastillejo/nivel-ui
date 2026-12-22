@@ -215,8 +215,11 @@ export async function handleBookingsRequest(
       if (!(await deps.isActiveClient(command.clientId))) {
         return errorResponse(422, 'BookingValidationError', 'El cliente no existe o no está activo');
       }
-      const { action: _action, ...input } = command;
-      booking = await deps.commands.registerBooking({ ...input, registeredBy: user.id }, deps.now());
+      const { clientId, trainerId, date, time, zone, timeZone } = command;
+      booking = await deps.commands.registerBooking(
+        { clientId, trainerId, date, time, zone, timeZone, registeredBy: user.id },
+        deps.now()
+      );
     } else {
       // El cliente siempre sale del token, nunca del cuerpo de la petición
       booking = await runClientCommand(command, user.id, deps);
