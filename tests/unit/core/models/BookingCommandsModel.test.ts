@@ -138,6 +138,50 @@ describe('BookingCommandsModel', () => {
     });
   });
 
+  describe('registerBooking', () => {
+    const input = {
+      clientId: 'client1',
+      trainerId: 'trainer1',
+      date: '2026-11-15',
+      time: '09:00',
+      zone: 'gym' as const,
+      timeZone: 'America/Lima',
+      registeredBy: 'trainer-user',
+    };
+
+    beforeEach(() => {
+      mockBookingModel.getTrainerById.mockResolvedValue(trainer);
+      mockBookingModel.createBooking.mockImplementation(async (b: Omit<Booking, 'id'>) => ({ ...b, id: 'new-booking' }));
+    });
+
+    it('creates the booking for the client with the same rules and records who registered it', async () => {
+      const result = await model.registerBooking(input, now);
+
+      const [created, passedNow, options] = mockBookingModel.createBooking.mock.calls[0];
+      expect(created.clientId).toBe('client1');
+      expect(created.createdBy).toBe('trainer-user');
+      expect(created.startsAt.toISOString()).toBe('2026-11-15T14:00:00.000Z');
+      expect(created.trainerName).toBe('Entrenador John');
+      expect(passedNow).toBe(now);
+      expect(options).toEqual({ requirePlan: false });
+      expect(result.id).toBe('new-booking');
+    });
+
+    it('rejects an unknown trainer like a client booking does', async () => {
+      mockBookingModel.getTrainerById.mockResolvedValue(null);
+
+      await expect(model.registerBooking(input, now)).rejects.toBeInstanceOf(BookingValidationError);
+      expect(mockBookingModel.createBooking).not.toHaveBeenCalled();
+    });
+
+    it('does not mark a client booking as registered by someone else', async () => {
+      const { registeredBy: _ignored, ...clientInput } = input;
+      await model.createBooking(clientInput, now);
+
+      expect(mockBookingModel.createBooking.mock.calls[0][0].createdBy).toBeUndefined();
+    });
+  });
+
   describe('cancelBooking', () => {
     const cancelled: Booking = {
       id: 'b1',

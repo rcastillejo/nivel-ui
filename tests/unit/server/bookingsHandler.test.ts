@@ -17,6 +17,7 @@ import {
 
 const commands = {
   createBooking: vi.fn(),
+  registerBooking: vi.fn(),
   cancelBooking: vi.fn(),
   rescheduleBooking: vi.fn(),
 };
@@ -43,6 +44,7 @@ const createBody = { action: 'create', trainerId: 'trainer1', date: '2026-11-15'
 describe('handleBookingsRequest', () => {
   let deps: BookingsHandlerDeps;
   const authenticate = vi.fn();
+  const isActiveClient = vi.fn();
 
   const call = (overrides: { method?: string; authorization?: string | null; body?: unknown } = {}) =>
     handleBookingsRequest(
@@ -58,10 +60,13 @@ describe('handleBookingsRequest', () => {
     vi.clearAllMocks();
     authenticate.mockResolvedValue({ id: 'client1', role: 'client' });
     commands.createBooking.mockResolvedValue(booking);
+    commands.registerBooking.mockResolvedValue(booking);
+    isActiveClient.mockResolvedValue(true);
     commands.cancelBooking.mockResolvedValue({ ...booking, status: 'cancelled' });
     deps = {
       authenticate,
       commands: commands as unknown as BookingCommandsModel,
+      isActiveClient,
       now: () => fixedNow,
     };
   });
@@ -278,6 +283,76 @@ describe('handleBookingsRequest', () => {
 
       commands.rescheduleBooking.mockRejectedValue(new InvalidTimeZoneError('Mars/Olympus'));
       expect((await call({ body: rescheduleBody })).status).toBe(422);
+    });
+  });
+
+  describe('register (el entrenador registra la cita de un cliente)', () => {
+    const registerBody = { ...createBody, action: 'register', clientId: 'client1' };
+
+    beforeEach(() => {
+      authenticate.mockResolvedValue({ id: 'trainer-user', role: 'trainer' });
+    });
+
+    it('registers the booking for the client and records the trainer who registered it', async () => {
+      const response = await call({ body: registerBody });
+
+      expect(response.status).toBe(200);
+      expect(commands.registerBooking).toHaveBeenCalledWith(
+        {
+          clientId: 'client1',
+          trainerId: 'trainer1',
+          date: '2026-11-15',
+          time: '09:00',
+          zone: 'gym',
+          timeZone: 'America/Lima',
+          registeredBy: 'trainer-user',
+        },
+        fixedNow
+      );
+      expect(isActiveClient).toHaveBeenCalledWith('client1');
+      expect(response.body).toMatchObject({ booking: { id: 'b1' } });
+    });
+
+    it('rejects a client trying to register for someone else with 403', async () => {
+      authenticate.mockResolvedValue({ id: 'client1', role: 'client' });
+
+      expect((await call({ body: registerBody })).status).toBe(403);
+      expect(commands.registerBooking).not.toHaveBeenCalled();
+    });
+
+    it('rejects a clientId that is not an active client with 422', async () => {
+      isActiveClient.mockResolvedValue(false);
+
+      const response = await call({ body: registerBody });
+
+      expect(response.status).toBe(422);
+      expect(response.body).toMatchObject({ error: { message: 'El cliente no existe o no está activo' } });
+      expect(commands.registerBooking).not.toHaveBeenCalled();
+    });
+
+    it('rejects a register without clientId with 422', async () => {
+      const response = await call({ body: { ...createBody, action: 'register' } });
+
+      expect(response.status).toBe(422);
+      expect(commands.registerBooking).not.toHaveBeenCalled();
+    });
+
+    it('keeps the booking rules: capacity errors map to 409 with the domain message', async () => {
+      commands.registerBooking.mockRejectedValue(new BookingCapacityError('gym', 6, 6));
+
+      const response = await call({ body: registerBody });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { message: 'El Gym está lleno (6/6)' } });
+    });
+
+    it.each([
+      ['create', createBody],
+      ['cancel', { action: 'cancel', bookingId: 'b1' }],
+    ])('still rejects %s from a trainer with 403', async (_label, body) => {
+      expect((await call({ body })).status).toBe(403);
+      expect(commands.createBooking).not.toHaveBeenCalled();
+      expect(commands.cancelBooking).not.toHaveBeenCalled();
     });
   });
 

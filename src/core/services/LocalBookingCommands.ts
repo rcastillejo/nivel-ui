@@ -1,6 +1,6 @@
 import { BookingCommandsModel } from '../models/BookingCommandsModel';
 import { IBookingCommands } from '../repositories';
-import { Booking, CreateBookingCommand, RescheduleBookingCommand } from '../types';
+import { Booking, CreateBookingCommand, RegisterBookingCommand, RescheduleBookingCommand } from '../types';
 
 /**
  * Modo local (sin Supabase): ejecuta los mismos casos de uso en el navegador.
@@ -24,5 +24,10 @@ export class LocalBookingCommands implements IBookingCommands {
 
   reschedule(request: Omit<RescheduleBookingCommand, 'action'>): Promise<Booking> {
     return this.commands.rescheduleBooking({ clientId: this.getClientId(), ...request }, this.now());
+  }
+
+  // En modo local el usuario conectado es quien registra (el entrenador)
+  register(request: Omit<RegisterBookingCommand, 'action'>): Promise<Booking> {
+    return this.commands.registerBooking({ ...request, registeredBy: this.getClientId() }, this.now());
   }
 }

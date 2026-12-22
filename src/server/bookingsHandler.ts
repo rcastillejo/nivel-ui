@@ -24,6 +24,8 @@ export interface BookingsHandlerDeps {
   /** Valida el JWT del usuario y devuelve su id y rol, o null si no es válido. */
   authenticate(accessToken: string): Promise<HandlerUser | null>;
   commands: BookingCommandsModel;
+  /** Si el id es de un cliente activo: el entrenador solo registra citas de clientes reales. */
+  isActiveClient(clientId: string): Promise<boolean>;
   now(): Date;
 }
 
@@ -76,6 +78,20 @@ function parseCommand(body: unknown): BookingCommand | null {
     }
   }
 
+  if (body.action === 'register') {
+    const { clientId, trainerId, date, time, zone, timeZone } = body;
+    if (
+      typeof clientId === 'string' && clientId &&
+      typeof trainerId === 'string' && trainerId &&
+      typeof date === 'string' &&
+      typeof time === 'string' &&
+      isZone(zone) &&
+      typeof timeZone === 'string'
+    ) {
+      return { action: 'register', clientId, trainerId, date, time, zone, timeZone };
+    }
+  }
+
   if (body.action === 'reschedule') {
     const { bookingId, trainerId, date, time, zone, timeZone } = body;
     if (
@@ -125,7 +141,9 @@ function toErrorResponse(error: unknown): BookingsResponse {
   return errorResponse(500, 'InternalError', 'Error interno del servidor');
 }
 
-function runCommand(command: BookingCommand, clientId: string, deps: BookingsHandlerDeps): Promise<Booking> {
+type ClientCommand = Exclude<BookingCommand, { action: 'register' }>;
+
+function runClientCommand(command: ClientCommand, clientId: string, deps: BookingsHandlerDeps): Promise<Booking> {
   switch (command.action) {
     case 'create':
       return deps.commands.createBooking(
@@ -175,17 +193,34 @@ export async function handleBookingsRequest(
     if (!user) {
       return errorResponse(401, 'AuthenticationError', 'Sesión inválida');
     }
-    if (user.role !== 'client') {
-      return errorResponse(403, 'Forbidden', 'Solo los clientes pueden gestionar sus reservas');
-    }
-
     const command = parseCommand(request.body);
+    const isRegister = isRecord(request.body) && request.body.action === 'register';
+
+    // Registrar por un cliente es solo del entrenador; reservar, cancelar y reprogramar, solo del cliente
+    if (isRegister ? user.role !== 'trainer' : user.role !== 'client') {
+      return errorResponse(
+        403,
+        'Forbidden',
+        isRegister
+          ? 'Solo los entrenadores pueden registrar citas de sus clientes'
+          : 'Solo los clientes pueden gestionar sus reservas'
+      );
+    }
     if (!command) {
       return errorResponse(422, 'BookingValidationError', 'Comando inválido');
     }
 
-    // El cliente siempre sale del token, nunca del cuerpo de la petición
-    const booking = await runCommand(command, user.id, deps);
+    let booking: Booking;
+    if (command.action === 'register') {
+      if (!(await deps.isActiveClient(command.clientId))) {
+        return errorResponse(422, 'BookingValidationError', 'El cliente no existe o no está activo');
+      }
+      const { action: _action, ...input } = command;
+      booking = await deps.commands.registerBooking({ ...input, registeredBy: user.id }, deps.now());
+    } else {
+      // El cliente siempre sale del token, nunca del cuerpo de la petición
+      booking = await runClientCommand(command, user.id, deps);
+    }
 
     return { status: 200, body: { booking: BookingMapper.toDto(booking) } };
   } catch (error) {

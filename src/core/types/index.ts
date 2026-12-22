@@ -76,6 +76,8 @@ export interface Booking {
   programId?: string | null; // programa del que se consumió la sesión (si hubo)
   /** La sesión salió de un plan dúo: cubre al representante y a su acompañante y ocupa 2 cupos. */
   isDuo?: boolean;
+  /** Usuario que registró la cita por el cliente (el entrenador); sin valor, la reservó el propio cliente. */
+  createdBy?: string | null;
 }
 
 // Anticipación mínima (en minutos) para cancelar una cita, por zona
@@ -262,7 +264,22 @@ export interface RescheduleBookingCommand {
   timeZone: string; // zona IANA del cliente
 }
 
-export type BookingCommand = CreateBookingCommand | CancelBookingCommand | RescheduleBookingCommand;
+/** El entrenador registra la cita de un cliente (por ejemplo, la que le pidieron por el chat). */
+export interface RegisterBookingCommand {
+  action: 'register';
+  clientId: string;
+  trainerId: string;
+  date: string; // yyyy-MM-dd
+  time: string; // HH:mm
+  zone: ZoneType;
+  timeZone: string; // zona IANA de quien registra
+}
+
+export type BookingCommand =
+  | CreateBookingCommand
+  | CancelBookingCommand
+  | RescheduleBookingCommand
+  | RegisterBookingCommand;
 
 // Destino de una reprogramación ya resuelto por el backend (hora convertida a UTC)
 export interface RescheduleTarget {

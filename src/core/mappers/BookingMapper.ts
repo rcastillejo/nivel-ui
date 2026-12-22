@@ -18,6 +18,7 @@ export class BookingMapper {
       clientTimezone: row.client_timezone ?? undefined,
       programId: row.program_id,
       ...(row.is_duo && { isDuo: true }),
+      ...(row.created_by && { createdBy: row.created_by }),
     };
   }
 
@@ -35,6 +36,7 @@ export class BookingMapper {
       client_timezone: booking.clientTimezone ?? null,
       program_id: booking.programId ?? null,
       ...(booking.isDuo && { is_duo: true }),
+      ...(booking.createdBy && { created_by: booking.createdBy }),
     };
   }
 

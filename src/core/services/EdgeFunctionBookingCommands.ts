@@ -1,7 +1,14 @@
 import { FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
 import { BookingMapper } from '../mappers/BookingMapper';
 import { IBookingCommands } from '../repositories';
-import { Booking, BookingCommand, BookingDto, CreateBookingCommand, RescheduleBookingCommand } from '../types';
+import {
+  Booking,
+  BookingCommand,
+  BookingDto,
+  CreateBookingCommand,
+  RegisterBookingCommand,
+  RescheduleBookingCommand,
+} from '../types';
 
 const FUNCTION_NAME = 'bookings';
 
@@ -40,6 +47,10 @@ export class EdgeFunctionBookingCommands implements IBookingCommands {
 
   reschedule(request: Omit<RescheduleBookingCommand, 'action'>): Promise<Booking> {
     return this.invoke({ action: 'reschedule', ...request });
+  }
+
+  register(request: Omit<RegisterBookingCommand, 'action'>): Promise<Booking> {
+    return this.invoke({ action: 'register', ...request });
   }
 
   private async invoke(command: BookingCommand): Promise<Booking> {

@@ -14,6 +14,7 @@ const mockCommands = {
   create: vi.fn(),
   cancel: vi.fn(),
   reschedule: vi.fn(),
+  register: vi.fn(),
 };
 
 const now = new Date(2026, 11, 22, 7, 0);
