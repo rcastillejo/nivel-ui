@@ -161,6 +161,10 @@ where status <> 'cancelled'
 
 Las reservas anteriores al hito 2b no tienen este dato y cuentan como hechas por el cliente.
 
+Al cierre de la prueba (hito 5), la función `pilot_weekly_report` devuelve las 4 semanas de una vez,
+con las canceladas y los piloto que hicieron solos su primera reserva. La consulta y la regla para
+decidir entre publicar, ajustar o volver al chat están en `docs/lectura-prueba.md`.
+
 ### 3.5 Cómo se corresponde con las métricas del PRD
 
 | Métrica del PRD | Dónde se mide |
