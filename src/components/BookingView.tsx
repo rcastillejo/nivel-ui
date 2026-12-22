@@ -2,10 +2,11 @@
 
 import React, { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
-import { useBookingViewModel, useProgramViewModel } from '@/core/providers/ViewModelProvider';
+import { useBookingViewModel, useProgramViewModel, useUsualBookingViewModel } from '@/core/providers/ViewModelProvider';
 import CalendarStep from './CalendarStep';
 import TimeSelectionView from './TimeSelectionView';
 import SuccessModal from './SuccessModal';
+import { UsualBookingCard } from './client/UsualBookingCard';
 import { ZoneType } from '@/core/types';
 
 // El plan dúo es solo para entrenamientos en el gym: no se ofrece el gabinete
@@ -15,6 +16,7 @@ const GYM_ONLY: readonly ZoneType[] = ['gym'];
 const BookingView = observer(() => {
   const vm = useBookingViewModel();
   const programVM = useProgramViewModel();
+  const usualVM = useUsualBookingViewModel();
 
   // Inicializar ViewModel después de la hidratación
   useEffect(() => {
@@ -48,7 +50,15 @@ const BookingView = observer(() => {
     if (success) {
       await vm.refreshBookings();
       await programVM.loadActiveProgram(vm.clientId);
+      // La hora de siempre pasa a ser la que acaba de reservar
+      await usualVM.load(vm.clientId);
     }
+  };
+
+  // Reserva en un toque desde "Tu hora de siempre": el calendario y el plan se ponen al día
+  const handleUsualBooked = () => {
+    void vm.refreshBookings();
+    void programVM.loadActiveProgram(vm.clientId);
   };
 
   const handleBackToCalendar = () => {
@@ -99,6 +109,11 @@ const BookingView = observer(() => {
       )}
 
       <div className="space-y-8">
+        {/* Atajo: la hora de siempre en un toque (no se muestra sin historial) */}
+        {!vm.selectedDate && clientId && (
+          <UsualBookingCard clientId={clientId} onBooked={handleUsualBooked} />
+        )}
+
         {/* Step 1 - Calendar */}
         <CalendarStep
           selectedDate={vm.selectedDate}

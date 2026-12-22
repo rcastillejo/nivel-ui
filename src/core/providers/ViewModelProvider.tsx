@@ -12,6 +12,8 @@ import { ClientViewModel } from '../view-models/ClientViewModel';
 import { ClientModel } from '../models/ClientModel';
 import { ClientAppointmentsViewModel } from '../view-models/ClientAppointmentsViewModel';
 import { RescheduleViewModel } from '../view-models/RescheduleViewModel';
+import { UsualBookingViewModel } from '../view-models/UsualBookingViewModel';
+import { UsualBookingModel } from '../models/UsualBookingModel';
 import { BusinessHoursViewModel } from '../view-models/BusinessHoursViewModel';
 import { BusinessHoursModel } from '../models/BusinessHoursModel';
 import { GymSettingsViewModel } from '../view-models/GymSettingsViewModel';
@@ -41,6 +43,7 @@ interface ViewModelContextType {
   clientVM: ClientViewModel;
   clientAppointmentsVM: ClientAppointmentsViewModel;
   rescheduleVM: RescheduleViewModel;
+  usualBookingVM: UsualBookingViewModel;
   businessHoursVM: BusinessHoursViewModel;
   gymSettingsVM: GymSettingsViewModel;
   notificationsVM: NotificationsViewModel;
@@ -85,6 +88,7 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
     const clientVM = new ClientViewModel(clientModel);
     const clientAppointmentsVM = new ClientAppointmentsViewModel(bookingModel, commands);
     const rescheduleVM = new RescheduleViewModel(bookingModel, commands);
+    const usualBookingVM = new UsualBookingViewModel(new UsualBookingModel(bookingModel), commands);
     const businessHoursVM = new BusinessHoursViewModel(new BusinessHoursModel(service));
     const gymSettingsVM = new GymSettingsViewModel(new GymSettingsModel(service));
 
@@ -101,7 +105,7 @@ export const ViewModelProvider = observer(function ViewModelProvider({ children 
 
     const onboardingVM = new OnboardingViewModel(new OnboardingModel(), new LocalOnboardingStateStore());
 
-    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, businessHoursVM, gymSettingsVM, notificationsVM, onboardingVM };
+    return { bookingVM, programVM, trainerVM, clientVM, clientAppointmentsVM, rescheduleVM, usualBookingVM, businessHoursVM, gymSettingsVM, notificationsVM, onboardingVM };
   }, [service, isLocalStorageFallback, authVM]);
 
   useEffect(() => {
@@ -161,6 +165,12 @@ export function useClientAppointmentsViewModel(): ClientAppointmentsViewModel {
 export function useRescheduleViewModel(): RescheduleViewModel {
   const { rescheduleVM } = useViewModels();
   return rescheduleVM;
+}
+
+/** Reserva en un toque de la hora de siempre (PRD adopcion-app-vs-chat, hito 2). */
+export function useUsualBookingViewModel(): UsualBookingViewModel {
+  const { usualBookingVM } = useViewModels();
+  return usualBookingVM;
 }
 
 /** Horario del gimnasio que edita el administrador (PRD horario-atencion-gym, hito 3). */

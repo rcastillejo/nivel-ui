@@ -56,6 +56,8 @@ interface ScreenStyle {
 }
 
 async function measure(page: Page, phone: boolean): Promise<{ issues: Omit<ReadabilityIssue, 'screen'>[]; style: ScreenStyle }> {
+  // Un botón recién tocado puede estar a mitad de su transición de color: se mide el color final
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   return page.evaluate(
     ({ phone, minContrast, minContrastLarge, minFont, minFieldFont, minTarget }) => {
       type Rgba = [number, number, number, number];

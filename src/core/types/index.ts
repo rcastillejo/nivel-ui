@@ -84,6 +84,20 @@ export const CANCELLATION_NOTICE_MINUTES: Record<ZoneType, number> = {
   gabinete: 24 * 60,
 };
 
+/** La hora que el cliente suele reservar: se toma de su última reserva no cancelada. */
+export interface UsualSlot {
+  trainerId: string;
+  trainerName: string;
+  time: string; // HH:mm, hora local del gimnasio
+  zone: ZoneType;
+}
+
+/** Un día en que la hora de siempre sigue libre para ese entrenador y para el cliente. */
+export interface UsualSlotOption {
+  date: Date; // inicio del día local
+  dateKey: string; // yyyy-MM-dd
+}
+
 export interface ClientAppointments {
   upcoming: Booking[]; // no canceladas, aún no terminadas; orden ascendente
   past: Booking[]; // terminadas o canceladas; orden descendente
