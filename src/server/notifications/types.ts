@@ -16,6 +16,8 @@ export interface PendingTrainerNotice {
   zone: string;
   previousZone: string | null;
   eventAt: Date;
+  /** Primer nombre de quien registró la cita, cuando no fue el cliente (otro entrenador). */
+  registeredBy?: string | null;
 }
 
 /** Aviso pendiente para un cliente: el gym canceló su cita (pending_client_notices). */

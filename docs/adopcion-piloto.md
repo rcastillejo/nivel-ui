@@ -14,6 +14,9 @@ Guía del hito 1 del PRD `.claude/prds/adopcion-app-vs-chat.prd.md` (plan:
 La pregunta que responde la prueba: ¿reservar en la app cuesta **no más tiempo ni pasos** que
 mandar el mensaje? Si no, el cliente habitual no la adopta.
 
+Para invitar a los piloto (lista previa para Diego y JP, mensaje para el grupo y qué avisos recibe
+cada entrenador), ver `docs/lanzamiento-grupo.md` (hito 4).
+
 ---
 
 ## 1. Línea base: el chat
