@@ -118,8 +118,11 @@ de la app no supera al del mensaje en los mismos clientes, y los toques no super
 | Con la app (hito 2b) | Desde que lee el mensaje hasta que la asistencia queda registrada en la app. |
 | Semanal | Minutos que dice dedicar a confirmar y contar, antes y después (entrevista). |
 
-La app **no ofrece hoy** registrar una reserva a nombre del cliente; el PRD lo marca por confirmar.
-Lo que se mide hoy es solo la línea base de Diego y JP.
+Con la app (hito 2b): en **Citas**, el botón **Registrar una cita** abre el formulario. Se elige el
+cliente, el día (hoy por defecto), una hora libre y la zona (gym por defecto) y se toca
+**Registrar**: son 4 toques en el caso típico. Se aplican las mismas reglas que a una reserva del
+cliente (aforo, duplicados, plan, horario de atención) y la app confirma "Listo, quedó registrada
+la cita de {cliente} a las {hora}".
 
 Registro por observación:
 
@@ -139,9 +142,21 @@ Cada semana, de lunes a domingo, durante las 4 semanas:
 | 3 | | | | |
 | 4 | | | | |
 
-Hoy la app **no guarda quién creó la reserva** (cliente o entrenador). Mientras no exista ese
-dato, la columna "reservas hechas por el cliente en la app" se rellena con la observación y la
-consulta a los piloto; registrar el origen es una decisión de los hitos 2b o 5.
+Desde el hito 2b cada reserva guarda quién la registró (`bookings.created_by`): vacío si la hizo
+el propio cliente y el id del entrenador si la registró él. Las dos columnas de la app salen de esta
+consulta en Supabase (SQL Editor), cambiando las fechas de la semana:
+
+```sql
+select
+  count(*) filter (where created_by is null)  as hechas_por_el_cliente,
+  count(*) filter (where created_by is not null) as registradas_por_el_entrenador
+from public.bookings
+where status <> 'cancelled'
+  and created_at >= '2027-01-04' and created_at < '2027-01-11' -- lunes a lunes
+  and client_id in (select id from public.user_profiles where email in ('cliente1@…', 'cliente2@…')); -- solo los piloto
+```
+
+Las reservas anteriores al hito 2b no tienen este dato y cuentan como hechas por el cliente.
 
 ### 3.5 Cómo se corresponde con las métricas del PRD
 
