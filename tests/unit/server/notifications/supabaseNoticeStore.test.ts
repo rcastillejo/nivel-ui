@@ -68,6 +68,32 @@ describe('SupabaseNoticeStore', () => {
     ]);
   });
 
+  it('incluye quién registró la cita cuando no fue el cliente', async () => {
+    const { fake } = client({
+      data: [
+        {
+          event_id: 'e2',
+          booking_id: 'b2',
+          kind: 'created',
+          recipient_id: 'u-diego',
+          recipient_role: 'trainer',
+          client_name: 'Ana',
+          starts_at: '2026-12-15T12:00:00+00:00',
+          previous_starts_at: null,
+          zone: 'gym',
+          previous_zone: null,
+          event_at: '2026-12-13T10:00:00+00:00',
+          actor_name: 'Jean',
+        },
+      ],
+      error: null,
+    });
+
+    const [notice] = await new SupabaseNoticeStore(fake).pendingTrainerNotices(20);
+
+    expect(notice.registeredBy).toBe('Jean');
+  });
+
   it('lee los avisos pendientes del cliente y convierte las fechas', async () => {
     const { fake, rpc } = client({
       data: [

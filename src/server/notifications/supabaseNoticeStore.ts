@@ -20,6 +20,7 @@ interface PendingNoticeRow {
   zone: string;
   previous_zone: string | null;
   event_at: string;
+  actor_name?: string | null;
 }
 
 function toNotice(row: PendingNoticeRow): PendingTrainerNotice {
@@ -35,6 +36,7 @@ function toNotice(row: PendingNoticeRow): PendingTrainerNotice {
     zone: row.zone,
     previousZone: row.previous_zone,
     eventAt: new Date(row.event_at),
+    ...(row.actor_name && { registeredBy: row.actor_name }),
   };
 }
 

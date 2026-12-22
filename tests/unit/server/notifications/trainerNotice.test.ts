@@ -45,6 +45,19 @@ describe('trainerNoticeMessage', () => {
     });
   });
 
+  it('reserva registrada por otro entrenador en tu horario', () => {
+    expect(trainerNoticeMessage(notice({ registeredBy: 'Jean' }))).toEqual({
+      title: 'Nueva reserva',
+      body: 'Jean registró la cita de Ana el mar 15 dic, 07:00 en el gym.',
+      url: '/trainer',
+    });
+  });
+
+  it('el nombre de quien registró se limpia como el del cliente', () => {
+    const message = trainerNoticeMessage(notice({ registeredBy: '  Jean\nPierre  ' }));
+    expect(message.body).toBe('Jean Pierre registró la cita de Ana el mar 15 dic, 07:00 en el gym.');
+  });
+
   it('cancelación en el gabinete', () => {
     expect(trainerNoticeMessage(notice({ kind: 'cancelled', zone: 'gabinete' }))).toEqual({
       title: 'Cita cancelada',

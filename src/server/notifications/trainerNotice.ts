@@ -55,6 +55,10 @@ export function trainerNoticeMessage(notice: PendingTrainerNotice, options: Trai
 
   switch (notice.kind) {
     case 'created':
+      if (notice.registeredBy) {
+        const by = shortName(notice.registeredBy, 'Otro entrenador');
+        return { title: 'Nueva reserva', body: `${by} registró la cita de ${who} el ${when} ${where}.`, url: TRAINER_URL };
+      }
       return { title: 'Nueva reserva', body: `${who} reservó el ${when} ${where}.`, url: TRAINER_URL };
     case 'cancelled':
       return { title: 'Cita cancelada', body: `${who} canceló su cita del ${when} ${where}.`, url: TRAINER_URL };
