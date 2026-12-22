@@ -92,6 +92,17 @@ describe('BookingMapper', () => {
       expect(result.date).toBe('2026-05-15')
     })
 
+    it('sends who registered the booking only when someone else registered it', () => {
+      expect(BookingMapper.toInsert({ ...baseDomain, createdBy: 'uuid-trainer-user' }).created_by).toBe('uuid-trainer-user')
+      expect('created_by' in BookingMapper.toInsert(baseDomain)).toBe(false)
+    })
+
+    it('reads who registered the booking back into the domain', () => {
+      const insert: BookingInsert = BookingMapper.toInsert({ ...baseDomain, createdBy: 'uuid-trainer-user' })
+
+      expect(BookingMapper.toDomain({ ...insert, id: 'x', created_at: '' }).createdBy).toBe('uuid-trainer-user')
+    })
+
     it('does not include id in the insert payload', () => {
       const result = BookingMapper.toInsert(baseDomain) as unknown as Record<string, unknown>
 

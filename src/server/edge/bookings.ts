@@ -32,6 +32,17 @@ const commands = new BookingCommandsModel(new BookingModel(dataService), new Pro
 });
 const authenticate = createSupabaseAuthenticator(admin);
 
+// El entrenador solo registra citas de cuentas con rol cliente (registro rápido, adopción hito 2b)
+async function isActiveClient(clientId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from('user_profiles')
+    .select('id')
+    .eq('id', clientId)
+    .eq('role', 'client')
+    .maybeSingle();
+  return !error && data !== null;
+}
+
 // Avisos al entrenador y al cliente (avisos hitos 2 y 3). Solo con los secretos VAPID_*; sin ellos
 // no se envía nada.
 const vapidKeys = vapidKeysFromEnv((name) => Deno.env.get(name));
@@ -56,7 +67,7 @@ Deno.serve(async (request) => {
 
   const response = await handleBookingsRequest(
     { method: request.method, authorization: request.headers.get('Authorization'), body },
-    { authenticate, commands, now: () => new Date() }
+    { authenticate, commands, isActiveClient, now: () => new Date() }
   );
   if (sendPush && request.method === 'POST' && response.status >= 200 && response.status < 300) {
     runAfterResponse(() => dispatchAllNotices({ store: noticeStore, send: sendPush }), backgroundRuntime());

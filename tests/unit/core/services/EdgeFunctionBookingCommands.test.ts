@@ -43,6 +43,23 @@ describe('EdgeFunctionBookingCommands', () => {
     expect(booking.startsAt?.toISOString()).toBe('2026-11-15T14:00:00.000Z');
   });
 
+  it('register invokes the bookings function with the client and the slot', async () => {
+    const { client, invoke } = makeClient({ data: { booking: dto }, error: null });
+    const request = {
+      clientId: 'client1',
+      trainerId: 'trainer1',
+      date: '2026-11-15',
+      time: '09:00',
+      zone: 'gym' as const,
+      timeZone: 'America/Lima',
+    };
+
+    const booking = await new EdgeFunctionBookingCommands(client).register(request);
+
+    expect(invoke).toHaveBeenCalledWith('bookings', { body: { action: 'register', ...request } });
+    expect(booking.clientId).toBe('client1');
+  });
+
   it('cancel invokes the bookings function with the booking id', async () => {
     const { client, invoke } = makeClient({ data: { booking: { ...dto, status: 'cancelled' } }, error: null });
 

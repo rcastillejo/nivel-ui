@@ -36,6 +36,7 @@ export interface BookingRow {
   client_timezone: string | null;  // Zona IANA del cliente al reservar
   program_id: string | null;       // FK → programs.id (sesión consumida)
   is_duo?: boolean;                // la sesión salió de un plan dúo (ocupa 2 cupos)
+  created_by?: string | null;      // FK → auth.users.id: quién la registró por el cliente
   created_at: string;
 }
 
