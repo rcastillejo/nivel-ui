@@ -201,6 +201,25 @@ Queda fuera de las reglas y **sin decidir**:
 - Reservar con acompañante ("llegamos 2"): hoy solo existe el plan dúo.
 - Qué aviso recibe Diego cuando alguien reserva, y desde qué hito de `avisos-reservas`.
 
+### 4.1 Primer acceso de los clientes piloto (hito 3)
+
+La app **no tiene registro con correo**: un cliente nuevo crea su cuenta tocando
+**«Continuar con Google»**, que aparece primero en la pantalla de acceso con la indicación
+"¿Primera vez? Entra con tu cuenta de Google. No necesitas crear una contraseña." Entrar con Google
+no envía correo, así que no lo afecta el límite de envío de Supabase.
+
+Antes de invitar a los piloto:
+
+- [ ] Cada cliente piloto tiene una cuenta de Google en el celular con el que reservará. Si alguno
+      no la tiene, el entrenador le crea una cuenta con correo y contraseña y se la entrega en persona.
+- [ ] El SMTP propio de producción está configurado (`docs/correo-acceso.md`). Sin él, el correo
+      integrado de Supabase permite unos 2 correos por hora y vuelve el error 429 que vio el QA del
+      16/12. Es un paso del panel de Supabase, fuera del repo.
+- [ ] Los piloto se invitan en tandas pequeñas (2 o 3 por día), no todos el mismo día.
+
+Si algo falla, la app ya lo explica en español: clave errada, demasiados intentos, sin conexión o
+"No pudimos enviarte el correo en este momento. Entra con Google o inténtalo más tarde."
+
 ## 5. Para cerrar el hito 1
 
 - [ ] Diego y JP confirman o ajustan las reglas de la sección 4.

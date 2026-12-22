@@ -3,9 +3,13 @@ import { es } from 'date-fns/locale';
 import { ZoneType, ZONE_CONFIG } from './index';
 
 export class AuthenticationError extends Error {
-  constructor(message: string) {
+  /** Código de Supabase Auth que originó el error, si lo hubo (diagnóstico; no se muestra). */
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
     super(message);
     this.name = 'AuthenticationError';
+    if (code) this.code = code;
   }
 }
 
