@@ -102,6 +102,9 @@ export class UsualBookingViewModel {
       });
       runInAction(() => {
         this.confirmed = booking;
+        // El día reservado sale de la lista al instante; el refresco trae el siguiente
+        this.options = this.options.filter(o => o.dateKey !== option.dateKey);
+        this.bookingKey = null;
       });
     } catch (err) {
       runInAction(() => {
@@ -112,9 +115,6 @@ export class UsualBookingViewModel {
     }
 
     await this.reloadOptions(slot);
-    runInAction(() => {
-      this.bookingKey = null;
-    });
     return true;
   }
 

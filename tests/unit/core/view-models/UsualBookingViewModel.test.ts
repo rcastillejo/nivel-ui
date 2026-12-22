@@ -115,6 +115,24 @@ describe('UsualBookingViewModel', () => {
     expect(mockModel.getNextOptions).toHaveBeenCalledTimes(2);
   });
 
+  it('al confirmar deja de mostrar "Reservando" y quita el día reservado mientras refresca', async () => {
+    await vm.load('c1');
+    mockCommands.create.mockResolvedValue(created);
+    let resolveReload!: (value: UsualSlotOption[]) => void;
+    mockModel.getNextOptions.mockReturnValue(new Promise<UsualSlotOption[]>(r => { resolveReload = r; }));
+
+    const pending = vm.book(options[0]);
+    await vi.waitFor(() => expect(vm.confirmed).toEqual(created));
+
+    expect(vm.isBooking).toBe(false);
+    expect(vm.bookingKey).toBeNull();
+    expect(vm.options.map(o => o.dateKey)).toEqual(['2026-12-23']);
+
+    resolveReload([options[1]]);
+    await expect(pending).resolves.toBe(true);
+    expect(vm.options).toEqual([options[1]]);
+  });
+
   it('ignora un segundo toque mientras la reserva está en curso', async () => {
     let resolve: (b: Booking) => void = () => {};
     mockCommands.create.mockReturnValue(new Promise<Booking>(r => { resolve = r; }));
