@@ -132,13 +132,13 @@ describe('UsualBookingViewModel', () => {
   });
 
   it('muestra el mensaje del servidor si no se pudo reservar', async () => {
-    mockCommands.create.mockRejectedValue(new BookingCapacityError('Zona Gym llena para ese horario'));
+    mockCommands.create.mockRejectedValue(new BookingCapacityError('gym', 6, 6));
     await vm.load('c1');
 
     const ok = await vm.book(options[0]);
 
     expect(ok).toBe(false);
-    expect(vm.error).toBe('Zona Gym llena para ese horario');
+    expect(vm.error).toBe('El Gym está lleno (6/6)');
     expect(vm.confirmed).toBeNull();
   });
 
