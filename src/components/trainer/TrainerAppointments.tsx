@@ -8,6 +8,7 @@ import { useTrainerViewModel, useClientViewModel, useProgramViewModel } from '@/
 import { useAuthViewModel } from '@/core/providers/AuthProvider';
 import { Booking, ZONE_CONFIG } from '@/core/types';
 import { TimeSlotWithCapacity } from '@/core/types';
+import { RegisterAttendanceForm } from './RegisterAttendanceForm';
 
 
 const TrainerAppointments = observer(function TrainerAppointments() {
@@ -131,6 +132,9 @@ const TrainerAppointments = observer(function TrainerAppointments() {
 
   return (
     <div className="space-y-6">
+      {/* Registro rápido: la cita que el cliente pidió por el chat (adopción hito 2b) */}
+      <RegisterAttendanceForm trainerId={trainerId} onRegistered={() => vm.loadAllBookings()} />
+
       {/* Header with navigation */}
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
         <div>

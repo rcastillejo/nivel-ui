@@ -26,6 +26,11 @@ export interface RescheduleBookingInput {
   timeZone: string; // zona IANA del cliente
 }
 
+/** Cita que el entrenador registra por el cliente; `registeredBy` es el usuario que la registra. */
+export interface RegisterBookingInput extends CreateBookingInput {
+  registeredBy: string;
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
 
@@ -59,6 +64,20 @@ export class BookingCommandsModel {
   }
 
   async createBooking(input: CreateBookingInput, now: Date): Promise<Booking> {
+    return this.book(input, now);
+  }
+
+  /**
+   * El entrenador registra la cita de un cliente con las mismas reglas que una reserva del cliente
+   * (horario, aforo, duplicados, plan). Guarda quién la registró: la métrica del piloto distingue el
+   * origen y el entrenador no recibe aviso de su propia cita.
+   */
+  async registerBooking(input: RegisterBookingInput, now: Date): Promise<Booking> {
+    const { registeredBy, ...booking } = input;
+    return this.book(booking, now, registeredBy);
+  }
+
+  private async book(input: CreateBookingInput, now: Date, createdBy?: string): Promise<Booking> {
     const { trainer, startsAt } = await this.resolveSlot(input);
     const requirePlan = await this.requirePlan();
 
@@ -75,6 +94,7 @@ export class BookingCommandsModel {
         status: 'confirmed',
         startsAt,
         clientTimezone: input.timeZone,
+        ...(createdBy && { createdBy }),
       },
       now,
       { requirePlan }

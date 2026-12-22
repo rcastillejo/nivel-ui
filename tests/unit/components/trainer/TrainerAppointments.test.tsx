@@ -8,6 +8,10 @@ vi.mock('@/core/providers/ViewModelProvider', () => ({
   useProgramViewModel: vi.fn(),
 }));
 
+vi.mock('@/components/trainer/RegisterAttendanceForm', () => ({
+  RegisterAttendanceForm: () => <div data-testid="register-attendance-stub" />,
+}));
+
 vi.mock('@/core/providers/AuthProvider', () => ({
   useAuthViewModel: vi.fn(),
 }));

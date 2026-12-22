@@ -6,6 +6,7 @@ import {
   Program,
   CreateBookingCommand,
   RescheduleBookingCommand,
+  RegisterBookingCommand,
   RescheduleTarget,
   FreezeExtension,
   WeeklyBusinessHours,
@@ -91,6 +92,8 @@ export interface IBookingCommands {
   create(request: Omit<CreateBookingCommand, 'action'>): Promise<Booking>;
   cancel(bookingId: string): Promise<Booking>;
   reschedule(request: Omit<RescheduleBookingCommand, 'action'>): Promise<Booking>;
+  /** El entrenador registra la cita de un cliente; quien registra sale de la sesión. */
+  register(request: Omit<RegisterBookingCommand, 'action'>): Promise<Booking>;
 }
 
 export interface IProgramRepository {

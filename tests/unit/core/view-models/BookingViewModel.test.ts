@@ -22,7 +22,8 @@ const mockBookingModel = {
 const mockCommands = {
   create: vi.fn(),
   cancel: vi.fn(),
-  reschedule: vi.fn()
+  reschedule: vi.fn(),
+  register: vi.fn()
 };
 
 const mockTrainer: Trainer = {
