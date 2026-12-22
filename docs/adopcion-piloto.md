@@ -49,7 +49,8 @@ sección 3; este documento no inventa cifras.
 | Escenario | Pasos hoy | Toques | Tiempo medido |
 |---|---|---|---|
 | Reservar con la sesión ya abierta | 1. elegir el día en el calendario · 2. elegir la hora en el bloque del entrenador · 3. elegir la zona (gym o gabinete) · 4. "Confirmar reserva" | 4 (más cerrar el aviso de éxito) | _por medir_ |
-| Reservar la hora de siempre | Los mismos 4 pasos: la app no recuerda la última hora ni ofrece repetirla | 4 | _por medir_ |
+| Reservar la hora de siempre (desde el hito 2, 2026-12-22) | Tarjeta "Tu hora de siempre" arriba del calendario: un botón por día libre ("Mañana 07:30") con la hora, entrenador y zona de su última reserva | 1 | _por medir_ |
+| Reservar la hora de siempre (antes del hito 2) | Los mismos 4 pasos: la app no recordaba la última hora ni ofrecía repetirla | 4 | _por medir_ |
 | Reservar con plan dúo | Igual, pero solo se ofrece el gym; la zona sigue siendo un toque | 4 | _por medir_ |
 | Primer acceso de un cliente con cuenta | Correo, contraseña e "Iniciar sesión" (2 campos y 1 botón), o "Continuar con Google"; luego los 4 pasos de reservar | 3 (o 1 con Google) + 4 | _por medir_ |
 | Cancelar una cita | "Mis citas" → "Cancelar cita" → confirmar en el diálogo | 3 | _por medir_ |
@@ -60,9 +61,11 @@ Fuentes: `src/components/BookingView.tsx`, `src/components/TimeSelectionView.tsx
 `src/components/client/ClientAppointmentsView.tsx`, `CancelAppointmentDialog.tsx` y
 `RescheduleDialog.tsx`.
 
-Lectura honesta de la comparación: con la sesión abierta, la app pide **4 toques contra 1
-mensaje**, y el primer acceso suma el login. El hito 2 existe para cerrar esa brecha en la hora
-de siempre. Esta tabla se vuelve a llenar, con el mismo protocolo, cuando cambie el flujo.
+Lectura honesta de la comparación: con la sesión abierta, la app pedía **4 toques contra 1
+mensaje**, y el primer acceso suma el login. Desde el hito 2, la hora de siempre se reserva con
+**1 toque** (igual que el mensaje) si el cliente ya reservó antes; otra hora o la primera reserva
+siguen con los 4 pasos. La tarjeta toma la última reserva no cancelada y ofrece hasta 3 días con
+esa hora libre en las próximas 2 semanas. Esta tabla se vuelve a llenar, con el mismo protocolo, cuando cambie el flujo.
 
 Fuera de esta línea base: el alta de cuenta de un cliente nuevo y los fallos de envío de correo
 (hito 3), y el aviso que recibe Diego por cada reserva (hito 4).

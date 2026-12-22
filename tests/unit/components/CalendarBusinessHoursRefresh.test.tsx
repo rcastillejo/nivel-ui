@@ -13,6 +13,7 @@ vi.mock('@/core/providers/ViewModelProvider', () => ({
   useBookingViewModel: vi.fn(),
   useRescheduleViewModel: vi.fn(),
   useProgramViewModel: vi.fn(),
+  useUsualBookingViewModel: vi.fn(),
 }));
 
 import {
