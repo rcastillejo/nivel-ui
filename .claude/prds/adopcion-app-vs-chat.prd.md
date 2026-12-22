@@ -60,7 +60,7 @@ We'll know we're right when **durante la prueba piloto el cliente habitual reser
 | 2b | Registro rápido del entrenador | Diego y JP registran en la app la asistencia que un cliente avisó por chat, en pocos pasos | complete | `.claude/plans/adopcion-app-vs-chat-hito-2b.plan.md` |
 | 3 | Primer acceso sin fricción | Un cliente nuevo entra y reserva su primera sesión sin pedir ayuda, sin fallos de envío de correo | complete | `.claude/plans/adopcion-app-vs-chat-hito-3.plan.md` |
 | 4 | Lanzamiento acompañado en el grupo | Los clientes piloto reciben una guía corta en el grupo y Diego recibe avisos de cada reserva | complete | `.claude/plans/adopcion-app-vs-chat-hito-4.plan.md` |
-| 5 | Lectura de la prueba | Decisión con datos: publicar a todos, ajustar o volver al chat | pending | — |
+| 5 | Lectura de la prueba | Decisión con datos: publicar a todos, ajustar o volver al chat | complete | `.claude/plans/adopcion-app-vs-chat-hito-5.plan.md` |
 
 ## Open Questions
 - [x] ¿Debe la app ofrecer "repetir mi última hora" o reserva recurrente? — Sí, si hace la reserva más simple y fácil (decisión de Ricardo, 2026-12-18). Queda por definir cuál de las dos formas es más simple.
